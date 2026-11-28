@@ -12,6 +12,8 @@ import TimelineOrgan from '../../../../components/organs/TimelineOrgan'
 import AuditTrailTable from '../../../../components/organs/AuditTrailTable'
 import SearchFilterBar from '../../../../components/organs/SearchFilterBar'
 import AssistiveCoPilot from '../../../../components/organs/AssistiveCoPilot'
+import { taintedByAsset } from '../../../../lib/taint'
+import { verifyChain } from '../../../../lib/chain'
 import { useDemoMode } from '../../../../context/DemoModeContext'
 
 // Canonical sample statement (mirrors docs/Demo_SBI_CyberFraud_Statement.csv).
@@ -34,6 +36,7 @@ export default function InvestigatePage() {
   const [nodes, setNodes] = useState([])
   const [edges, setEdges] = useState([])
   const [audit, setAudit] = useState([])
+  const [chainOk, setChainOk] = useState(false)
   const [selected, setSelected] = useState(null)
   const [risk, setRisk] = useState(null)
   const [dilution, setDilution] = useState(null)
@@ -65,7 +68,13 @@ export default function InvestigatePage() {
 
   useEffect(() => {
     loadHops(caseId).catch(() => toast.error('Hops load failed'))
-    fetchCaseAuditTrail(caseId).then(d => setAudit(d.entries || [])).catch(() => {})
+    fetchCaseAuditTrail(caseId)
+      .then(async d => {
+        const entries = d.entries || []
+        setAudit(entries)
+        setChainOk(Boolean(entries.length) && (await verifyChain(entries)).ok)
+      })
+      .catch(() => {})
   }, [caseId])
 
   useEffect(() => {
@@ -180,6 +189,10 @@ export default function InvestigatePage() {
     return { nodes: keptNodes, edges: keptEdges, active: true }
   }, [nodes, edges, filter])
 
+  // Tainted INR still crossing the trail, from the same recurrence the edge
+  // labels use — the inspector never quotes a number the graph does not compute.
+  const taintedInr = useMemo(() => Math.round(taintedByAsset(view.nodes, view.edges, 'INR')), [view.nodes, view.edges])
+
   return (
     <div className="h-screen flex flex-col">
       <div className="p-3 border-b border-edge flex gap-2 items-center flex-wrap">
@@ -226,7 +239,14 @@ export default function InvestigatePage() {
           <GraphCanvas ref={graphRef} nodes={view.nodes} edges={view.edges} onNodeSelect={setSelected} />
         </main>
         <aside className="col-span-3 border-l border-edge p-3 overflow-y-auto min-h-0 space-y-4">
-          <RiskInspectorDrawer walletId={selected} nodeType={nodes.find(n => n.id === selected)?.type} />
+          <RiskInspectorDrawer
+            walletId={selected}
+            nodeType={nodes.find(n => n.id === selected)?.type}
+            caseId={caseId}
+            taintedExposure={taintedInr}
+            evidenceCount={audit.length + (mapped.length ? 1 : 0)}
+            chainOk={chainOk}
+          />
           <DilutionCalculator />
           <TimelineOrgan edges={view.edges} onNodeSelect={setSelected} />
           <AssistiveCoPilot caseId={caseId} />

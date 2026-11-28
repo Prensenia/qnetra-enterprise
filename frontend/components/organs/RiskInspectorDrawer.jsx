@@ -1,8 +1,9 @@
 'use client'
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { fetchWalletRisk } from '../../lib/api'
 
-export default function RiskInspectorDrawer({ walletId, nodeType }) {
+export default function RiskInspectorDrawer({ walletId, nodeType, caseId, taintedExposure = 0, evidenceCount = 0, chainOk = false }) {
   const [risk, setRisk] = useState(null)
   const [loading, setLoading] = useState(false)
 
@@ -82,6 +83,25 @@ export default function RiskInspectorDrawer({ walletId, nodeType }) {
             <span className="font-mono text-amber-400">+{r.score}</span>
           </div>
         ))}
+      </div>
+
+      <div className="mt-3 border border-cyan/40 bg-cyan/[0.06] rounded p-2.5 space-y-2">
+        <div className="text-xs font-bold text-cyan">Next Best Action</div>
+        <div className="flex justify-between text-xs">
+          <span className="text-slate-400">Tainted Exposure</span>
+          <span className="font-mono text-amber-300">₹{Math.round(Number(taintedExposure) || 0).toLocaleString('en-IN')}</span>
+        </div>
+        {caseId && (
+          <Link
+            href={`/officer/cases/${caseId}/dispatch`}
+            className="block text-center px-3 py-1.5 bg-critical text-white rounded text-xs font-semibold hover:opacity-90"
+          >
+            Dispatch BNSS Sec 94 Notice →
+          </Link>
+        )}
+        <div className="text-[10px] text-slate-400">
+          Evidence: {Number(evidenceCount) || 0} objects · {chainOk ? 'Hash chain verified' : 'Hash chain not yet verified'}
+        </div>
       </div>
 
       <div className="text-[10px] text-slate-500 pt-2 border-t border-edge">

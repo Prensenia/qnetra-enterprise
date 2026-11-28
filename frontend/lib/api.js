@@ -55,10 +55,14 @@ const DEMO_CHAIN = {
   ],
   edges: [
     { id: 'demo-e1', source: 'victim_sbi_9812', target: 'SBI-9920182', amount: 470000, asset: 'INR', token: 'INR', tx_hash: '0xabc1', timestamp: '2026-09-08T10:31:04+05:30' },
-    { id: 'demo-e2', source: 'SBI-9920182', target: '0xCEX_WazirX_Hot', amount: 470000, asset: 'INR', token: 'INR', tx_hash: '0xabc2', timestamp: '2026-09-08T10:32:00+05:30' },
-    { id: 'demo-e3', source: '0xCEX_WazirX_Hot', target: '0xA7F367e92d11b890', amount: 5200, asset: 'USDT', token: 'USDT', tx_hash: '0xabc3', timestamp: '2026-09-08T10:33:00+05:30' },
-    { id: 'demo-e4', source: '0xA7F367e92d11b890', target: '0xBridge_Polygon_ETH', amount: 2000, asset: 'USDT', token: 'USDT', tx_hash: '0xabc4', timestamp: '2026-09-08T10:34:00+05:30' },
-    { id: 'demo-e5', source: '0xA7F367e92d11b890', target: '0xMixer_Tornado_Pool', amount: 3200, asset: 'USDT', token: 'USDT', tx_hash: '0xabc5', timestamp: '2026-09-08T10:35:00+05:30' },
+    // pre_balance is the balance already sitting in the receiving account, which
+    // is what dilutes the tainted share: 60% of the proceeds decays to 24% at the
+    // exchange hot wallet and 12% at the mule wallet. The graph labels and the
+    // dossier annexure both come from this one recurrence.
+    { id: 'demo-e2', source: 'SBI-9920182', target: '0xCEX_WazirX_Hot', amount: 470000, asset: 'INR', token: 'INR', pre_balance: 705000, tx_hash: '0xabc2', timestamp: '2026-09-08T10:32:00+05:30' },
+    { id: 'demo-e3', source: '0xCEX_WazirX_Hot', target: '0xA7F367e92d11b890', amount: 5200, asset: 'USDT', token: 'USDT', pre_balance: 5200, tx_hash: '0xabc3', timestamp: '2026-09-08T10:33:00+05:30' },
+    { id: 'demo-e4', source: '0xA7F367e92d11b890', target: '0xBridge_Polygon_ETH', amount: 2000, asset: 'USDT', token: 'USDT', pre_balance: 0, tx_hash: '0xabc4', timestamp: '2026-09-08T10:34:00+05:30' },
+    { id: 'demo-e5', source: '0xA7F367e92d11b890', target: '0xMixer_Tornado_Pool', amount: 3200, asset: 'USDT', token: 'USDT', pre_balance: 0, tx_hash: '0xabc5', timestamp: '2026-09-08T10:35:00+05:30' },
   ],
 }
 

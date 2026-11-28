@@ -33,6 +33,60 @@ Q-Netra bridges the "fiat-to-crypto cliff" — the point where CFCFRMS INR traci
 
 ---
 
+## What is real vs. synthetic pilot data
+
+The pilot runs on a seeded 2026 dataset because real FIRs are not ours to publish. The distinction below is the one we would want a judge to hold us to: anything marked **real** is computed at runtime, in the browser or in the FastAPI service, and you can re-run it yourself in under a minute.
+
+| | Capability | Where the proof is |
+|---|---|---|
+| **Real & live** | SHA-256 hashing of an evidence file before parsing | `frontend/hooks/useFileIngest.js` (`computeSha256Hex`), visible as the hash line under any loaded statement |
+| **Real & live** | Linked `prev_hash` chain, recomputed in the browser on load and on **Verify Chain** | `frontend/lib/chain.js`, `frontend/components/organs/AuditTrailTable.jsx` — edit any entry in devtools and the badge turns red at that index |
+| **Real & live** | `178 ms` on-device Q-Sahayak triage with `0` network egress | `frontend/lib/qsahayakEngine.js`; DevTools Network shows no `q-sahayak` request |
+| **Real & live** | SBI / HDFC / ICICI CSV parser, preamble skip, per-row validation | `frontend/app/officer/tools/page.jsx` — feed it a bad UTR, amount or timestamp and read the rejection table |
+| **Real & live** | Proportional dilution math engine | `frontend/lib/taint.js` (graph edge labels), `backend/app/routers/forensics.py`, `DilutionCalculator` |
+| **Real & live** | Section 168 / 94 / 106 BNSS notice generator | `frontend/components/organs/AssistiveCoPilot.jsx`, `backend/app/routers/reporting.py` |
+| **Real & live** | Section 63(4) BSA Part A / Part B dossier renderer | `exportBsaPdf` in `frontend/lib/api.js` (offline A4 HTML) and the reporting router (server PDF) |
+| **Real & live** | Per-tab RBAC (`sessionStorage`, auditor read-only) | `frontend/lib/session.js` — sign in as two roles in two tabs and watch them stay separate |
+| **Synthetic pilot dataset** | Seeded 2026 cases `CYB-2026-089`, `CYB-2026-094`, `CP-CYBER-2026-001` and the sample SBI statement rows | `frontend/lib/api.js` (`DEMO_CHAIN`, `DEMO_SUMMARY`), `backend/app/store.py` |
+| **Synthetic pilot dataset** | Wallet risk scores, VASP nodal-desk details and the freeze SLA figures shown against seeded wallets | `demoRisk()` in `frontend/lib/api.js`, `backend/app/vasp_intel.py` |
+
+Swap the synthetic half for a live deployment with `docker compose up`: the same screens then read PostgreSQL and Neo4j through the FastAPI routes, with no UI change.
+
+## System architecture
+
+```
+┌────────────────────────────────────────────── Browser (officer / citizen) ──┐
+│  On-Device Engine                                                            │
+│    Web Crypto SHA-256  ·  Q-Sahayak triage (178 ms, 0 egress)  ·  PapaParse   │
+│    taint recurrence (prev_hash chain)  ·  per-tab RBAC in sessionStorage      │
+└───────────────────────────────┬──────────────────────────────────────────────┘
+                                │  CSV / webhook / case intake (no citizen text)
+                                ▼
+┌──────────────────────────── FastAPI  ·  ap-south-1 ──────────────────────────┐
+│  auth (JWT RBAC)  ·  ingestion  ·  reporting  ·  vasp_intel                   │
+│  PostgreSQL (cases, audit_logs)          Neo4j (wallet graph, Cypher rules)   │
+└───────────────────────────────┬──────────────────────────────────────────────┘
+                                │  every action appended, never edited
+                                ▼
+┌────────────────── Immutable hash-chained ledger ─────────────────────────────┐
+│  prev_hash | action | actor | timestamp | payload  →  SHA-256                 │
+│  recomputed in the browser on every load and on “Verify Chain”                │
+└───────────────────────────────┬──────────────────────────────────────────────┘
+                                ▼
+┌────────────── Bank / FIU-IND VASP Sec 94 notice  ·  BSA Sec 63(4) dossier ───┐
+│  Part A (IO) + Part B (examiner)  ·  dilution annexure  ·  print / save PDF   │
+└──────────────────────────────────────────────────────────────────────────────┘
+```
+
+Measured on the hosted prototype (Chrome, 2026-11-28, warm cache):
+
+| Benchmark | Measured |
+|---|---|
+| Q-Sahayak on-device triage (extract + reply) | **178 ms**, **0** requests to any model endpoint |
+| Section 63(4) dossier generation (client A4 HTML) | **< 1 s** including the graph snapshot |
+| Chain verification (2–3 entries, Web Crypto) | completes before the card renders; no spinner observed |
+| Citizen message egress | **0** — the engine runs in the tab |
+
 ## Statutory & regulatory compliance
 
 | Provision | Where it is implemented |
@@ -70,11 +124,11 @@ Every officer and citizen screen has a **Voice guide → Explain this screen** b
 | 0:35 | `/citizen/helpdesk` | Point at the countdown; **Voice guide → Explain this screen** | "The golden hour, running live. No lawyer, no hash, no statute — three steps." |
 | 1:00 | Q-Sahayak | *"I transferred ₹2,85,000 from HDFC to wallet TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE 25 minutes ago"* | "She describes it in her own words. Q-Sahayak extracts the amount, the bank and the wallet, and answers in her language — six languages, no API key required." |
 | 1:25 | Q-Sahayak | Switch language to **हिन्दी** | "Same product, same case, her language." |
-| 1:35 | `/officer/dashboard` | Scroll to the ledger | "On the officer's side it is already triaged — three live cases, ₹2.27 crore in scope, a new citizen submission flagged before anyone opened a file." |
-| 1:55 | Ledger | Point at **[✓] SHA-256 INTEGRITY VERIFIED** | "Every action is hash-chained and re-verified on screen. Section 63 BSA, not a slide." |
+| 1:35 | `/officer/dashboard` | Scroll to the ledger | "On the officer's side it is already triaged — three live cases, ₹2.30 crore in scope, a new citizen submission flagged before anyone opened a file." |
+| 1:55 | Ledger | Point at **[✓] CHAIN RECOMPUTED — 2 entries** | "Each entry hashes the one before it. The browser just recomputed every digest and every link on screen. Section 63 BSA, not a slide." |
 | 2:10 | `CYB-2026-089` | **Launch Investigation** — let the graph draw, stay quiet 2 s | "This is the money moving: ₹4.70 lakh out of SBI by UPI, 5,200 USDT at WazirX, then split across a bridge and a mixer. Five hops, twenty-one minutes." |
 | 2:35 | Workspace | Point at **70/100 CRITICAL**, then the four rules | "Seventy, and every point has a reason: mixer exposure, scam-cluster proximity, bridge traversal, fan-out. Ask me why any number is what it is." |
-| 2:55 | Dilution panel | Then **Export Sec 63 BSA Dossier PDF** | "Courts don't ask whether the money is dirty, they ask how much of the account is. 60% decays to 12% across five hops, so we freeze twelve percent, not the account. One click, and the dossier is out — four hours becomes under a second." |
+| 2:55 | Dilution panel | Then **Sec 63(4) BSA Dossier — Open / Print** | "Courts don't ask whether the money is dirty, they ask how much of the account is. 60% decays to 12% across five hops, so we freeze twelve percent, not the account. One click, and the dossier is out — four hours becomes under a second." |
 | 3:20 | Dossier modal | Stop on the Section 94 line | "And it says what it is: an analytical lead, not a finding of guilt, requiring independent verification under Section 94 BNSS. We don't accuse anyone; we make the first hour defensible." |
 | 3:40 | Dispatch (Auditor) | On `/officer/dashboard`, sign in as **Demo: Compliance Auditor**, then press **Dispatch** on case `CYB-2026-089` and show the read-only banner | "The auditor verifies everything and dispatches nothing. Separation of duty is in the product." |
 | 3:55 | — | Hands off the laptop | "Q-Netra doesn't investigate faster. It makes the first hour count." |
@@ -97,7 +151,7 @@ On the hosted prototype these three sign in through **demo mode** when the FastA
 
 **1-click demo:** open `/officer/investigate/CP-CYBER-2026-001` and press **"Load Sample SBI Fraud CSV (Demo)"** — the sample runs through the real ingest path (Web Crypto SHA-256 → header detection → IST normalisation → graph).
 
-**Judge run-sheet (10 minutes):** 5 minutes on [`docs/pitch-deck.html`](docs/pitch-deck.html) (problem → pillars → workflow → why it wins → impact), then 5 minutes live: citizen helpdesk (Golden Hour, A+, NCRP) → officer dashboard → sample CSV load (hash) → Verify All Hashes → node risk 70/100 → Sec 63(4) BSA dossier → VASP directory.
+**Judge run-sheet (10 minutes):** 5 minutes on [`docs/pitch-deck.html`](docs/pitch-deck.html) (problem → pillars → workflow → why it wins → impact), then 5 minutes live: citizen helpdesk (Golden Hour, A+, NCRP) → officer dashboard → sample CSV load (hash) → Verify Chain → node risk 70/100 → Sec 63(4) BSA dossier → VASP directory.
 
 ---
 

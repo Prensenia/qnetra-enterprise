@@ -2,6 +2,7 @@
 import { useEffect, useRef, useImperativeHandle, forwardRef } from 'react'
 import cytoscape from 'cytoscape'
 import coseBilkent from 'cytoscape-cose-bilkent'
+import { taintByEdge } from '../../lib/taint'
 
 if (typeof window !== 'undefined') {
   try { cytoscape.use(coseBilkent) } catch (e) {}
@@ -48,7 +49,7 @@ const GraphCanvas = forwardRef(function GraphCanvas({ nodes, edges, onNodeSelect
       if (!cy) return null
       try {
         // The dossier must show the finished trail, never a half-drawn frame.
-        cy.elements().forEach(el => { el.style('opacity', 1) })
+        cy.elements().forEach(el => { el.style('opacity', el.hasClass('qs-clean') ? 0.22 : 1) })
         cy.resize()
       } catch {}
       const png = cy.png({ full: true, scale: 1.5 })
@@ -67,9 +68,13 @@ const GraphCanvas = forwardRef(function GraphCanvas({ nodes, edges, onNodeSelect
       if (cancelled || !boxRef.current) return
       try { cytoscape.use(coseBilkent) } catch (e) {}
 
+      const taint = taintByEdge(nodes, edges)
       const elements = [
         ...nodes.map(n => ({ data: { id: n.id, label: n.label || n.id, type: n.type, risk: n.risk_score || 0 } })),
-        ...edges.map(e => ({ data: { id: e.id, source: e.source, target: e.target, label: `${e.amount} ${e.asset}`, amount: e.amount, asset: e.asset } })),
+        ...edges.map(e => {
+          const ratio = taint.get(e.id) || 0
+          return { data: { id: e.id, source: e.source, target: e.target, label: `${Math.round(ratio * 100)}% taint`, amount: e.amount, asset: e.asset, taint: ratio } }
+        }),
       ]
 
       const animate = nodes.length + edges.length <= 120 && !(typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
@@ -94,14 +99,28 @@ const GraphCanvas = forwardRef(function GraphCanvas({ nodes, edges, onNodeSelect
               'border-opacity': 0.85,
             },
           },
-          { selector: 'edge', style: { width: 2, 'line-color': '#475569', 'target-arrow-shape': 'triangle', 'target-arrow-color': '#475569', label: (e) => (nodes.length > 200 ? '' : e.data('label')), 'font-size': 8, color: '#94a3b8', 'curve-style': 'bezier', 'text-rotation': 'autorotate' } },
-          { selector: '.qs-lit', style: { 'line-color': '#22d3ee', 'target-arrow-color': '#22d3ee', width: 2.5, 'line-style': 'dashed', 'line-dash-pattern': [7, 5], 'line-dash-offset': 0 } },
+          { selector: 'edge', style: { width: 2, 'line-color': '#475569', 'target-arrow-shape': 'triangle', 'target-arrow-color': '#475569', label: (e) => (nodes.length > 200 ? '' : e.data('label')), 'font-size': 8, color: '#94a3b8', 'curve-style': 'bezier', 'text-rotation': 'autorotate', 'text-background-color': '#020617', 'text-background-opacity': 0.75, 'text-background-padding': 2 } },
+          // Only the tainted flow keeps its colour; everything else drops back so
+          // the eye follows the money without the node count changing.
+          { selector: '.qs-taint-high', style: { 'line-color': '#ef4444', 'target-arrow-color': '#ef4444', width: 3.5, color: '#fca5a5', 'font-size': 9, 'font-weight': 'bold' } },
+          { selector: '.qs-taint-mid', style: { 'line-color': '#f59e0b', 'target-arrow-color': '#f59e0b', width: 3, color: '#fcd34d', 'font-size': 9 } },
+          { selector: '.qs-taint-low', style: { 'line-color': '#fb923c', 'target-arrow-color': '#fb923c', width: 2.4, color: '#fdba74' } },
+          { selector: '.qs-clean', style: { 'line-color': '#334155', 'target-arrow-color': '#334155', opacity: 0.22, width: 1.2, color: '#475569' } },
+          { selector: '.qs-lit', style: { 'line-style': 'dashed', 'line-dash-pattern': [7, 5], 'line-dash-offset': 0 } },
           { selector: '.qs-hot', style: { 'border-width': 5 } },
         ],
         // Run the layout to its final positions before drawing: an animated layout
         // leaves nodes stacked at the origin on slower builds, and every later fit
         // then zooms into that pile.
         layout: { name: 'cose-bilkent', animate: false, idealEdgeLength: 110, nodeRepulsion: 6000 },
+      })
+
+      cy.edges().forEach(e => {
+        const ratio = Number(e.data('taint')) || 0
+        if (ratio >= 0.5) e.addClass('qs-taint-high')
+        else if (ratio >= 0.2) e.addClass('qs-taint-mid')
+        else if (ratio > 0.02) e.addClass('qs-taint-low')
+        else e.addClass('qs-clean')
       })
 
       cy.on('tap', 'node', evt => onNodeSelect && onNodeSelect(evt.target.id()))
@@ -157,7 +176,7 @@ const GraphCanvas = forwardRef(function GraphCanvas({ nodes, edges, onNodeSelect
         cy.edges().forEach(e => {
           const from = position.get(e.data('source'))
           if (from !== undefined && from < shown) {
-            e.style('opacity', 1)
+            e.style('opacity', e.hasClass('qs-clean') ? 0.22 : 1)
             e.addClass('qs-lit')
           }
         })
@@ -185,7 +204,22 @@ const GraphCanvas = forwardRef(function GraphCanvas({ nodes, edges, onNodeSelect
     }
   }, [nodes, edges])
 
-  return <div ref={boxRef} className="w-full h-full min-h-[400px]" />
+  return (
+    <div className="relative w-full h-full min-h-[400px]">
+      <div ref={boxRef} className="w-full h-full min-h-[400px]" />
+      <div className="absolute bottom-2 left-2 bg-panel/90 border border-edge rounded px-2 py-1.5 text-[10px] leading-4 text-slate-300 pointer-events-none">
+        <div className="font-bold text-slate-200 mb-0.5">Legend</div>
+        <div className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-full bg-emerald-500" /> Victim / Bank</div>
+        <div className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-full bg-violet-500" /> FIU-IND VASP</div>
+        <div className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-full bg-orange-500" /> Bridge / Mixer</div>
+        <div className="flex items-center gap-1.5 mt-1">
+          <span className="inline-block w-5 h-0.5 bg-red-500" />
+          <span className="inline-block w-5 h-0.5 bg-amber-500" />
+          <span>Tainted Path %</span>
+        </div>
+      </div>
+    </div>
+  )
 })
 
 export default GraphCanvas
