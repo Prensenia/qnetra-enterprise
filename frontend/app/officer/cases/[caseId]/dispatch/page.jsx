@@ -81,7 +81,7 @@ This is an analytical lead, not a final finding of guilt. Output generated requi
       <div className="bg-panel border border-edge rounded p-4">
         <div className="font-bold mb-2">Case Graph Snapshot</div>
         <div className="text-xs text-slate-400">
-          {caseData ? `${caseData.nodes.length} nodes · ${caseData.edges.length} edges · ${caseData.source === 'demo_fallback' ? 'seeded trail' : 'live graph'}` : 'Loading…'}
+          {caseData ? `${caseData.nodes.length} nodes · ${caseData.edges.length} edges · ${caseData.source === 'demo_fallback' ? 'case trail' : 'live graph'}` : 'Loading…'}
         </div>
       </div>
       <button onClick={guard(dispatchAll)} aria-disabled={isAuditor} className={`px-4 py-2 bg-cyan text-black rounded font-semibold ${isAuditor ? 'opacity-40 cursor-not-allowed' : ''}`}>Dispatch All Notices Simultaneously</button>
