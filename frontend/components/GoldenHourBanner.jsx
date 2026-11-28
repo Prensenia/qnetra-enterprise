@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { PhoneCall, TimerReset } from 'lucide-react'
+import { t } from '../lib/translations'
 
 const GOLDEN_HOUR_SECONDS = 2 * 60 * 60
 
@@ -16,7 +17,7 @@ function format(total) {
  * Golden-Hour Freeze Window: the first two hours after a cyber-fraud debit are
  * when a 1930 / CFCFRMS lien hold has the highest chance of recovering funds.
  */
-export default function GoldenHourBanner({ compact = false, incidentTime = '' }) {
+export default function GoldenHourBanner({ compact = false, incidentTime = '', lang = 'en' }) {
   const [left, setLeft] = useState(GOLDEN_HOUR_SECONDS)
 
   useEffect(() => {
@@ -54,18 +55,16 @@ export default function GoldenHourBanner({ compact = false, incidentTime = '' })
       <div className="flex items-center gap-3">
         <TimerReset size={22} />
         <div>
-          <div className="text-xs uppercase tracking-widest opacity-80">Golden-Hour Freeze Window</div>
+          <div className="text-xs uppercase tracking-widest opacity-80">{t(lang, 'freezeWindow')}</div>
           <div className="font-mono text-2xl font-bold" aria-live="polite">{format(left)}</div>
           <div className="text-[11px] opacity-80">
-            {expired
-              ? 'Window closed — funds can still be traced, file the NCRP immediately.'
-              : 'Remaining time for the strongest chance of an IFSC / nodal-account lien hold.'}
+            {expired ? t(lang, 'freezeClosed') : t(lang, 'freezeRemaining')}
           </div>
         </div>
       </div>
       <div className="flex items-center gap-2">
         <a href="tel:1930" className="px-3 py-2 bg-red-600 text-white rounded text-sm font-bold flex items-center gap-2">
-          <PhoneCall size={14} /> Quick-dial 1930 (NCRP)
+          <PhoneCall size={14} /> {t(lang, 'quickDial')}
         </a>
         <a href="https://cybercrime.gov.in" target="_blank" rel="noreferrer" className="px-3 py-2 border border-current rounded text-sm">
           cybercrime.gov.in

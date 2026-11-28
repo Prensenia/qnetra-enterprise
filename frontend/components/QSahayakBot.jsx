@@ -3,6 +3,8 @@ import { useState, useRef, useEffect } from 'react'
 import { Mic, MicOff, Volume2, VolumeX, Bot, Paperclip, Type } from 'lucide-react'
 import { toast } from 'sonner'
 import { t, LANGS } from '../lib/translations'
+import { normalizeBank } from '../lib/bankHelplines'
+import { composeNarrative, isAutoNarrative, QUICK_REPLY_DEFAULTS, SEEDED_DEMO_UPI } from '../lib/citizenDemo'
 import GoldenHourBanner from './GoldenHourBanner'
 import { A11Y_EVENT, readA11y, toggleA11y } from '../lib/a11y'
 
@@ -62,6 +64,8 @@ export default function QSahayakBot({ form, setForm, lang, setLang, demoMode, in
 
   const speechLang = (lang === 'hi' ? 'hi-IN' : lang === 'pa' ? 'pa-IN' : lang === 'ta' ? 'ta-IN' : lang === 'te' ? 'te-IN' : lang === 'bn' ? 'bn-IN' : 'en-IN')
 
+  // Chips follow the page language even before the first reply arrives.
+  useEffect(() => { setQuickReplies(QUICK_REPLY_DEFAULTS[lang] || QUICK_REPLY_DEFAULTS.en) }, [lang])
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [chat, loading])
   useEffect(() => {
     fetch('/api/q-sahayak').then(r => r.json()).then(d => {
@@ -136,8 +140,8 @@ export default function QSahayakBot({ form, setForm, lang, setLang, demoMode, in
     setForm(f => {
       const next = { ...f }
       if (fields.scam_type) next.scam_type = fields.scam_type
-      if (fields.bank_name && !fields.victim_bank) next.victim_bank = fields.bank_name
-      if (fields.victim_bank) next.victim_bank = fields.victim_bank
+      const detectedBank = normalizeBank(fields.bank_name) || normalizeBank(fields.victim_bank)
+      if (detectedBank) next.victim_bank = detectedBank
       if (fields.amount_inr) next.amount_inr = String(fields.amount_inr)
       if (fields.suspect_upi) next.suspect_upi = fields.suspect_upi
       if (fields.suspect_wallet) next.suspect_wallet = fields.suspect_wallet
@@ -147,6 +151,10 @@ export default function QSahayakBot({ form, setForm, lang, setLang, demoMode, in
         if (String(fields.suspect_id).includes('@')) next.suspect_upi = fields.suspect_id
         else next.suspect_wallet = fields.suspect_id
       }
+      // The seeded story must never sit under a recap of the sentence the citizen
+      // just typed: rebuild the narrative from the extracted facts.
+      if (detectedBank && f.victim_upi === SEEDED_DEMO_UPI && detectedBank !== normalizeBank(f.victim_bank)) next.victim_upi = ''
+      if ((fields.amount_inr || detectedBank || fields.utr) && isAutoNarrative(f.narrative, f)) next.narrative = composeNarrative(next)
       return next
     })
   }
@@ -205,7 +213,7 @@ export default function QSahayakBot({ form, setForm, lang, setLang, demoMode, in
             <span className={`text-[10px] px-2 py-0.5 rounded border ${engineMode === 'gemini-live' ? 'border-emerald-600 text-emerald-300' : 'border-amber-600 text-amber-300'}`}>{engineMode === 'gemini-live' ? 'AI: Gemini Live' : 'AI: On-Device · No Data Egress'}</span>
           </div>
         </div>
-        <GoldenHourBanner compact incidentTime={form.incident_time} />
+        <GoldenHourBanner compact incidentTime={form.incident_time} lang={lang} />
         <div className="flex gap-2 flex-wrap">
           <select value={lang} onChange={e=>setLang(e.target.value)} className="bg-slate-900 border border-slate-700 rounded text-xs px-2 py-1">
             {LANGS.map(l => <option key={l.code} value={l.code}>{l.label}</option>)}
@@ -213,7 +221,7 @@ export default function QSahayakBot({ form, setForm, lang, setLang, demoMode, in
           <button onClick={() => setVoiceMode(v => !v)} aria-label="Toggle voice readout" aria-pressed={voiceMode} className="px-2 py-1 text-xs border border-slate-600 rounded">{voiceMode ? <VolumeX size={14}/> : <Volume2 size={14}/>}</button>
           <button onClick={toggleMic} aria-label="Toggle microphone" aria-pressed={listening} className={`px-2 py-1 text-xs border rounded ${listening ? 'bg-red-600 text-white animate-pulse' : 'border-slate-600'}`}>{listening ? <MicOff size={14}/> : <Mic size={14}/>}</button>
           <button onClick={() => setA11y(toggleA11y(a11y))} aria-label="Accessibility Mode: High-Contrast and Large Text" aria-pressed={a11y} className={`px-2 py-1 text-xs border rounded flex items-center gap-1 ${a11y ? 'bg-amber-300 text-black border-amber-200 font-bold' : 'border-slate-600'}`}><Type size={14}/> A+</button>
-          <button onClick={() => fileRef.current?.click()} aria-label="Add file" className="px-2 py-1 text-xs border border-slate-600 rounded flex items-center gap-1"><Paperclip size={14}/> Add File</button>
+          <button onClick={() => fileRef.current?.click()} aria-label="Add file" className="px-2 py-1 text-xs border border-slate-600 rounded flex items-center gap-1"><Paperclip size={14}/> {t(lang,'addFile')}</button>
           <input ref={fileRef} type="file" multiple className="hidden" onChange={handleFiles} />
         </div>
       </div>
@@ -244,7 +252,7 @@ export default function QSahayakBot({ form, setForm, lang, setLang, demoMode, in
       </div>
       <div className="flex gap-2">
         <input value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=> e.key==='Enter' && send()} className="flex-1 bg-slate-900 border border-slate-700 rounded px-3 py-2 text-sm" placeholder="Talk to Q-Sahayak..." />
-        <button onClick={() => send()} className="px-3 py-2 bg-emerald-600 text-white rounded">Send</button>
+        <button onClick={() => send()} className="px-3 py-2 bg-emerald-600 text-white rounded">{t(lang,'send')}</button>
       </div>
     </div>
   )

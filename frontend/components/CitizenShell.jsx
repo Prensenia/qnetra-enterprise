@@ -4,17 +4,30 @@ import { usePathname, useRouter } from 'next/navigation'
 import { Shield, LogOut, Type } from 'lucide-react'
 import Link from 'next/link'
 import { A11Y_EVENT, readA11y, toggleA11y } from '../lib/a11y'
+import { t } from '../lib/translations'
 
 export default function CitizenShell({ children }) {
   const pathname = usePathname()
   const router = useRouter()
   const [a11y, setA11y] = useState(false)
+  const [lang, setLang] = useState('en')
 
   useEffect(() => {
     setA11y(readA11y())
     const onChange = (e) => setA11y(Boolean(e.detail?.on))
     window.addEventListener(A11Y_EVENT, onChange)
     return () => window.removeEventListener(A11Y_EVENT, onChange)
+  }, [])
+
+  // The header sits outside the helpdesk page, so it follows the language the
+  // picker persists and the event it fires on every change.
+  useEffect(() => {
+    const read = () => {
+      try { setLang(localStorage.getItem('qnetra_lang') || 'en') } catch {}
+    }
+    read()
+    window.addEventListener('qnetra-lang', read)
+    return () => window.removeEventListener('qnetra-lang', read)
   }, [])
 
   function logout() {
@@ -34,8 +47,8 @@ export default function CitizenShell({ children }) {
           <span className="font-bold text-emerald-400">Q-Netra Citizen Helpdesk</span>
         </div>
         <nav className="flex gap-4 text-sm items-center">
-          <Link href="/citizen/helpdesk" className={pathname==='/citizen/helpdesk'?'text-emerald-400':'text-slate-300'}>Helpdesk</Link>
-          <Link href="/citizen/my-cases" className={pathname==='/citizen/my-cases'?'text-emerald-400':'text-slate-300'}>My Cases</Link>
+          <Link href="/citizen/helpdesk" className={pathname==='/citizen/helpdesk'?'text-emerald-400':'text-slate-300'}>{t(lang, 'navHelpdesk')}</Link>
+          <Link href="/citizen/my-cases" className={pathname==='/citizen/my-cases'?'text-emerald-400':'text-slate-300'}>{t(lang, 'navCases')}</Link>
           <button
             onClick={() => setA11y(toggleA11y(a11y))}
             aria-pressed={a11y}

@@ -16,6 +16,48 @@ export const BANK_HELPLINES = {
   INDIAPOST: { name: 'India Post Payments Bank', numbers: ['155299'] },
 }
 
+// Extraction returns short codes ("SBI", "PNB") while the form stores the full
+// option label. Without this the victim-bank select falls back to "Select Bank"
+// even though the recap and the freeze card already say SBI.
+const BANK_ALIASES = [
+  [/state bank|\bsbi\b/i, 'State Bank of India (SBI)'],
+  [/\bhdfc\b/i, 'HDFC Bank'],
+  [/\bicici\b/i, 'ICICI Bank'],
+  [/\baxis\b/i, 'Axis Bank'],
+  [/punjab national|\bpnb\b/i, 'Punjab National Bank (PNB)'],
+  [/\bkotak\b/i, 'Kotak Mahindra Bank'],
+  [/bank of baroda|\bbob\b/i, 'Bank of Baroda'],
+  [/\bcanara\b/i, 'Canara Bank'],
+  [/\bunion\b/i, 'Union Bank of India'],
+  [/\bindusind\b/i, 'IndusInd Bank'],
+  [/\byes bank\b/i, 'Yes Bank'],
+  [/\bidfc\b/i, 'IDFC First Bank'],
+  [/\bpaytm\b/i, 'Paytm Payments Bank'],
+  [/\bairtel\b/i, 'Airtel Payments Bank'],
+]
+
+const BANK_OPTIONS = [
+  'State Bank of India (SBI)', 'HDFC Bank', 'ICICI Bank', 'Axis Bank',
+  'Punjab National Bank (PNB)', 'Kotak Mahindra Bank', 'Bank of Baroda',
+  'Canara Bank', 'Union Bank of India', 'IndusInd Bank', 'Yes Bank',
+  'IDFC First Bank', 'Paytm Payments Bank', 'Airtel Payments Bank', 'Other Bank',
+]
+
+/** Maps any bank spelling to the exact option label the form renders. */
+export function normalizeBank(value) {
+  const raw = String(value || '').trim()
+  if (!raw) return ''
+  const exact = BANK_OPTIONS.find(o => o.toLowerCase() === raw.toLowerCase())
+  if (exact) return exact
+  for (const [pattern, label] of BANK_ALIASES) {
+    if (pattern.test(raw)) return label
+  }
+  if (/unknown|other/i.test(raw)) return 'Other Bank'
+  // "PhonePe" / "Google Pay" are apps, not banks: leave the field untouched
+  // rather than writing a bank the citizen never named.
+  return ''
+}
+
 export function lookupBank(name) {
   if (!name) return null
   const key = name.toUpperCase().replace(/\s/g, '')

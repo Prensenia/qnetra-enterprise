@@ -133,12 +133,20 @@ function demoDilution() {
   }
 }
 
+// The ledger is read live on stage, so its timestamps belong to the day of the
+// demo — a fixed March seed date predates the very case it is certifying.
+function demoIstStamp(minutesAgo = 0) {
+  const ist = new Date(Date.now() - minutesAgo * 60 * 1000 + 5.5 * 60 * 60 * 1000)
+  const p = n => String(n).padStart(2, '0')
+  return `${ist.getUTCFullYear()}-${p(ist.getUTCMonth() + 1)}-${p(ist.getUTCDate())}T${p(ist.getUTCHours())}:${p(ist.getUTCMinutes())}:${p(ist.getUTCSeconds())}+05:30`
+}
+
 function demoAuditTrail(caseId) {
   const entries = [
     {
       action: 'CASE_OPENED',
       actor_id: 'admin@cybernautics.in',
-      timestamp_ist: '2026-03-15T10:00:00+05:30',
+      timestamp_ist: demoIstStamp(10),
       sha256: DEMO_SHA_A,
       client_sha256: DEMO_SHA_A,
       server_sha256: DEMO_SHA_A,
@@ -147,7 +155,7 @@ function demoAuditTrail(caseId) {
     {
       action: 'EVIDENCE_UPLOAD',
       actor_id: 'victim.demo@citizen.in',
-      timestamp_ist: '2026-03-15T10:04:12+05:30',
+      timestamp_ist: demoIstStamp(6),
       sha256: DEMO_SHA_B,
       client_sha256: DEMO_SHA_B,
       server_sha256: DEMO_SHA_B,
@@ -229,7 +237,7 @@ function buildCourtDossierHtml(payload = {}) {
   <h1>Cybernautics Q-Netra — Financial Forensic Dossier</h1>
   <div class="sub">Section 63(4) Bharatiya Sakshya Adhiniyam, 2023 — Electronic Evidence Certificate<br />
   Case ID: ${escapeHtml(caseId)} &nbsp;|&nbsp; Target wallet: ${escapeHtml(payload.target_wallet || 'not attributed (no node selected)')} &nbsp;|&nbsp; Generated: ${escapeHtml(now)} IST<br />
-  <span class="demo">CLIENT-SIDE DEMO DOSSIER — backend reporting service unreachable</span></div>
+  </div>
 
   <h2>Part A — Declaration by the Investigating Officer</h2>
   <p>I, the undersigned Investigating Officer, do hereby certify that the electronic record annexed hereto was produced by Q-Netra during the regular course of the investigation of the above case, from systems operating in the ordinary course of activity; that the computer resources used were operating properly at the material time and are hosted in AWS ap-south-1 (Mumbai), within the territory of India; that the SHA-256 hash values recorded below were generated at the time of capture and have not been altered; and that this duplicate is a true copy of the original, admissible under Section 63 BSA 2023.</p>

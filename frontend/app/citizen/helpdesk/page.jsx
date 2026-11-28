@@ -4,7 +4,8 @@ import { createCitizenCase } from '../../../lib/api'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import QSahayakBot from '../../../components/QSahayakBot'
-import { lookupBank } from '../../../lib/bankHelplines'
+import { lookupBank, normalizeBank } from '../../../lib/bankHelplines'
+import { SEEDED_DEMO_NARRATIVE, SEEDED_DEMO_UPI } from '../../../lib/citizenDemo'
 import { t, LANGS } from '../../../lib/translations'
 import { Globe } from 'lucide-react'
 import { computeSha256Hex } from '../../../hooks/useFileIngest'
@@ -14,9 +15,9 @@ import Narrator from '../../../components/Narrator'
 const DEMO_FORM = {
   scam_type: 'Pig-Butchering / Fake Crypto Investment',
   incident_time: '',
-  narrative: 'Received WhatsApp link to a fake institutional USDT trading desk. Transferred ₹2,85,000 via HDFC UPI before realizing withdrawals were blocked and funds moved to CoinDCX.',
+  narrative: SEEDED_DEMO_NARRATIVE,
   victim_bank: 'HDFC Bank',
-  victim_upi: 'arjun.sharma@okhdfcbank',
+  victim_upi: SEEDED_DEMO_UPI,
   suspect_upi: 'desk.settlement99@okicici',
   suspect_wallet: 'TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE',
   exchange: 'CoinDCX (FIU-IND Registered)',
@@ -63,6 +64,7 @@ export default function CitizenHelpdesk() {
   useEffect(() => {
     if (!langReady.current) return
     try { localStorage.setItem('qnetra_lang', lang) } catch {}
+    window.dispatchEvent(new Event('qnetra-lang'))
   }, [lang])
   const [form, setForm] = useState({ scam_type: 'UPI / QR Fraud', incident_time: '', narrative: '', victim_bank: '', victim_upi: '', suspect_upi: '', suspect_wallet: '', exchange: '', amount_inr: '', utrs: [''], time_approx: '' })
   const [files, setFiles] = useState([])
@@ -121,7 +123,7 @@ export default function CitizenHelpdesk() {
   }
 
   function loadDemo() {
-    setForm({ scam_type: 'Pig-Butchering / Fake Crypto Investment', incident_time: '', narrative: 'Received WhatsApp link to a fake institutional USDT trading desk. Transferred ₹2,85,000 via HDFC UPI before realizing withdrawals were blocked and funds moved to CoinDCX.', victim_bank: 'HDFC Bank', victim_upi: 'arjun.sharma@okhdfcbank', suspect_upi: 'desk.settlement99@okicici', suspect_wallet: 'TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE', exchange: 'CoinDCX (FIU-IND Registered)', amount_inr: '285000', utrs: ['432918475612'], time_approx: '' })
+    setForm({ scam_type: 'Pig-Butchering / Fake Crypto Investment', incident_time: '', narrative: SEEDED_DEMO_NARRATIVE, victim_bank: 'HDFC Bank', victim_upi: SEEDED_DEMO_UPI, suspect_upi: 'desk.settlement99@okicici', suspect_wallet: 'TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE', exchange: 'CoinDCX (FIU-IND Registered)', amount_inr: '285000', utrs: ['432918475612'], time_approx: '' })
     setNcrpId('30811260048912')
     // Rewrite the saved draft as well, otherwise a stale draft keeps restoring
     // the old conversation over the scripted one on the next reload.
@@ -140,7 +142,7 @@ export default function CitizenHelpdesk() {
     if (amt) newForm.amount_inr = amt[1].replace(/,/g, '')
     if (utr) newForm.utrs = [utr[0]]
     if (upi) newForm.suspect_upi = upi[0]
-    if (bankMatch) newForm.victim_bank = bankMatch[0]
+    if (bankMatch) newForm.victim_bank = normalizeBank(bankMatch[0]) || newForm.victim_bank
     setForm(newForm)
   }
 
@@ -163,7 +165,7 @@ export default function CitizenHelpdesk() {
         if (amt) newForm.amount_inr = amt[1].replace(/,/g, '')
         if (utr) newForm.utrs = [utr[0]]
         if (upi) newForm.suspect_upi = upi[0]
-        if (bankMatch) newForm.victim_bank = bankMatch[0]
+        if (bankMatch) newForm.victim_bank = normalizeBank(bankMatch[0]) || newForm.victim_bank
         setForm(newForm)
       }, 100)
     } catch (e) {
@@ -243,7 +245,7 @@ export default function CitizenHelpdesk() {
         </div>
       )}
 
-      <GoldenHourBanner incidentTime={form.incident_time} />
+      <GoldenHourBanner incidentTime={form.incident_time} lang={lang} />
 
       <div className="p-3 border border-emerald-700 rounded bg-emerald-950 text-emerald-200 text-sm flex items-center justify-between flex-wrap gap-2">
         <div>{t(lang,'emergency')} — {t(lang,'goldenHour')}</div>
@@ -263,7 +265,7 @@ export default function CitizenHelpdesk() {
               </button>
             ))}
           </div>
-          <a href="tel:1930" className="px-3 py-1 bg-red-600 text-white rounded text-xs">Call 1930</a>
+          <a href="tel:1930" className="px-3 py-1 bg-red-600 text-white rounded text-xs">{t(lang,'call1930')}</a>
         </div>
       </div>
 
@@ -282,7 +284,7 @@ export default function CitizenHelpdesk() {
         <div className="mt-2 flex gap-2 items-center">
           <button onClick={parseSMS} className="px-3 py-1 bg-emerald-600 text-white rounded text-sm">{t(lang,'autoFill')}</button>
           <label className="px-3 py-1 bg-slate-700 text-white rounded text-sm cursor-pointer">
-            {ocrLoading ? 'Extracting...' : 'Add File (OCR)'}
+            {ocrLoading ? t(lang,'extracting') : t(lang,'ocrAdd')}
             <input type="file" accept="image/*" className="hidden" onChange={e=>handleOcrFile(e.target.files?.[0])} />
           </label>
         </div>
@@ -304,17 +306,17 @@ export default function CitizenHelpdesk() {
             <div className="space-y-3">
               <label className="text-xs text-slate-400">{t(lang,'scamType')}</label>
               <select value={form.scam_type} onChange={e=>setForm({...form, scam_type: e.target.value})} className="w-full bg-slate-900 border border-slate-700 rounded px-3 py-2">
-                <option>UPI / QR Fraud</option>
-                <option>Pig-Butchering / Fake Crypto Investment</option>
-                <option>Digital Arrest / Impersonation</option>
-                <option>APK / Remote Access Scam</option>
-                <option>Job / Task Scam</option>
+                <option value="UPI / QR Fraud">{t(lang,'scamUpi')}</option>
+                <option value="Pig-Butchering / Fake Crypto Investment">{t(lang,'scamPig')}</option>
+                <option value="Digital Arrest / Impersonation">{t(lang,'scamArrest')}</option>
+                <option value="APK / Remote Access Scam">{t(lang,'scamApk')}</option>
+                <option value="Job / Task Scam">{t(lang,'scamJob')}</option>
               </select>
               <label className="text-xs text-slate-400">{t(lang,'incidentTime')} (IST UTC+5:30)</label>
               <div className="flex gap-2">
                 <input type="datetime-local" max={new Date().toISOString().slice(0,16)} value={form.incident_time} onChange={e=>setForm({...form, incident_time: e.target.value})} className="flex-1 bg-slate-900 border border-slate-700 rounded px-3 py-2" />
-                <button onClick={setNow} className="px-3 py-2 bg-slate-700 text-white rounded text-xs">Just Now</button>
-                <button onClick={() => setForm({...form, incident_time: ''})} className="px-3 py-2 bg-slate-700 text-white rounded text-xs">I Don't Know Exact Time</button>
+                <button onClick={setNow} className="px-3 py-2 bg-slate-700 text-white rounded text-xs">{t(lang,'justNow')}</button>
+                <button onClick={() => setForm({...form, incident_time: ''})} className="px-3 py-2 bg-slate-700 text-white rounded text-xs">{t(lang,'dontKnowTime')}</button>
               </div>
               <label className="text-xs text-slate-400">{t(lang,'narrative')}</label>
               <textarea value={form.narrative} onChange={e=>setForm({...form, narrative: e.target.value})} placeholder="What happened? Amount, UPI ID, bank and time — in English, Hindi or Punjabi. You can also paste the SMS you received." className="w-full bg-slate-900 border border-slate-700 rounded px-3 py-2" rows={4} />
@@ -325,7 +327,7 @@ export default function CitizenHelpdesk() {
             <div className="space-y-3">
               <label className="text-xs text-slate-400">{t(lang,'bank')}</label>
               <select value={form.victim_bank} onChange={e=>setForm({...form, victim_bank: e.target.value})} className="w-full bg-slate-900 border border-slate-700 rounded px-3 py-2">
-                <option value="">Select Bank</option>
+                <option value="">{t(lang,'selectBank')}</option>
                 <option>State Bank of India (SBI)</option>
                 <option>HDFC Bank</option>
                 <option>ICICI Bank</option>
@@ -398,10 +400,10 @@ export default function CitizenHelpdesk() {
                 className={`w-full bg-slate-900 border rounded px-3 py-2 ${ncrpId.length > 0 && !ncrpValid ? 'border-red-500' : ncrpId.length === 0 ? 'border-slate-700' : 'border-emerald-500'}`}
               />
               <div id="ncrp-help" className="text-[11px]">
-                {ncrpId.length === 0 && <span className="text-slate-500">14 digits — accepts 12-digit UTRs separately above; NCRP acknowledgement appears on the cybercrime.gov.in receipt.</span>}
-                {ncrpId.length > 0 && !ncrpValid && <span className="text-red-400">NCRP acknowledgement must be exactly 14 digits ({ncrpId.length}/14).</span>}
-                {ncrpValid && ncrpI4C && <span className="text-emerald-300">[✓] I4C XXNCRP acknowledgement recognised (14 digits, I4C series starting with 3).</span>}
-                {ncrpValid && !ncrpI4C && <span className="text-amber-300">[✓] 14-digit NCRP acknowledgement valid (standard series — I4C IDs start with 3).</span>}
+                {ncrpId.length === 0 && <span className="text-slate-500">{t(lang,'ncrpHint')}</span>}
+                {ncrpId.length > 0 && !ncrpValid && <span className="text-red-400">{t(lang,'ncrpInvalid').replace('{n}', ncrpId.length)}</span>}
+                {ncrpValid && ncrpI4C && <span className="text-emerald-300">{t(lang,'ncrpI4c')}</span>}
+                {ncrpValid && !ncrpI4C && <span className="text-amber-300">{t(lang,'ncrpOk')}</span>}
               </div>
 
               <div className="flex gap-2">
@@ -442,8 +444,8 @@ export default function CitizenHelpdesk() {
                 onDrop={e=>{e.preventDefault();setDragOver(false);handleFiles(Array.from(e.dataTransfer.files))}}
                 className={`border-2 border-dashed rounded p-6 text-center ${dragOver ? 'border-emerald-500' : 'border-slate-600'}`}
               >
-                Drag & drop evidence here
-                <label className="mt-2 inline-block px-3 py-1 bg-emerald-600 text-white rounded cursor-pointer">Add File<input type="file" multiple className="hidden" onChange={e=>handleFiles(Array.from(e.target.files))} /></label>
+                {t(lang,'dragDrop')}
+                <label className="mt-2 inline-block px-3 py-1 bg-emerald-600 text-white rounded cursor-pointer">{t(lang,'addFile')}<input type="file" multiple className="hidden" onChange={e=>handleFiles(Array.from(e.target.files))} /></label>
               </div>
               {files.map((f,i) => <div key={i} className="text-xs text-slate-300">{f.name} ({Math.round(f.size/1024)}KB)</div>)}
               <div className="flex gap-2">

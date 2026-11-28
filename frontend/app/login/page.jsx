@@ -146,7 +146,7 @@ export default function LoginPage() {
 
           {/* Demo accounts: always visible, so no portal card has to be found first. */}
           <div className="mb-4">
-            <div className="text-[11px] uppercase tracking-widest text-slate-500 mb-1">Judge quick fill — one click, then Sign In</div>
+            <div className="text-[11px] uppercase tracking-widest text-slate-500 mb-1">Demo access — one click, then Sign In</div>
             <div className="flex gap-2 flex-wrap">
               <button onClick={demoCitizen} className="px-3 py-2 bg-emerald-600 text-white rounded text-sm">Demo: Citizen (Victim)</button>
               <button onClick={demoOfficer} className="px-3 py-2 bg-cyan text-black rounded text-sm">Demo: Lead Investigator</button>
