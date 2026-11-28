@@ -64,8 +64,15 @@ function validateRow(row, index) {
   if (!amountRaw) reasons.push('Missing amount')
   else if (!Number.isFinite(amount) || amount <= 0) reasons.push(`Invalid amount (${pick(row, COLUMNS.amount)})`)
 
+  // Every accepted row is normalised to IST here, because the notice and the
+  // dossier both cite IST timestamps as the timeline of record.
+  let ist = null
   if (!when) reasons.push('Missing timestamp')
-  else if (Number.isNaN(Date.parse(when.replace(' ', 'T')))) reasons.push(`Unparseable timestamp (${when})`)
+  else {
+    const parsed = Date.parse(when.replace(' ', 'T'))
+    if (Number.isNaN(parsed)) reasons.push(`Unparseable timestamp (${when})`)
+    else ist = new Date(parsed).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false })
+  }
 
   if (!bank) reasons.push('Missing bank name')
 
@@ -75,6 +82,7 @@ function validateRow(row, index) {
     amount: Number.isFinite(amount) ? amount : null,
     when,
     bank,
+    ist,
     ok: reasons.length === 0,
     reason: reasons.join('; '),
   }
@@ -275,6 +283,21 @@ export default function OfficerTools() {
               </div>
               <div className="text-[11px] font-mono text-slate-400 break-all">SHA-256 {report.sha256}</div>
               {report.error && <div className="text-xs text-red-300">{report.error}</div>}
+              {report.accepted.length > 0 && (
+                <table className="w-full text-[11px]">
+                  <thead><tr className="text-slate-400 text-left"><th className="py-1">UTR</th><th>Amount</th><th>Timestamp (IST)</th><th>Bank</th></tr></thead>
+                  <tbody className="[&>tr>td]:py-1 [&>tr]:border-t [&>tr]:border-edge">
+                    {report.accepted.slice(0, 4).map(r => (
+                      <tr key={r.row}>
+                        <td className="font-mono">{r.utr}</td>
+                        <td>₹{(Number(r.amount) || 0).toLocaleString('en-IN')}</td>
+                        <td className="text-slate-300">{r.ist}</td>
+                        <td className="text-slate-400">{r.bank}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
               {report.rejected.length > 0 && (
                 <table className="w-full text-[11px]">
                   <thead><tr className="text-slate-400 text-left"><th className="py-1 w-16">Row</th><th>Reason</th></tr></thead>

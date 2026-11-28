@@ -108,13 +108,13 @@ export default function OfficerDashboard() {
   const filtered = (summary.bridge_queue||[]).filter(q => q.case_id.toLowerCase().includes(search.toLowerCase()) || q.title.toLowerCase().includes(search.toLowerCase()))
   const avgExposure = queue.length ? tracedFiat / queue.length : 0
 
-  const CHIPS = ['All', 'Critical', 'High', 'SBI', 'HDFC', 'CoinDCX / WazirX']
+  const CHIPS = ['All', 'Critical', 'High', 'SBI', 'HDFC', 'VASP']
   const railsOf = q => [q.title, ...(q.rails || [])].join(' ').toLowerCase()
   const matchesChip = (q, c) => c === 'All' ? true
     : (c === 'Critical' || c === 'High') ? String(q.risk_tier).toUpperCase() === c.toUpperCase()
     : c === 'SBI' ? /sbi|state bank/.test(railsOf(q))
     : c === 'HDFC' ? /hdfc/.test(railsOf(q))
-    : /coindcx|wazirx/.test(railsOf(q))
+    : /coindcx|wazirx|vasp|exchange/.test(railsOf(q))
 
   // 60-minute golden hour, measured from the case's own created_at.
   const slaFor = q => {
@@ -306,7 +306,7 @@ function PilotRoi({ avgExposure }) {
     <div className="bg-panel border border-edge rounded p-4">
       <div className="flex justify-between items-start flex-wrap gap-2">
         <div>
-          <h2 className="text-sm font-bold">District Cyber Cell Pilot Model</h2>
+          <h2 className="text-sm font-bold">Illustrative District Cyber Cell Pilot Model</h2>
           <p className="text-[11px] text-slate-500 mt-0.5">
             Avg case exposure from the live queue: <span className="font-mono text-slate-300">{inr(avgExposure)}</span>
           </p>

@@ -250,10 +250,10 @@ function buildCourtDossierHtml(payload = {}) {
   const now = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
   const riskRows = Object.keys(risk).length
     ? Object.entries(risk).map(([k, v]) => `<tr><td>${escapeHtml(k)}</td><td>${escapeHtml(v)}</td></tr>`).join('')
-    : '<tr><td>Composite risk score</td><td>70/100 (CRITICAL) — +20 mixer exposure, +15 rapid fan-out (&gt;5 tx/min), +20 scam cluster, +15 cross-chain bridge</td></tr>'
+    : '<tr><td>Composite risk score</td><td>Not computed for this export — no scored wallet was supplied. The certificate does not assert a score it was not given.</td></tr>'
   const fileRows = files.length
     ? files.map(f => `<tr><td>${escapeHtml(f.name || 'file')}</td><td class="mono">${escapeHtml(f.sha256 || '(not supplied)')}</td><td>${String(f.sha256 || '').length === 64 ? 'YES' : 'NO'}</td></tr>`).join('')
-    : '<tr><td>sbi_statement_420192830192.csv</td><td class="mono">9f2c4b1e7a83d6504b1e9f2c7a83d6504b1e9f2c7a83d6504b1e9f2c7a83d650</td><td>YES</td></tr>'
+    : '<tr><td colspan="3">No evidence file attached to this export — attach a bank statement on the workspace before certifying.</td></tr>'
   const dilutionRows = steps.map((s, i) =>
     `<tr><td>${i + 1}</td><td>${escapeHtml(s.wallet_address)}</td><td>${escapeHtml(s.pre_balance)}</td><td>${escapeHtml(s.received_amount)}</td><td>${(Number(s.new_ratio) * 100).toFixed(1)}%</td></tr>`
   ).join('')

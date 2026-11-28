@@ -107,6 +107,19 @@ export default function InvestigatePage() {
     }
   }
 
+  function dossierRisk() {
+    const first = nodes.find(n => n.id === selected) || nodes.reduce((best, n) => (Number(n.risk_score) || 0) > (Number(best?.risk_score) || 0) ? n : best, null)
+    if (!first) return {}
+    const live = risk && String(risk.wallet_address) === String(first.id) ? risk : null
+    const score = live ? live.overall_score : first.risk_score
+    if (score === undefined || score === null) return {}
+    const label = live?.risk_level ? `${score}/100 (${live.risk_level})` : `${score}/100`
+    const rules = live?.score_breakdown
+      ? Object.entries(live.score_breakdown).map(([k, v]) => `+${v} ${String(k).replace(/_/g, ' ')}`).join(', ')
+      : null
+    return { 'Composite risk score': rules ? `${label} — ${rules}` : `${label} — node position on the loaded trail` }
+  }
+
   async function buildAndShowDossier() {
     const cy = graphRef.current?.getCy ? graphRef.current.getCy() : null
     const base64 = graphRef.current?.getSnapshotBase64 ? graphRef.current.getSnapshotBase64() : (cy ? cy.png({ full: true, scale: 1.5 }).split(',')[1] : null)
@@ -117,7 +130,10 @@ export default function InvestigatePage() {
       case_id: caseId,
       target_wallet: targetWallet,
       graph_snapshot_base64: base64,
-      risk: { composite_risk: '70/100 (CRITICAL)' },
+      // Certify the score that was actually computed for the wallet this dossier
+      // names — the inspector's own result where available, else that node's
+      // published score — never a fixed 70/100 for every export.
+      risk: dossierRisk(),
       dilution: dilution || undefined,
       files: mapped.slice(0, 10).map(r => ({ name: r.utr ? `UTR ${r.utr} (${r.bank_name || 'bank'})` : 'evidence', sha256: hash || '' })),
     })
