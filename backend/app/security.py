@@ -19,4 +19,5 @@ def verify_password(stored: str, password: str) -> bool:
             return hmac.compare_digest(calc, dk)
         except Exception:
             return False
-    return stored == password
+    # Legacy plaintext row: still compare in constant time, never with ==.
+    return hmac.compare_digest(stored.encode("utf-8"), password.encode("utf-8"))

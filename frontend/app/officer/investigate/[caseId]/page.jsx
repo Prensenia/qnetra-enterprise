@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from 'next/navigation'
 import { toast } from 'sonner'
 import { useFileIngest } from '../../../../hooks/useFileIngest'
-import { api, fetchWalletHops, fetchWalletRisk, calculateDilution, exportBsaPdf, fetchCaseAuditTrail } from '../../../../lib/api'
+import { api, fetchWalletHops, fetchWalletRisk, calculateDilution, exportBsaPdf, fetchCaseAuditTrail, appendEvidenceToLedger } from '../../../../lib/api'
 import GraphCanvas from '../../../../components/organs/GraphCanvas'
 import Narrator from '../../../../components/Narrator'
 import RiskInspectorDrawer from '../../../../components/organs/RiskInspectorDrawer'
@@ -14,6 +14,7 @@ import SearchFilterBar from '../../../../components/organs/SearchFilterBar'
 import AssistiveCoPilot from '../../../../components/organs/AssistiveCoPilot'
 import { taintedByAsset } from '../../../../lib/taint'
 import { verifyChain } from '../../../../lib/chain'
+import { sessionGet } from '../../../../lib/session'
 import { useDemoMode } from '../../../../context/DemoModeContext'
 
 // Canonical sample statement (mirrors docs/Demo_SBI_CyberFraud_Statement.csv).
@@ -45,6 +46,9 @@ export default function InvestigatePage() {
   // look dead on stage.
   const [dossier, setDossier] = useState(null)
   const [filter, setFilter] = useState(null)
+  // Bumped whenever the chain grows, so the ledger component re-reads and
+  // re-verifies the new entry instead of showing a stale two-entry chain.
+  const [ledgerTick, setLedgerTick] = useState(0)
   const { hash, mapped, ingest } = useFileIngest()
   const activeWallet = selected || caseId
 
@@ -68,14 +72,19 @@ export default function InvestigatePage() {
 
   useEffect(() => {
     loadHops(caseId).catch(() => toast.error('Hops load failed'))
-    fetchCaseAuditTrail(caseId)
-      .then(async d => {
-        const entries = d.entries || []
-        setAudit(entries)
-        setChainOk(Boolean(entries.length) && (await verifyChain(entries)).ok)
-      })
-      .catch(() => {})
+    refreshChain().catch(() => {})
   }, [caseId])
+
+  // One read path for the ledger: the inspector's evidence count and the chain
+  // badge must agree after an ingest appends an entry.
+  async function refreshChain() {
+    const d = await fetchCaseAuditTrail(caseId)
+    const entries = d.entries || []
+    setAudit(entries)
+    setChainOk(Boolean(entries.length) && (await verifyChain(entries)).ok)
+    setLedgerTick(t => t + 1)
+    return entries
+  }
 
   useEffect(() => {
     if (!selected) return
@@ -93,7 +102,10 @@ export default function InvestigatePage() {
     if (!dossier) return
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
+    const onKey = e => { if (e.key === 'Escape') setDossier(null) }
+    window.addEventListener('keydown', onKey)
     return () => {
+      window.removeEventListener('keydown', onKey)
       document.body.style.overflow = previousOverflow
       if (dossier.url) URL.revokeObjectURL(dossier.url)
     }
@@ -153,11 +165,32 @@ export default function InvestigatePage() {
     setDossier(null)
   }
 
+  // Every ingest is a ledger event: the digest is sealed as an EVIDENCE_INGEST
+  // entry, so "Immutable Logged" above the table is literally what happened and
+  // the chain badge recounts the entry it now has to cover.
+  async function ingestAndSeal(file) {
+    const result = await ingest(file)
+    const actor = sessionGet('qnetra_user_email') || 'officer'
+    await appendEvidenceToLedger(caseId, {
+      action: 'EVIDENCE_INGEST',
+      actor,
+      payload: JSON.stringify({
+        case_id: caseId,
+        filename: file.name,
+        file_sha256: result.hash,
+        rows_total: result.rows.length,
+      }),
+      meta: { filename: file.name, sha256: result.hash },
+    })
+    await refreshChain().catch(() => {})
+    return result
+  }
+
   async function loadSampleCsv() {
     const file = new File([SAMPLE_SBI_CSV], 'Demo_SBI_CyberFraud_Statement.csv', { type: 'text/csv' })
     try {
-      const result = await ingest(file)
-      toast.success(`Sample loaded: ${result.mapped.length} rows • SHA-256 ${result.hash.slice(0, 12)}…`)
+      const result = await ingestAndSeal(file)
+      toast.success(`Sample loaded: ${result.mapped.length} rows • SHA-256 ${result.hash.slice(0, 12)}… • sealed in the ledger`)
     } catch {
       toast.error('Sample load failed')
     }
@@ -210,9 +243,9 @@ export default function InvestigatePage() {
   const taintedInr = useMemo(() => Math.round(taintedByAsset(view.nodes, view.edges, 'INR')), [view.nodes, view.edges])
 
   return (
-    <div className="h-screen flex flex-col">
-      <div className="p-3 border-b border-edge flex gap-2 items-center flex-wrap">
-        <h1 className="text-lg font-bold text-cyan">Investigation: {caseId}</h1>
+    <div className="h-full min-h-0 flex flex-col">
+      <div className="p-3 border-b border-edge flex gap-2 items-center flex-wrap min-w-0">
+        <h1 className="text-lg font-bold text-cyan truncate min-w-0">Investigation: {caseId}</h1>
         <button onClick={exportPdf} className="px-3 py-1 bg-panel border border-edge rounded text-sm">Sec 63(4) BSA Dossier — Open / Print</button>
         <SearchFilterBar onFilter={handleFilter} />
         {filter && (
@@ -223,12 +256,12 @@ export default function InvestigatePage() {
         )}
       </div>
       <div className="flex-1 grid grid-cols-12 min-h-0 overflow-hidden">
-        <aside className="col-span-3 border-r border-edge p-3 overflow-y-auto min-h-0 space-y-4">
+        <aside className="col-span-3 min-w-0 border-r border-edge p-3 overflow-y-auto overflow-x-hidden min-h-0 space-y-4">
           <Narrator screen="investigate" />
           <div>
             <label className="flex items-center justify-center gap-2 w-full px-2 py-1.5 text-[11px] border border-dashed border-edge rounded cursor-pointer text-slate-300 hover:border-cyan hover:text-cyan">
               Attach bank statement (CSV)
-              <input type="file" accept=".csv" onChange={e => e.target.files?.[0] && ingest(e.target.files[0])} className="hidden" />
+              <input type="file" accept=".csv" onChange={async e => { const f = e.target.files?.[0]; if (!f) return; try { await ingestAndSeal(f); toast.success('Statement hashed and sealed in the ledger') } catch { toast.error('Ingest failed') } }} className="hidden" />
             </label>
             <button
               onClick={loadSampleCsv}
@@ -239,40 +272,46 @@ export default function InvestigatePage() {
             </button>
             {hash && <div className="text-[10px] text-emerald-400 mt-1">[✓] Hash Generated & Immutable Logged: {hash.slice(0,12)}...</div>}
             {mapped.length > 0 && (
-              <div className="mt-2 max-h-32 overflow-auto text-[10px]">
+              <div className="mt-2 max-h-32 overflow-auto text-[10px] [&_td]:whitespace-nowrap [&_td]:pr-2">
                 <table className="w-full">
                   <thead><tr><th>UTR</th><th>Amount</th><th>Time</th><th>Bank</th></tr></thead>
                   <tbody>
-                    {mapped.slice(0,5).map((r,i) => <tr key={i}><td>{r.utr}</td><td>{r.amount}</td><td>{r.timestamp}</td><td>{r.bank_name}</td></tr>)}
+                    {mapped.slice(0,5).map((r,i) => <tr key={i}><td>{r.utr}</td><td>₹{Number(String(r.amount).replace(/[^\d.]/g, '') || 0).toLocaleString('en-IN')}</td><td>{r.timestamp}</td><td>{r.bank_name}</td></tr>)}
                   </tbody>
                 </table>
               </div>
             )}
           </div>
-          <AuditTrailTable caseId={caseId} />
+          <AuditTrailTable key={ledgerTick} caseId={caseId} />
         </aside>
-        <main className="col-span-6 relative min-h-0 overflow-hidden">
+        <main className="col-span-6 relative min-w-0 min-h-0 overflow-hidden">
           <GraphCanvas ref={graphRef} nodes={view.nodes} edges={view.edges} onNodeSelect={setSelected} />
         </main>
-        <aside className="col-span-3 border-l border-edge p-3 overflow-y-auto min-h-0 space-y-4">
-          <RiskInspectorDrawer
-            walletId={selected}
-            nodeType={nodes.find(n => n.id === selected)?.type}
-            caseId={caseId}
-            taintedExposure={taintedInr}
-            evidenceCount={audit.length + (mapped.length ? 1 : 0)}
-            chainOk={chainOk}
-          />
-          <DilutionCalculator />
+        <aside className="col-span-3 min-w-0 border-l border-edge p-3 overflow-y-auto overflow-x-hidden min-h-0 space-y-4">
+          <div>
+            <h2 className="text-sm font-bold text-cyan mb-1">Risk Inspector</h2>
+            <RiskInspectorDrawer
+              walletId={selected}
+              nodeType={nodes.find(n => n.id === selected)?.type}
+              caseId={caseId}
+              taintedExposure={taintedInr}
+              evidenceCount={audit.length + (mapped.length ? 1 : 0)}
+              chainOk={chainOk}
+            />
+          </div>
+          <div>
+            <h2 className="text-sm font-bold text-cyan mb-1">Proportional Dilution — Sec 106 BNSS</h2>
+            <DilutionCalculator />
+          </div>
           <TimelineOrgan edges={view.edges} onNodeSelect={setSelected} />
           <AssistiveCoPilot caseId={caseId} />
         </aside>
       </div>
 
       {dossier && (
-        <div className="fixed inset-0 z-50 bg-black/80 flex flex-col p-4" role="dialog" aria-label="Section 63(4) BSA dossier preview">
+        <div className="fixed inset-0 z-50 bg-black/80 flex flex-col p-4" role="dialog" aria-modal="true" aria-label="Section 63(4) BSA dossier preview">
           <div className="flex items-center gap-2 flex-wrap mb-2">
-            <span className="text-sm font-bold text-cyan">Sec 63(4) BSA dossier — {caseId}</span>
+            <span className="text-sm font-bold text-cyan min-w-0 truncate">Sec 63(4) BSA dossier — {caseId}</span>
             <span className="text-[11px] text-slate-400">Part A (IO) · Part B (examiner) · SHA-256 table · dilution math</span>
             <div className="ml-auto flex gap-2">
               <button onClick={() => { const w = dossierFrameRef.current?.contentWindow; if (w) { w.focus(); w.print() } }} className="px-3 py-1 bg-cyan text-black rounded text-xs font-semibold">Print / Save as PDF</button>

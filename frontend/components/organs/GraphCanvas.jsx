@@ -43,6 +43,19 @@ const GraphCanvas = forwardRef(function GraphCanvas({ nodes, edges, onNodeSelect
   const cyRef = useRef(null)
   const rafRef = useRef(null)
 
+  // Real viewport controls: a judge on a 1280px share can zoom and re-fit the
+  // trail instead of squinting at a layout that was fitted for a wider pane.
+  const zoomBy = factor => {
+    const cy = cyRef.current
+    if (!cy) return
+    try { cy.zoom({ level: cy.zoom() * factor, renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } }) } catch {}
+  }
+  const fitView = () => {
+    const cy = cyRef.current
+    if (!cy) return
+    try { cy.resize(); cy.fit(undefined, 45) } catch {}
+  }
+
   useImperativeHandle(ref, () => ({
     getSnapshotBase64: () => {
       const cy = cyRef.current
@@ -62,6 +75,7 @@ const GraphCanvas = forwardRef(function GraphCanvas({ nodes, edges, onNodeSelect
     if (!boxRef.current) return
     let cy
     let cancelled = false
+    let resizeCleanup = null
 
     import('cytoscape').then(mod => {
       const cytoscape = mod.default
@@ -136,7 +150,22 @@ const GraphCanvas = forwardRef(function GraphCanvas({ nodes, edges, onNodeSelect
       })
 
       cyRef.current = cy
-      const fitTrail = () => { try { cy.resize(); cy.fit(undefined, 40) } catch {} }
+      const fitTrail = () => { try { cy.resize(); cy.fit(undefined, 45) } catch {} }
+      // A judge resizing the window (or a Zoom share changing the pane) must not
+      // be left with a trail fitted to the old geometry — refit on every container
+      // size change, debounced so dragging a window does not thrash the layout.
+      let resizeTimer = null
+      const ro = typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            clearTimeout(resizeTimer)
+            resizeTimer = setTimeout(() => { if (cy && !cy.destroyed()) fitTrail() }, 120)
+          })
+        : null
+      if (ro && boxRef.current) ro.observe(boxRef.current)
+      resizeCleanup = () => {
+        clearTimeout(resizeTimer)
+        if (ro) ro.disconnect()
+      }
       fitTrail()
       setTimeout(fitTrail, 180)
       setTimeout(fitTrail, 700)
@@ -197,6 +226,7 @@ const GraphCanvas = forwardRef(function GraphCanvas({ nodes, edges, onNodeSelect
 
     return () => {
       cancelled = true
+      if (resizeCleanup) resizeCleanup()
       if (rafRef.current) cancelAnimationFrame(rafRef.current)
       rafRef.current = null
       cyRef.current = null
@@ -205,14 +235,21 @@ const GraphCanvas = forwardRef(function GraphCanvas({ nodes, edges, onNodeSelect
   }, [nodes, edges])
 
   return (
-    <div className="relative w-full h-full min-h-[400px]">
-      <div ref={boxRef} className="w-full h-full min-h-[400px]" />
-      <div className="absolute bottom-2 left-2 bg-panel/90 border border-edge rounded px-2 py-1.5 text-[10px] leading-4 text-slate-300 pointer-events-none">
-        <div className="font-bold text-slate-200 mb-0.5">Legend</div>
+    <div className="relative w-full h-full min-h-[400px] flex flex-col">
+      <div ref={boxRef} className="w-full flex-1 min-h-[320px]" />
+      <div className="absolute top-2 right-2 flex flex-col gap-1 z-10">
+        <button type="button" onClick={() => zoomBy(1.25)} aria-label="Zoom in" className="w-6 h-6 leading-none bg-panel/90 border border-edge rounded text-slate-200 hover:border-cyan hover:text-cyan text-sm">+</button>
+        <button type="button" onClick={() => zoomBy(0.8)} aria-label="Zoom out" className="w-6 h-6 leading-none bg-panel/90 border border-edge rounded text-slate-200 hover:border-cyan hover:text-cyan text-sm">−</button>
+        <button type="button" onClick={fitView} aria-label="Fit trail to view" className="w-6 h-6 leading-none bg-panel/90 border border-edge rounded text-slate-200 hover:border-cyan hover:text-cyan text-[9px]">Fit</button>
+      </div>
+      {/* Legend is a real footer row, not an overlay: it can never sit on top of
+          a node or an edge dilution label at any viewport width. */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2 py-1.5 border-t border-edge bg-panel/80 text-[10px] leading-4 text-slate-300 shrink-0">
+        <div className="font-bold text-slate-200">Legend</div>
         <div className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-full bg-emerald-500" /> Victim / Bank</div>
         <div className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-full bg-violet-500" /> FIU-IND VASP</div>
         <div className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-full bg-orange-500" /> Bridge / Mixer</div>
-        <div className="flex items-center gap-1.5 mt-1">
+        <div className="flex items-center gap-1.5">
           <span className="inline-block w-5 h-0.5 bg-red-500" />
           <span className="inline-block w-5 h-0.5 bg-amber-500" />
           <span>Tainted Path %</span>

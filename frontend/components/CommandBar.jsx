@@ -57,11 +57,11 @@ export default function CommandBar() {
   const healthy = health?.status === 'ok'
 
   return (
-    <div className="h-14 bg-panel/80 backdrop-blur border-b border-edge flex items-center px-4 gap-4 relative">
+    <div className="min-h-14 bg-panel/80 backdrop-blur border-b border-edge flex flex-wrap items-center px-4 py-1.5 gap-x-4 gap-y-1 relative">
       <div className="flex items-center gap-2">
         <Activity className="text-cyan" size={20} />
         <span className="font-bold text-cyan tracking-wider">Q-NETRA</span>
-        <span className="text-xs text-slate-500">Cybernautics</span>
+        <span className="text-xs text-slate-400">Cybernautics</span>
       </div>
 
       <select value={agency} onChange={e=>setAgency(e.target.value)} className="bg-obsidian border border-edge rounded px-2 py-1 text-xs">
@@ -96,7 +96,7 @@ export default function CommandBar() {
 
       <span className="text-[10px] px-2 py-1 border border-edge rounded text-slate-400">{engine}</span>
       {lookup && (
-        <div className="absolute top-14 left-1/2 -translate-x-1/2 bg-panel border border-edge rounded p-3 z-50 w-80">
+        <div className="absolute top-full mt-1 left-1/2 -translate-x-1/2 bg-panel border border-edge rounded p-3 z-50 w-80 max-w-[calc(100vw-2rem)]">
           <div className="text-xs font-bold text-cyan mb-1">Quick Lookup</div>
           <div className="text-xs text-slate-300">Identifier: {lookup.id}</div>
           <div className="text-xs text-slate-300">Type: {lookup.type}</div>

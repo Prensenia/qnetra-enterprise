@@ -40,6 +40,7 @@ def _content_digest(req: "Sec63Request") -> str:
 
 
 @router.post("/api/report/sec63-pdf")
+@router.post("/api/v1/report/sec63-pdf", include_in_schema=False)
 def sec63_pdf(req: Sec63Request, x_demo_mode: str = Header(None)):
     """Section 63(4) BSA 2023 court dossier: Part A (IO), Part B (examiner),
     SHA-256 evidence table, risk reasoning, proportional dilution math."""
@@ -129,7 +130,7 @@ def sec63_pdf(req: Sec63Request, x_demo_mode: str = Header(None)):
                 state["y"] = h - 55
             c.drawImage(img, 50, state["y"] - 250, width=500, height=240, preserveAspectRatio=True)
             state["y"] -= 262
-            line("Annexure II - Fund-flow graph snapshot as rendered at time of export.", size=8),
+            line("Annexure II - Fund-flow graph snapshot as rendered at time of export.", size=8)
         except Exception:
             line("Graph snapshot could not be embedded.", size=8.5)
 
@@ -165,7 +166,8 @@ def sec63_pdf(req: Sec63Request, x_demo_mode: str = Header(None)):
         final = dilution.get("final_ratio", steps[-1].get("new_ratio", 0))
         line(f"Final traceable taint: {float(final) * 100:.1f}% of the original proceeds.", size=9, bold=True, gap=16)
     else:
-        line("Demo reference: 60.0% -> 42.0% -> 30.0% -> 20.0% -> 14.0% -> 12.0% across five hops.", size=8.5, gap=16)
+        line("Reference trail: 60.0% at the victim debit -> 24.0% after commingling at the exchange ->", size=8.5, gap=12)
+        line("12.0% at the mule wallet; hops from an account holding no prior balance do not decay.", size=8.5, gap=16)
 
     # Footer
     rule()

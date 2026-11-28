@@ -108,6 +108,13 @@ export default function CitizenHelpdesk() {
     }
   }, [email])
 
+  // Q-Sahayak extracts a 14-digit NCRP acknowledgement from chat; carry it into
+  // the dedicated field so the receipt and payload cite the number that was said.
+  useEffect(() => {
+    const digits = String(form.ncrp_id || '').replace(/\D/g, '').slice(0, 14)
+    if (digits.length === 14 && digits !== ncrpId) setNcrpId(digits)
+  }, [form.ncrp_id, ncrpId])
+
   // persist
   useEffect(() => {
     const draft = { step, form, messages, files, lang, ncrpId }
@@ -301,7 +308,7 @@ export default function CitizenHelpdesk() {
         <div className="lg:col-span-5 min-w-0">
           <QSahayakBot form={form} setForm={setForm} lang={lang} setLang={setLang} demoMode={isDemo} initialMessages={messages} onMessagesChange={setMessages} />
         </div>
-        <div className="lg:col-span-7 min-w-0 bg-slate-800 border border-slate-700 rounded-xl p-4">
+        <div className="lg:col-span-7 min-w-0 self-start bg-slate-800 border border-slate-700 rounded-xl p-4">
           <h2 className="text-lg font-bold text-emerald-400 mb-3">{t(lang,'title')} — {step===1 ? t(lang,'step1') : step===2 ? t(lang,'step2') : t(lang,'step3')}</h2>
           {step === 1 && (
             <div className="space-y-3">
@@ -315,7 +322,7 @@ export default function CitizenHelpdesk() {
               </select>
               <label className="text-xs text-slate-400">{t(lang,'incidentTime')} (IST UTC+5:30)</label>
               <div className="flex gap-2">
-                <input type="datetime-local" max={new Date().toISOString().slice(0,16)} value={form.incident_time} onChange={e=>setForm({...form, incident_time: e.target.value})} className="flex-1 bg-slate-900 border border-slate-700 rounded px-3 py-2" />
+                <input type="datetime-local" max={new Date().toISOString().slice(0,16)} value={form.incident_time} onChange={e=>setForm({...form, incident_time: e.target.value})} className="flex-1 min-w-0 bg-slate-900 border border-slate-700 rounded px-3 py-2 text-slate-100 [color-scheme:dark]" />
                 <button onClick={setNow} className="px-3 py-2 bg-slate-700 text-white rounded text-xs">{t(lang,'justNow')}</button>
                 <button onClick={() => setForm({...form, incident_time: ''})} className="px-3 py-2 bg-slate-700 text-white rounded text-xs">{t(lang,'dontKnowTime')}</button>
               </div>
@@ -401,7 +408,7 @@ export default function CitizenHelpdesk() {
                 className={`w-full bg-slate-900 border rounded px-3 py-2 ${ncrpId.length > 0 && !ncrpValid ? 'border-red-500' : ncrpId.length === 0 ? 'border-slate-700' : 'border-emerald-500'}`}
               />
               <div id="ncrp-help" className="text-[11px]">
-                {ncrpId.length === 0 && <span className="text-slate-500">{t(lang,'ncrpHint')}</span>}
+                {ncrpId.length === 0 && <span className="text-slate-400">{t(lang,'ncrpHint')}</span>}
                 {ncrpId.length > 0 && !ncrpValid && <span className="text-red-400">{t(lang,'ncrpInvalid').replace('{n}', ncrpId.length)}</span>}
                 {ncrpValid && ncrpI4C && <span className="text-emerald-300">{t(lang,'ncrpI4c')}</span>}
                 {ncrpValid && !ncrpI4C && <span className="text-amber-300">{t(lang,'ncrpOk')}</span>}
@@ -428,13 +435,13 @@ export default function CitizenHelpdesk() {
                     [t(lang,'ncrp'), ncrpId || '—'],
                   ].map(([label, value]) => (
                     <div key={label}>
-                      <div className="text-[10px] uppercase tracking-wide text-slate-500">{label}</div>
+                      <div className="text-[10px] uppercase tracking-wide text-slate-400">{label}</div>
                       <div className="text-slate-200 break-words">{value}</div>
                     </div>
                   ))}
                 </div>
                 <div>
-                  <div className="text-[10px] uppercase tracking-wide text-slate-500">{t(lang,'narrative')}</div>
+                  <div className="text-[10px] uppercase tracking-wide text-slate-400">{t(lang,'narrative')}</div>
                   <p className="text-xs text-slate-300 leading-snug max-h-24 overflow-auto whitespace-pre-wrap">{form.narrative || '—'}</p>
                 </div>
               </div>

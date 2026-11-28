@@ -48,13 +48,13 @@ export default function AuditTrailTable({ caseId }) {
         : error
           ? '[!] LEDGER UNREADABLE'
           : 'No entries'
-  const badgeClass = verified ? 'text-emerald-400' : broken || error ? 'text-red-400' : 'text-slate-500'
+  const badgeClass = verified ? 'text-emerald-400' : broken || error ? 'text-red-400' : 'text-slate-400'
 
   return (
     <div className="text-xs space-y-2">
       <div className="flex items-center justify-between">
         <div className="text-sm font-bold text-cyan">Chain-of-Custody Audit Ledger</div>
-        {loading && <span className="text-slate-500">Loading...</span>}
+        {loading && <span className="text-slate-400">Loading...</span>}
       </div>
 
       {entries.map((entry, i) => {
@@ -62,9 +62,9 @@ export default function AuditTrailTable({ caseId }) {
         return (
           <div key={entry.hash || i} className="border-b border-edge pb-2">
             <div className="text-slate-300 font-medium">{entry.action} — {entry.actor}</div>
-            <div className="text-slate-500">{entry.timestamp_ist}</div>
-            <div className="text-slate-500 font-mono">hash: {String(entry.hash || '').slice(0, 24)}…</div>
-            <div className="text-slate-600 font-mono">prev: {String(entry.prev_hash || '').slice(0, 24)}…</div>
+            <div className="text-slate-400">{entry.timestamp_ist}</div>
+            <div className="text-slate-400 font-mono break-all">hash: {String(entry.hash || '').slice(0, 24)}…</div>
+            <div className="text-slate-400 font-mono break-all">prev: {String(entry.prev_hash || '').slice(0, 24)}…</div>
             <div className={`text-[10px] ${entryOk ? 'text-emerald-400' : 'text-red-400'}`}>
               {entryOk ? '[✓] digest recomputed, link matches' : '[!] digest or link mismatch'}
             </div>
@@ -72,7 +72,7 @@ export default function AuditTrailTable({ caseId }) {
         )
       })}
 
-      {entries.length === 0 && !loading && <div className="text-slate-500">No audit entries</div>}
+      {entries.length === 0 && !loading && <div className="text-slate-400">No audit entries</div>}
 
       <div className="flex gap-2 mt-2">
         <button onClick={load} disabled={loading} className="px-2 py-1 border border-edge rounded text-[10px] disabled:opacity-50">
@@ -84,7 +84,7 @@ export default function AuditTrailTable({ caseId }) {
       <div className={`text-[10px] pt-2 border-t border-edge ${badgeClass}`}>
         {badge}
       </div>
-      <div className="text-[10px] text-slate-500 mt-1">
+      <div className="text-[10px] text-slate-400 mt-1">
         Each entry commits to the one before it: SHA-256 over <span className="font-mono">prev_hash|action|actor|timestamp|payload</span>. Verification recomputes every digest here in the browser and checks every link, so an edited or reordered entry is reported at its index.
       </div>
     </div>

@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api, isBackendUnreachable } from '../../lib/api'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
@@ -44,6 +44,17 @@ export default function LoginPage() {
   const [regEmail, setRegEmail] = useState('')
   const [regPassword, setRegPassword] = useState('')
   const [pending, setPending] = useState(false)
+
+  // Both dialogs close on Escape as well as their Close button, and the page
+  // behind them stops scrolling.
+  useEffect(() => {
+    if (!briefOpen) return
+    const onKey = e => { if (e.key === 'Escape') setBriefOpen(false) }
+    window.addEventListener('keydown', onKey)
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = prev }
+  }, [briefOpen])
 
   function signInDemo(demo, normalizedEmail) {
     persistDemoSession(normalizedEmail, demo)
@@ -117,7 +128,7 @@ export default function LoginPage() {
   function demoAuditor() { setEmail('auditor@cybernautics.in'); setPassword('Auditor@123'); setPortal('officer') }
 
   return (
-    <div className="min-h-screen bg-obsidian flex items-center justify-center p-6 pb-16">
+    <div className="min-h-screen bg-obsidian flex flex-col items-center justify-center p-6 pb-16">
       <div className="w-full max-w-6xl grid grid-cols-1 lg:grid-cols-2 gap-8">
         {/* Left: value + portal selector */}
         <div className="space-y-6">
@@ -147,11 +158,11 @@ export default function LoginPage() {
 
           {/* Demo accounts: always visible, so no portal card has to be found first. */}
           <div className="mb-4">
-            <div className="text-[11px] uppercase tracking-widest text-slate-500 mb-1">Demo access — one click, then Sign In</div>
+            <div className="text-[11px] uppercase tracking-widest text-slate-400 mb-1">Demo access — one click, then Sign In</div>
             <div className="flex gap-2 flex-wrap">
-              <button onClick={demoCitizen} className="px-3 py-2 bg-emerald-600 text-white rounded text-sm">Demo: Citizen (Victim)</button>
-              <button onClick={demoOfficer} className="px-3 py-2 bg-cyan text-black rounded text-sm">Demo: Lead Investigator</button>
-              <button onClick={demoAuditor} className="px-3 py-2 bg-cyan text-black rounded text-sm">Demo: Compliance Auditor</button>
+              <button onClick={demoCitizen} className="px-3 py-2 rounded text-sm border border-emerald-500/70 text-emerald-300 hover:bg-emerald-950/60">Demo: Citizen (Victim)</button>
+              <button onClick={demoOfficer} className="px-3 py-2 rounded text-sm border border-cyan/60 text-cyan hover:bg-cyan/10">Demo: Lead Investigator</button>
+              <button onClick={demoAuditor} className="px-3 py-2 rounded text-sm border border-slate-500 text-slate-300 hover:border-cyan hover:text-cyan">Demo: Compliance Auditor</button>
             </div>
           </div>
 
@@ -193,8 +204,8 @@ export default function LoginPage() {
       </div>
 
       {briefOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70" onClick={() => setBriefOpen(false)}>
-          <div className="bg-panel border border-edge rounded-xl p-6 max-w-2xl w-full mx-4" onClick={e=>e.stopPropagation()}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={() => setBriefOpen(false)}>
+          <div role="dialog" aria-modal="true" aria-label="VBYLD 2027 Policy and Revenue Brief" className="bg-panel border border-edge rounded-xl p-6 max-w-2xl w-full max-h-[85vh] overflow-y-auto" onClick={e=>e.stopPropagation()}>
             <h2 className="text-lg font-bold text-cyan mb-3">VBYLD 2027 Policy & Revenue Brief</h2>
             <div className="text-sm text-slate-300 space-y-3">
               <p><strong>NCRP–CFCFRMS Integration:</strong> Q-Netra bridges Layer-1 bank holds with FIU-IND VASP freezes under Section 94 read with Section 168 & Section 106 BNSS, 2023 and BSA Section 63.</p>
@@ -203,15 +214,15 @@ export default function LoginPage() {
               <div className="border border-edge rounded p-3 space-y-2">
                 <div className="text-xs font-bold text-cyan">B2G + B2B SaaS Revenue & Golden-Hour Recovery Simulator</div>
                 <label className="text-xs">Onboarded Police Districts: {districts}</label>
-                <input type="range" min="1" max="50" value={districts} onChange={e=>setDistricts(Number(e.target.value))} className="w-full" />
+                <input type="range" min="1" max="50" value={districts} onChange={e=>setDistricts(Number(e.target.value))} className="w-full accent-cyan" />
                 <label className="text-xs">FIU-IND VASPs: {vasps}</label>
-                <input type="range" min="1" max="30" value={vasps} onChange={e=>setVasps(Number(e.target.value))} className="w-full" />
+                <input type="range" min="1" max="30" value={vasps} onChange={e=>setVasps(Number(e.target.value))} className="w-full accent-cyan" />
                 <div className="text-xs">ARR: ₹{arr.toLocaleString()}</div>
                 <div className="text-xs">IO Time Saved: {timeSaved} hrs/month</div>
                 <div className="text-xs">Funds Protected: ₹{fundsProtected.toLocaleString()}</div>
               </div>
             </div>
-            <button onClick={() => setBriefOpen(false)} className="mt-4 px-3 py-2 bg-cyan text-black rounded">Close</button>
+            <button onClick={() => setBriefOpen(false)} className="mt-4 px-3 py-2 bg-cyan text-black rounded font-semibold">Close</button>
           </div>
         </div>
       )}

@@ -51,6 +51,7 @@ export default function QSahayakBot({ form, setForm, lang, setLang, demoMode, in
   }, [])
   const recRef = useRef(null)
   const bottomRef = useRef(null)
+  const listRef = useRef(null)
   useEffect(() => {
     lastEmittedRef.current = chat
     if (onMessagesChange) onMessagesChange(chat)
@@ -67,7 +68,12 @@ export default function QSahayakBot({ form, setForm, lang, setLang, demoMode, in
 
   // Chips follow the page language even before the first reply arrives.
   useEffect(() => { setQuickReplies(QUICK_REPLY_DEFAULTS[lang] || QUICK_REPLY_DEFAULTS.en) }, [lang])
-  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [chat, loading])
+  // Scroll the message list only. scrollIntoView also scrolled the whole page,
+  // which opened the helpdesk past its emergency banner and language bar.
+  useEffect(() => {
+    const el = listRef.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [chat, loading])
   useEffect(() => {
     if (process.env.NEXT_PUBLIC_QSAHAYAK_REMOTE !== '1') return
     fetch('/api/q-sahayak').then(r => r.json()).then(d => {
@@ -149,6 +155,9 @@ export default function QSahayakBot({ form, setForm, lang, setLang, demoMode, in
       if (fields.suspect_wallet) next.suspect_wallet = fields.suspect_wallet
       if (fields.vasp_name) next.exchange = fields.vasp_name
       if (fields.utr && !String(fields.utr).startsWith('UNKNOWN')) next.utrs = [fields.utr]
+      // A 14-digit NCRP acknowledgement typed into chat has to reach the form's
+      // own field, or the receipt and payload would drop what the citizen said.
+      if (fields.ncrp_id && /^\d{14}$/.test(String(fields.ncrp_id))) next.ncrp_id = String(fields.ncrp_id)
       if (fields.suspect_id) {
         if (String(fields.suspect_id).includes('@')) next.suspect_upi = fields.suspect_id
         else next.suspect_wallet = fields.suspect_id
@@ -222,7 +231,7 @@ export default function QSahayakBot({ form, setForm, lang, setLang, demoMode, in
 
   return (
     <div className={`bg-slate-800 border border-slate-700 rounded-xl p-4 flex flex-col h-full ${a11y ? 'a11y-boost' : ''}`}>
-      <div className="flex justify-between items-center mb-3 flex-wrap gap-2">
+      <div className="flex justify-between items-center mb-3 flex-wrap gap-2 min-w-0">
         <div className="flex items-center gap-3">
           <div className={`w-10 h-10 rounded-full bg-slate-900 border-2 ${ringColor} flex items-center justify-center animate-pulse`}>
             <Bot className="text-cyan" size={20} />
@@ -252,11 +261,11 @@ export default function QSahayakBot({ form, setForm, lang, setLang, demoMode, in
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto space-y-2 mb-3 min-h-[200px]">
+      <div ref={listRef} className="flex-1 overflow-y-auto space-y-2 mb-3 min-h-[200px] max-h-[46vh]">
         {chat.map((m,i) => (
-          <div key={i} className={`p-2 rounded text-sm flex gap-2 ${m.role==='assistant' ? 'bg-slate-700' : 'bg-emerald-900'}`}>
+          <div key={i} className={`p-2 rounded text-sm flex gap-2 min-w-0 ${m.role==='assistant' ? 'bg-slate-700' : 'bg-emerald-900'}`}>
             {m.role === 'assistant' && <Bot size={14} className="text-cyan mt-0.5 shrink-0" />}
-            <div className="flex-1">
+            <div className="flex-1 min-w-0 break-words">
               {m.text}
               {m.role === 'assistant' && <button onClick={() => speak(m.text)} aria-label="Read message aloud" className="ml-2 text-xs text-emerald-300"><Volume2 size={12}/></button>}
             </div>

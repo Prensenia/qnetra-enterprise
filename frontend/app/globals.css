@@ -43,9 +43,10 @@ body {
   border: 1px solid #1E293B;
 }
 
-/* Accessibility Mode: High-Contrast & Large Text (115%) — elderly / Divyangjan */
+/* Accessibility Mode: High-Contrast & Large Text (115%) — elderly / Divyangjan.
+   The 115% text scale is applied to <html> by CitizenShell, because Tailwind
+   sizes are rem-based: a font-size on this wrapper would not reach them. */
 .a11y-boost {
-  font-size: 115%;
   color: #ffffff;
 }
 .a11y-boost .text-slate-400,

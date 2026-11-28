@@ -93,6 +93,8 @@ def save_case(case):
     conn.execute("INSERT OR REPLACE INTO cases (case_id, data) VALUES (?,?)", (case["case_id"], json.dumps(case)))
     conn.commit()
     conn.close()
+    # Keep the in-memory index in step, so one definition serves seeding and routes.
+    CASES[case["case_id"]] = case
 
 def load_cases():
     conn = get_conn()
@@ -200,13 +202,6 @@ def add_audit(case_id, user_email, role, action, details):
     conn.commit()
     conn.close()
     return entry
-
-def save_case(case):
-    conn = get_conn()
-    conn.execute("INSERT OR REPLACE INTO cases (case_id, data) VALUES (?,?)", (case["case_id"], json.dumps(case)))
-    conn.commit()
-    conn.close()
-    CASES[case["case_id"]] = case
 
 def add_api_key(name):
     key = {"id": str(uuid.uuid4()), "name": name, "key": "qnetra_" + uuid.uuid4().hex, "created_at": datetime.utcnow().isoformat() + "Z", "revoked": False}

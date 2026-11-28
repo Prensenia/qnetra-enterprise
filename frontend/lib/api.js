@@ -113,29 +113,44 @@ function demoRisk(walletId) {
   }
 }
 
-const DEMO_DILUTION_HOPS = [
-  { wallet_address: 'SBI Bank (UTR 420192830192)', pre_balance: 470000, received_amount: 470000 },
-  { wallet_address: '0xCEX_WazirX_Hot', pre_balance: 470000, received_amount: 5200 },
-  { wallet_address: '0xA7F367e92d11b890', pre_balance: 4000, received_amount: 5200 },
-  { wallet_address: '0xBridge_Polygon_ETH', pre_balance: 1200, received_amount: 2000 },
-  { wallet_address: '0xMixer_Tornado_Pool', pre_balance: 800, received_amount: 3200 },
-]
+// One recurrence, used by the calculator, the graph labels and the dossier
+// annexure: newRatio = received x priorRatio / (preBalance + received).
+// Previously this returned a hand-written ladder (60 -> 42 -> 30 -> 20 -> 14 -> 12)
+// that contradicted the pre-balances printed beside it, so the annexure showed
+// ratios the formula could not produce. The default trail is now derived from the
+// same edges the graph draws, which yields 60% -> 24% -> 12%.
+function offsetDilution(initialRatio, hops) {
+  let ratio = initialRatio
+  const steps = hops.map(h => {
+    const pre = Number(h.pre_balance) || 0
+    const amount = Number(h.received_amount) || 0
+    const after = pre + amount > 0 ? (amount * ratio) / (pre + amount) : ratio
+    ratio = after
+    return {
+      wallet_address: h.wallet_address,
+      pre_balance: pre,
+      received_amount: amount,
+      new_ratio: after,
+    }
+  })
+  return { steps, finalRatio: ratio }
+}
 
-function demoDilution() {
-  // Proportional dilution: taint decays 60.0% -> 12.0% across the five hops of
-  // Victim -> SBI -> WazirX -> mule wallet -> Bridge -> Tornado Mixer.
-  const schedule = [0.42, 0.3, 0.2, 0.14, 0.12]
-  const steps = DEMO_DILUTION_HOPS.map((h, i) => ({
-    wallet_address: h.wallet_address,
-    pre_balance: h.pre_balance,
-    received_amount: h.received_amount,
-    new_ratio: schedule[Math.min(i, schedule.length - 1)],
+function demoDilution(payload = {}) {
+  const requested = Array.isArray(payload?.hops) && payload.hops.length ? payload.hops : null
+  const hops = requested || DEMO_CHAIN.edges.map(e => ({
+    wallet_address: e.target,
+    pre_balance: Number(e.pre_balance) || 0,
+    received_amount: e.amount,
   }))
+  let initial = Number(payload?.initial_taint_ratio)
+  if (!Number.isFinite(initial) || initial <= 0 || initial > 1) initial = 0.6
+  const { steps, finalRatio } = offsetDilution(initial, hops)
   return {
-    initial_taint_ratio: 0.6,
+    initial_taint_ratio: initial,
     steps,
-    final_ratio: 0.12,
-    source: 'demo_fallback',
+    final_ratio: finalRatio,
+    source: requested ? 'on_device' : 'demo_fallback',
     legal_disclaimer: LEGAL_DISCLAIMER,
   }
 }
@@ -397,6 +412,9 @@ export function saveDemoCase(payload = {}, files = []) {
     exchange: payload.exchange || '',
     utrs: payload.utrs || [],
     evidence: files,
+    // ISO for arithmetic (the officer queue's SLA clock) alongside the IST label
+    // the receipt prints; without it a new complaint rendered as "no timestamp".
+    created_at: new Date().toISOString(),
     created_at_ist: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
     source: 'demo_fallback',
     legal_disclaimer: LEGAL_DISCLAIMER,

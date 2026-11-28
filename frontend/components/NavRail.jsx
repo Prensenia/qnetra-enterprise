@@ -4,7 +4,9 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { LayoutDashboard, Search, Key, Building2, Wrench } from 'lucide-react'
 
-const DEFAULT_ACTIVE_CASE = 'CYB-2026-101'
+// The jury demo trail. The README, the deck and the walkthrough all point the
+// "Investigation Graph" rail at this seeded case, not at the newest citizen row.
+const DEFAULT_ACTIVE_CASE = 'CP-CYBER-2026-001'
 
 export default function NavRail() {
   const pathname = usePathname()

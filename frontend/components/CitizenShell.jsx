@@ -14,10 +14,23 @@ export default function CitizenShell({ children }) {
   const [lang, setLang] = useState('en')
 
   useEffect(() => {
-    setA11y(readA11y())
-    const onChange = (e) => setA11y(Boolean(e.detail?.on))
+    // Tailwind sizes are rem-based, so the 115% "large text" scale has to live on
+    // the root element to reach every label. Reset it when the citizen shell
+    // unmounts so the officer workbench keeps its design width.
+    const applyScale = on => { document.documentElement.style.fontSize = on ? '115%' : '' }
+    const initial = readA11y()
+    setA11y(initial)
+    applyScale(initial)
+    const onChange = (e) => {
+      const on = Boolean(e.detail?.on)
+      setA11y(on)
+      applyScale(on)
+    }
     window.addEventListener(A11Y_EVENT, onChange)
-    return () => window.removeEventListener(A11Y_EVENT, onChange)
+    return () => {
+      window.removeEventListener(A11Y_EVENT, onChange)
+      document.documentElement.style.fontSize = ''
+    }
   }, [])
 
   // The header sits outside the helpdesk page, so it follows the language the
@@ -57,7 +70,7 @@ export default function CitizenShell({ children }) {
           <button onClick={logout} aria-label="Sign out" className="text-slate-300 hover:text-white"><LogOut size={16} /></button>
         </nav>
       </header>
-      <main id="main-content" className="p-6">{children}</main>
+      <main id="main-content" className="p-6 pb-10">{children}</main>
     </div>
   )
 }

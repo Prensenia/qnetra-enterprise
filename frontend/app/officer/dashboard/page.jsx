@@ -66,7 +66,7 @@ export default function OfficerDashboard() {
           risk_tier: (Number(c.amount_inr) || 0) >= 200000 ? 'HIGH' : 'MEDIUM',
           status: 'NEW_CITIZEN_REPORT',
           total_inr: Number(c.amount_inr) || 0,
-          created_at: c.created_at || c.submitted_at || null,
+          created_at: c.created_at || c.submitted_at || c.created_at_ist || null,
           rails: [c.victim_bank, c.exchange].filter(Boolean),
         }
       })
@@ -142,12 +142,12 @@ Sandbox dataset — 2026 pilot records. Ingestion, scoring and notice generation
           Read-Only Compliance Auditor Mode — hash verification and case review stay open; ingestion and dispatch are disabled.
         </div>
       )}
-      <div className="flex justify-between items-center">
+      <div className="flex justify-between items-center flex-wrap gap-2">
         <h1 className="text-2xl font-bold text-cyan">Officer Command Dashboard</h1>
         <button onClick={() => { if (isAuditor) { toast.error('Refused — read-only compliance auditor mode'); return } webhook() }} aria-disabled={isAuditor} className={`px-3 py-2 bg-panel border border-edge rounded flex items-center gap-2 ${isAuditor ? 'opacity-40 cursor-not-allowed' : ''}`}><Play size={14} /> Simulate Live Webhook</button>
       </div>
       <Narrator screen="dashboard" />
-      <div className="grid grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Kpi label="Active Investigations" value={activeCases} />
         <Kpi label="Traced Fiat (INR)" value={`₹${(tracedFiat/10000000).toFixed(2)} Cr`} />
         <Kpi label="Traced Crypto (USDT)" value={`$${Number(tracedUsdt).toLocaleString()}`} />
@@ -176,7 +176,7 @@ Sandbox dataset — 2026 pilot records. Ingestion, scoring and notice generation
       </div>
       {citizenCount > 0 && <div className="px-3 py-2 bg-emerald-900/40 border border-emerald-700 rounded text-sm text-emerald-300">New Citizen Submissions: {citizenCount}</div>}
       <div className="bg-panel border border-edge rounded p-4">
-        <div className="flex justify-between items-center mb-3">
+        <div className="flex justify-between items-center flex-wrap gap-2 mb-3">
           <h2 className="text-sm font-bold">Unified Case Queue</h2>
           <div className="flex items-center gap-2">
             <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search..." className="bg-obsidian border border-edge rounded px-3 py-1 text-xs" />
@@ -193,25 +193,29 @@ Sandbox dataset — 2026 pilot records. Ingestion, scoring and notice generation
             <button
               key={c}
               onClick={() => setChip(c)}
-              className={`px-2 py-0.5 rounded-full border text-[11px] ${chip === c ? 'border-cyan bg-cyan/10 text-cyan' : 'border-edge text-slate-400'}`}
+              className={`px-2 py-0.5 rounded-full border text-[11px] whitespace-nowrap ${chip === c ? 'border-cyan bg-cyan/10 text-cyan' : 'border-edge text-slate-400'}`}
             >
               {c}
             </button>
           ))}
         </div>
-        <table className="w-full text-sm">
+        <div className="overflow-x-auto">
+        <table className="w-full text-sm min-w-[680px]">
           <thead><tr className="text-slate-400 text-xs"><th className="text-left py-2">Case</th><th className="text-left">Title</th><th className="text-left">Risk</th><th className="text-left">Volume</th><th className="text-left">SLA / Golden-Hour Age</th><th></th></tr></thead>
           <tbody>
+            {rows.length === 0 && (
+              <tr><td colSpan={6} className="py-6 text-center text-xs text-slate-400">No cases match this filter — clear the search or pick “All”.</td></tr>
+            )}
             {rows.map(q => (
               <tr key={q.case_id} className="border-t border-edge">
                 <td className="py-2 font-mono text-xs">{q.case_id}</td>
-                <td>{q.title}</td>
-                <td><span className="px-2 py-0.5 rounded text-xs bg-critical/20 text-critical">{q.risk_tier}</span>{q.status === 'NEW_CITIZEN_REPORT' && <span className="ml-2 px-2 py-0.5 rounded text-xs bg-emerald-900 text-emerald-300 animate-pulse">NEW CITIZEN SUBMISSION • AI PRE-TRIAGED</span>}</td>
-                <td>₹{(q.total_inr/100000).toFixed(1)}L</td>
-                <td className={`text-xs font-mono ${q._sla?.breached ? 'text-red-400' : q._sla?.warn ? 'text-amber-400' : 'text-emerald-400'}`}>
+                <td className="min-w-[200px]">{q.title}</td>
+                <td className="whitespace-nowrap"><span className="px-2 py-0.5 rounded text-xs bg-critical/20 text-critical">{q.risk_tier}</span>{q.status === 'NEW_CITIZEN_REPORT' && <span className="ml-2 inline-block px-2 py-0.5 rounded text-xs bg-emerald-900 text-emerald-300 animate-pulse">NEW CITIZEN SUBMISSION • AI PRE-TRIAGED</span>}</td>
+                <td className="whitespace-nowrap">₹{(q.total_inr/100000).toFixed(1)}L</td>
+                <td className={`text-xs font-mono whitespace-nowrap ${q._sla?.breached ? 'text-red-400' : q._sla?.warn ? 'text-amber-400' : 'text-emerald-400'}`}>
                   {q._sla ? q._sla.text : 'no timestamp'}
                 </td>
-                <td>
+                <td className="whitespace-nowrap">
                   <button onClick={() => router.push(`/officer/investigate/${q.case_id}`)} className="text-cyan underline text-xs">Launch Investigation</button>
                   <button onClick={() => router.push(`/officer/cases/${q.case_id}/dispatch`)} className="ml-3 text-amber-300 underline text-xs">Dispatch</button>
                 </td>
@@ -219,6 +223,7 @@ Sandbox dataset — 2026 pilot records. Ingestion, scoring and notice generation
             ))}
           </tbody>
         </table>
+        </div>
       </div>
 
       <PilotRoi avgExposure={avgExposure} />
@@ -255,7 +260,7 @@ function RiskTiers({ queue }) {
       {rows.map(r => (
         <div key={r.tier} className="space-y-1">
           <div className="flex justify-between text-xs">
-            <span className="font-semibold">{r.tier} <span className="text-slate-500 font-normal">{r.cases} case{r.cases === 1 ? '' : 's'}</span></span>
+            <span className="font-semibold">{r.tier} <span className="text-slate-400 font-normal">{r.cases} case{r.cases === 1 ? '' : 's'}</span></span>
             <span className="font-mono text-slate-300">₹{(r.volume / 100000).toFixed(1)}L</span>
           </div>
           <div className="h-2 bg-obsidian rounded overflow-hidden">
@@ -263,7 +268,7 @@ function RiskTiers({ queue }) {
           </div>
         </div>
       ))}
-      <div className="text-[11px] text-slate-500 pt-1 border-t border-edge">
+      <div className="text-[11px] text-slate-400 pt-1 border-t border-edge">
         {rows.reduce((n, r) => n + r.cases, 0)} open cases · ₹{(rows.reduce((n, r) => n + r.volume, 0) / 10000000).toFixed(2)} Cr in scope
       </div>
     </div>
@@ -307,7 +312,7 @@ function PilotRoi({ avgExposure }) {
       <div className="flex justify-between items-start flex-wrap gap-2">
         <div>
           <h2 className="text-sm font-bold">Illustrative District Cyber Cell Pilot Model</h2>
-          <p className="text-[11px] text-slate-500 mt-0.5">
+          <p className="text-[11px] text-slate-400 mt-0.5">
             Avg case exposure from the live queue: <span className="font-mono text-slate-300">{inr(avgExposure)}</span>
           </p>
         </div>
@@ -356,7 +361,7 @@ function Stat({ label, value, formula }) {
     <div className="bg-obsidian border border-edge rounded px-3 py-2">
       <div className="text-[10px] text-slate-400">{label}</div>
       <div className="text-lg font-bold text-cyan">{value}</div>
-      <div className="text-[10px] font-mono text-slate-600">{formula}</div>
+      <div className="text-[10px] font-mono text-slate-400">{formula}</div>
     </div>
   )
 }

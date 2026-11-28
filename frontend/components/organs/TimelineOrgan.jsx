@@ -39,18 +39,18 @@ export default function TimelineOrgan({ edges = [], onNodeSelect }) {
             <span className="text-slate-300 font-medium">{e.source} → {e.target}</span>
             {i > 0 && secondsBetween(filtered[i - 1], e) !== null && <span className="text-amber-400 text-[10px]">[+{secondsBetween(filtered[i - 1], e)} sec]</span>}
           </div>
-          <div className="text-slate-500 mt-1">
+          <div className="text-slate-400 mt-1">
             {e.amount} {e.asset} • {e.timestamp}
           </div>
-          {i > 0 && secondsBetween(filtered[i - 1], e) !== null && <div className="text-[10px] text-slate-600 mt-1">Elapsed from previous hop: {secondsBetween(filtered[i - 1], e)} seconds</div>}
-          <div className="text-[10px] text-slate-600 mt-1">Evidence: {e.evidence_type || 'confirmed'} • Hop #{i + 1}</div>
+          {i > 0 && secondsBetween(filtered[i - 1], e) !== null && <div className="text-[10px] text-slate-400 mt-1">Elapsed from previous hop: {secondsBetween(filtered[i - 1], e)} seconds</div>}
+          <div className="text-[10px] text-slate-400 mt-1">Evidence: {e.evidence_type || 'confirmed'} • Hop #{i + 1}</div>
         </div>
       ))}
-      {filtered.length === 0 && <div className="text-slate-500 text-center py-4">No timeline events</div>}
-      <div className="text-[10px] text-slate-600 pt-2 border-t border-edge">
+      {filtered.length === 0 && <div className="text-slate-400 text-center py-4">No timeline events</div>}
+      <div className="text-[10px] text-slate-400 pt-2 border-t border-edge">
         Total hops: {edges.length} • Last event: {edges.length ? edges[edges.length - 1].timestamp : 'N/A'}
       </div>
-      <div className="text-[10px] text-slate-600">Timestamps are IST; elapsed time is computed between adjacent hops.</div>
+      <div className="text-[10px] text-slate-400">Timestamps are IST; elapsed time is computed between adjacent hops.</div>
     </div>
   )
 }

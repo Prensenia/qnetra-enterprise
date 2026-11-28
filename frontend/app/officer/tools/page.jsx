@@ -268,18 +268,18 @@ export default function OfficerTools() {
             </label>
             <button onClick={webhook} className="px-3 py-2 bg-panel border border-edge rounded text-sm">Simulate Live Webhook</button>
             <button onClick={downloadSample} className="px-3 py-2 text-cyan text-sm underline">Download sample statement</button>
-            <span className="text-[11px] text-slate-500 ml-auto font-mono">100% client-side · no upload</span>
+            <span className="text-[11px] text-slate-400 ml-auto font-mono">100% client-side · no upload</span>
           </div>
 
           {report && (
             <div className="mt-4 space-y-3">
               <div className="text-xs">
                 <span className="text-slate-400">{report.file}</span>
-                <span className="text-slate-600"> · </span>
+                <span className="text-slate-400"> · </span>
                 <span className="text-emerald-300">{report.accepted.length} rows accepted</span>
-                <span className="text-slate-600"> / </span>
+                <span className="text-slate-400"> / </span>
                 <span className={report.rejected.length ? 'text-red-300' : 'text-slate-400'}>{report.rejected.length} rows rejected</span>
-                {report.headerRow && <span className="text-slate-600"> · header at line {report.headerRow}</span>}
+                {report.headerRow &&                 <span className="text-slate-400"> · header at line {report.headerRow}</span>}
               </div>
               <div className="text-[11px] font-mono text-slate-400 break-all">SHA-256 {report.sha256}</div>
               {report.error && <div className="text-xs text-red-300">{report.error}</div>}
@@ -333,7 +333,7 @@ export default function OfficerTools() {
               ))}
             </tbody>
           </table>
-          <p className="text-[11px] text-slate-500 mt-2">70+ CRITICAL · 45–69 HIGH · 25–44 MEDIUM · below 25 LOW. Tier sets the escalation path and what the dossier may claim.</p>
+          <p className="text-[11px] text-slate-400 mt-2">70+ CRITICAL · 45–69 HIGH · 25–44 MEDIUM · below 25 LOW. Tier sets the escalation path and what the dossier may claim.</p>
         </div>
       </div>
     </div>

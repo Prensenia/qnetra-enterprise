@@ -1,5 +1,6 @@
 'use client'
 import { useState } from 'react'
+import { toast } from 'sonner'
 
 const DISCLAIMER =
   'This is an analytical lead, not a final finding of guilt. Output generated requires independent verification under Section 94 BNSS 2023.'
@@ -34,9 +35,15 @@ Issuing Authority: Investigating Officer, Cyber Cell (DSC to be affixed)
 
 ${DISCLAIMER}`
 
-  function copyNotice() {
-    navigator.clipboard.writeText(notice)
-    alert('Notice copied to clipboard')
+  async function copyNotice() {
+    // A blocking alert() on stage is a dead end if the clipboard is denied;
+    // report through the app's toast system and leave Download as the fallback.
+    try {
+      await navigator.clipboard.writeText(notice)
+      toast.success('Freeze notice copied to clipboard')
+    } catch {
+      toast.error('Clipboard blocked by the browser — use Download .txt Notice')
+    }
   }
   function downloadNotice() {
     const blob = new Blob([notice], { type: 'text/plain' })
@@ -53,7 +60,7 @@ ${DISCLAIMER}`
         <button onClick={() => setLang('hi')} className={`px-2 py-1 rounded ${lang==='hi' ? 'bg-cyan text-black' : 'border border-edge'}`}>हिंदी</button>
       </div>
       <div className="text-slate-300 leading-relaxed">{lang === 'en' ? summaryEn : summaryHi}</div>
-      <div className="text-[10px] text-slate-500">
+      <div className="text-[10px] text-slate-400">
         This assistant translates graph findings into plain English/Hindi for non-crypto-expert officers. It highlights the freeze choke point, cross-case overlaps, and ready-to-send legal notices.
       </div>
       <div className="border border-edge rounded p-2 text-[10px] text-slate-400 space-y-1">
@@ -66,10 +73,10 @@ ${DISCLAIMER}`
         <button onClick={copyNotice} className="px-2 py-1 border border-edge rounded">Copy Notice</button>
         <button onClick={downloadNotice} className="px-2 py-1 border border-edge rounded">Download .txt Notice</button>
       </div>
-      <div className="text-[10px] text-slate-500 border-t border-edge pt-2">
+      <div className="text-[10px] text-slate-400 border-t border-edge pt-2">
         Mandatory Statutory Notice: {DISCLAIMER} All actions must be reviewed by the Investigating Officer before dispatch.
       </div>
-      <div className="text-[10px] text-slate-500">
+      <div className="text-[10px] text-slate-400">
         Compliance: BSA Section 63(4) Electronic Evidence Certificate • BNSS Sec 94 / 106(1) / 168 / 503 • FIU-IND PMLA Reporting • RBI Zero-Liability Guidelines
       </div>
     </div>

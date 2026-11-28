@@ -14,14 +14,25 @@ export default function CaseSubmitted() {
   const [record, setRecord] = useState(null)
 
   useEffect(() => {
+    let rec = null
     try { setLang(localStorage.getItem('qnetra_lang') || 'en') } catch {}
-    try { setRecord(listDemoCases().find(c => c.case_id === caseId) || null) } catch {}
-  }, [caseId])
+    try { rec = listDemoCases().find(c => c.case_id === caseId) || null } catch {}
+    setRecord(rec)
 
-  useEffect(() => {
     const ist = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
-    setTs(ist)
-    const buf = new TextEncoder().encode(caseId + ist)
+    setTs(rec?.created_at_ist || ist)
+
+    // Certify the complaint, not the clock. Hashing caseId + "now" minted a new
+    // digest on every refresh, so the "SHA-256 Evidence Hash" on a court-facing
+    // receipt changed each time it was opened.
+    const material = JSON.stringify({
+      case_id: caseId,
+      amount_inr: Number(rec?.amount_inr) || 0,
+      utrs: rec?.utrs || [],
+      evidence: rec?.evidence || [],
+      created_at_ist: rec?.created_at_ist || '',
+    })
+    const buf = new TextEncoder().encode(material)
     window.crypto.subtle.digest('SHA-256', buf).then(b => {
       const hex = Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2,'0')).join('')
       setHash(hex)
