@@ -3,6 +3,7 @@ import { useState, useRef, useEffect } from 'react'
 import { Mic, MicOff, Volume2, VolumeX, Bot, Paperclip, Type } from 'lucide-react'
 import { toast } from 'sonner'
 import { t, LANGS } from '../lib/translations'
+import { buildLocalReply } from '../lib/qsahayakEngine'
 import { normalizeBank } from '../lib/bankHelplines'
 import { composeNarrative, isAutoNarrative, QUICK_REPLY_DEFAULTS, SEEDED_DEMO_UPI } from '../lib/citizenDemo'
 import GoldenHourBanner from './GoldenHourBanner'
@@ -38,7 +39,7 @@ export default function QSahayakBot({ form, setForm, lang, setLang, demoMode, in
   const [voiceMode, setVoiceMode] = useState(false)
   const [quickReplies, setQuickReplies] = useState(['I lost money on UPI', 'Muje dar lag raha hai', 'Tell me a quick joke to relax', 'I don\'t know my UTR'])
   const [emotion, setEmotion] = useState('calming')
-  const [engineMode, setEngineMode] = useState('local-fallback')
+  const [engineMode, setEngineMode] = useState('on-device')
   const [debugReason, setDebugReason] = useState('')
   const [files, setFiles] = useState([])
   const [a11y, setA11y] = useState(false)
@@ -68,6 +69,7 @@ export default function QSahayakBot({ form, setForm, lang, setLang, demoMode, in
   useEffect(() => { setQuickReplies(QUICK_REPLY_DEFAULTS[lang] || QUICK_REPLY_DEFAULTS.en) }, [lang])
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [chat, loading])
   useEffect(() => {
+    if (process.env.NEXT_PUBLIC_QSAHAYAK_REMOTE !== '1') return
     fetch('/api/q-sahayak').then(r => r.json()).then(d => {
       if (d.engine_mode) setEngineMode(d.engine_mode)
       if (d.debug_reason) setDebugReason(d.debug_reason)
@@ -166,6 +168,24 @@ export default function QSahayakBot({ form, setForm, lang, setLang, demoMode, in
     const newChat = [...chat, { role: 'user', text: msg || '(file attached)' }]
     setChat(newChat)
     setLoading(true)
+    // On-device path: the message never leaves the browser, so the badge above is
+    // a statement of fact and the answer arrives in a moment, not a round trip.
+    if (process.env.NEXT_PUBLIC_QSAHAYAK_REMOTE !== '1') {
+      const local = buildLocalReply({
+        message: msg,
+        history: newChat.map(m => ({ role: m.role, content: m.text })),
+        currentForm: form,
+        language: speechLang,
+      })
+      await new Promise(r => setTimeout(r, 140))
+      setChat(c => [...c, { role: 'assistant', text: local.reply }])
+      if (local.extracted_fields) applyExtracted(local.extracted_fields)
+      if (local.quick_replies) setQuickReplies(local.quick_replies)
+      setEngineMode('on-device')
+      setDebugReason('')
+      setLoading(false)
+      return
+    }
     try {
       const res = await fetch('/api/q-sahayak', {
         method: 'POST',
