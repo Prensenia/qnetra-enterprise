@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import Papa from 'papaparse'
+import { sessionGet } from '../lib/session'
 
 const INDIAN_BANKS = ['SBI', 'HDFC', 'ICICI', 'AXIS', 'PNB', 'KOTAK', 'BOB', 'CANARA', 'UNION', 'INDUSIND', 'YES', 'IDFC', 'PAYTM', 'AIRTEL', 'INDIAPOST']
 
@@ -129,7 +130,7 @@ export function useFileIngest() {
     const fd = new FormData()
     fd.append('file', file)
     fd.append('client_sha256', h)
-    const token = typeof window !== 'undefined' ? localStorage.getItem('qnetra_token') : null
+    const token = typeof window !== 'undefined' ? sessionGet('qnetra_token') : null
     const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/v1/citizen/cases/${caseId}/evidence`, { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, body: fd })
     if (!res.ok) {
       setVerifyStatus('TAMPER_DETECTED')

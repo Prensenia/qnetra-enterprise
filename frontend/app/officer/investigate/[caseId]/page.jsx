@@ -30,6 +30,7 @@ export default function InvestigatePage() {
   const caseId = params.caseId
   const { isDemoMode } = useDemoMode()
   const graphRef = useRef(null)
+  const dossierFrameRef = useRef(null)
   const [nodes, setNodes] = useState([])
   const [edges, setEdges] = useState([])
   const [audit, setAudit] = useState([])
@@ -183,7 +184,7 @@ export default function InvestigatePage() {
     <div className="h-screen flex flex-col">
       <div className="p-3 border-b border-edge flex gap-2 items-center flex-wrap">
         <h1 className="text-lg font-bold text-cyan">Investigation: {caseId}</h1>
-        <button onClick={exportPdf} className="px-3 py-1 bg-panel border border-edge rounded text-sm">Export Sec 63 BSA Dossier PDF</button>
+        <button onClick={exportPdf} className="px-3 py-1 bg-panel border border-edge rounded text-sm">Sec 63(4) BSA Dossier — Open / Print</button>
         <SearchFilterBar onFilter={handleFilter} />
         {filter && (
           <span className="text-[11px] text-slate-400">
@@ -238,12 +239,12 @@ export default function InvestigatePage() {
             <span className="text-sm font-bold text-cyan">Sec 63(4) BSA dossier — {caseId}</span>
             <span className="text-[11px] text-slate-400">Part A (IO) · Part B (examiner) · SHA-256 table · dilution math</span>
             <div className="ml-auto flex gap-2">
-              <button onClick={() => window.open(dossier.url, '_blank')} className="px-3 py-1 bg-panel border border-edge rounded text-xs">Print / open tab</button>
+              <button onClick={() => { const w = dossierFrameRef.current?.contentWindow; if (w) { w.focus(); w.print() } }} className="px-3 py-1 bg-cyan text-black rounded text-xs font-semibold">Print / Save as PDF</button>
               <a href={dossier.url} download={dossier.filename} className="px-3 py-1 bg-panel border border-edge rounded text-xs">Download</a>
               <button onClick={closeDossier} className="px-3 py-1 bg-critical text-white rounded text-xs">Close</button>
             </div>
           </div>
-          <iframe srcDoc={dossier.html} title="Sec 63(4) dossier" className="flex-1 w-full bg-white rounded border border-edge" />
+          <iframe ref={dossierFrameRef} srcDoc={dossier.html} title="Sec 63(4) dossier" className="flex-1 w-full bg-white rounded border border-edge" />
         </div>
       )}
     </div>

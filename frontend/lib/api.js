@@ -1,8 +1,11 @@
+import { buildChain, readChain, writeChain, sha256Hex, GENESIS } from './chain'
+import { sessionGet, sessionSet, sessionRemove } from './session'
+
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
-export const getToken = () => (typeof window !== 'undefined' ? localStorage.getItem('qnetra_token') : null)
-export function setToken(t) { if (typeof window !== 'undefined') localStorage.setItem('qnetra_token', t) }
-export function clearToken() { if (typeof window !== 'undefined') localStorage.removeItem('qnetra_token') }
+export const getToken = () => (typeof window !== 'undefined' ? sessionGet('qnetra_token') : null)
+export function setToken(t) { if (typeof window !== 'undefined') sessionSet('qnetra_token', t) }
+export function clearToken() { if (typeof window !== 'undefined') sessionRemove('qnetra_token') }
 
 // True only when the backend could not be reached at all (Vercel static demo,
 // API host down, request aborted/timed out) — not for 4xx/5xx responses.
@@ -141,7 +144,22 @@ function demoIstStamp(minutesAgo = 0) {
   return `${ist.getUTCFullYear()}-${p(ist.getUTCMonth() + 1)}-${p(ist.getUTCDate())}T${p(ist.getUTCHours())}:${p(ist.getUTCMinutes())}:${p(ist.getUTCSeconds())}+05:30`
 }
 
-function demoAuditTrail(caseId) {
+// The ledger is sealed once per tab and stored: the hashes are not recomputed on
+// every read, or an edit to a stored entry would simply be re-sealed.
+async function demoAuditTrail(caseId) {
+  const stored = readChain(caseId)
+  if (stored.length) return { case_id: caseId, entries: stored, source: 'demo_fallback' }
+  const seeded = buildSeedEntries(caseId).map(e => ({
+    ...e,
+    actor: e.actor_id,
+    payload: JSON.stringify({ case_id: caseId, evidence_sha256: e.sha256, filename: e.filename || null, ip: e.ip || null }),
+  }))
+  const entries = await buildChain(seeded)
+  writeChain(caseId, entries)
+  return { case_id: caseId, entries, source: 'demo_fallback' }
+}
+
+function buildSeedEntries(caseId) {
   const entries = [
     {
       action: 'CASE_OPENED',
@@ -163,7 +181,26 @@ function demoAuditTrail(caseId) {
       ip: '10.24.6.42',
     },
   ]
-  return { case_id: caseId, entries, source: 'demo_fallback' }
+  return entries
+}
+
+// Appends a real entry to this tab's sealed chain: prev_hash is the last sealed
+// digest, and the new digest is computed over the same link string the verifier
+// uses. Used by browser-side evidence ingestion.
+export async function appendEvidenceToLedger(caseId, event = {}) {
+  const { entries } = await demoAuditTrail(caseId)
+  const prev_hash = entries.length ? entries[entries.length - 1].hash : GENESIS
+  const base = {
+    action: event.action || 'EVIDENCE_INGEST',
+    actor: event.actor || 'admin@cybernautics.in',
+    timestamp_ist: event.timestamp_ist || new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
+    payload: typeof event.payload === 'string' ? event.payload : JSON.stringify(event.payload || {}),
+    prev_hash,
+  }
+  const hash = await sha256Hex(`${prev_hash}|${base.action}|${base.actor}|${base.timestamp_ist}|${base.payload}`)
+  const next = [...entries, { ...base, hash, ...(event.meta || {}) }]
+  writeChain(caseId, next)
+  return next
 }
 
 export async function fetchWalletHops(walletId) {
@@ -287,9 +324,30 @@ export async function exportBsaPdf(payload = {}) {
   }
 }
 
+// A live backend may return plain events (no prev_hash/hash). Seal those once and
+// reuse the sealed copy: rebuilding on every read would re-seal a tampered entry
+// and make the verification meaningless.
+async function sealLedger(caseId, rawEntries) {
+  const stored = readChain(caseId)
+  if (stored.length && stored.length >= rawEntries.length) {
+    return { case_id: caseId, entries: stored, source: 'sealed' }
+  }
+  const seeded = rawEntries.map(e => ({
+    ...e,
+    actor: e.actor || e.actor_id || 'unknown',
+    payload: typeof e.payload === 'string' ? e.payload : JSON.stringify(e.payload ?? {}),
+  }))
+  const entries = await buildChain(seeded)
+  writeChain(caseId, entries)
+  return { case_id: caseId, entries, source: 'sealed' }
+}
+
 export async function fetchCaseAuditTrail(caseId) {
   try {
-    return await api(`/api/cases/${caseId}/audit-trail`)
+    const data = await api(`/api/cases/${caseId}/audit-trail`)
+    const raw = data.entries || []
+    if (raw.length && raw.every(e => e.prev_hash && e.hash)) return data
+    return await sealLedger(caseId, raw)
   } catch (err) {
     if (!isBackendUnreachable(err)) throw err
     return demoAuditTrail(caseId)

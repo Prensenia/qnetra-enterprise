@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { api, fetchWalletHops, isBackendUnreachable } from '../../../../../lib/api'
+import { sessionGet } from '../../../../../lib/session'
 import { useParams } from 'next/navigation'
 import { toast } from 'sonner'
 
@@ -11,7 +12,7 @@ export default function DispatchPage() {
   const [msg, setMsg] = useState('')
   const [role, setRole] = useState(null)
   useEffect(() => {
-    try { setRole(localStorage.getItem('qnetra_role')) } catch {}
+    try { setRole(sessionGet('qnetra_role')) } catch {}
   }, [])
   // The API login stores "Auditor"; the demo login stores "Compliance Auditor".
   // Match either so read-only mode can never be bypassed by the shorter string.
@@ -52,11 +53,11 @@ This is an analytical lead, not a final finding of guilt. Output generated requi
     try {
       const res = await api(`/api/v1/cases/${caseId}/generate-notice`, { method: 'POST', body: JSON.stringify({ target: 'HDFC Bank, ICICI/Paytm Mule Nodal Desk, CoinDCX FIU-IND Compliance Desk' }) })
       setMsg(res.notice)
-      toast.success('All notices dispatched')
+      toast.success('All notices generated and queued for signature')
     } catch (err) {
       if (isBackendUnreachable(err)) {
         setMsg(offlineNotice())
-        toast.success('3 freeze notices dispatched — HDFC, ICICI/Paytm nodal desk, CoinDCX', { duration: 4000 })
+        toast.success('3 freeze notices generated and queued for signature', { duration: 4000 })
         return
       }
       toast.error('Dispatch rejected by backend')

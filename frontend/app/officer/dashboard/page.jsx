@@ -6,6 +6,7 @@ import AuditTrailTable from '../../../components/organs/AuditTrailTable'
 import Narrator from '../../../components/Narrator'
 import { toast } from 'sonner'
 import { Upload, Play } from 'lucide-react'
+import { sessionGet } from '../../../lib/session'
 
 // Seeded demo queue shown when the FastAPI backend is unreachable (Vercel demo build).
 const DEMO_SUMMARY = {
@@ -14,9 +15,9 @@ const DEMO_SUMMARY = {
   total_traced_usdt: 254166,
   flagged_mule_clusters: 4,
   bridge_queue: [
-    { case_id: 'CYB-2026-089', title: 'UPI-to-USDT Mule Syndicate', risk_tier: 'CRITICAL', status: 'ACTIVE', total_inr: 14200000 },
-    { case_id: 'CYB-2026-094', title: 'Cross-Border Peel Chain', risk_tier: 'HIGH', status: 'ACTIVE', total_inr: 8500000 },
-    { case_id: 'CYB-2026-101', title: 'HDFC-to-CoinDCX Rs 2.85L Urgent Citizen Packet', risk_tier: 'HIGH', status: 'NEW_CITIZEN_REPORT', total_inr: 285000 },
+    { case_id: 'CYB-2026-089', title: 'UPI-to-USDT Mule Syndicate', risk_tier: 'CRITICAL', status: 'ACTIVE', total_inr: 14200000, total_usdt: 171000, mule_clusters: 2 },
+    { case_id: 'CYB-2026-094', title: 'Cross-Border Peel Chain', risk_tier: 'HIGH', status: 'ACTIVE', total_inr: 8500000, total_usdt: 83166, mule_clusters: 1 },
+    { case_id: 'CYB-2026-101', title: 'HDFC-to-CoinDCX Rs 2.85L Urgent Citizen Packet', risk_tier: 'HIGH', status: 'NEW_CITIZEN_REPORT', total_inr: 285000, total_usdt: 0, mule_clusters: 1 },
   ],
 }
 
@@ -30,7 +31,7 @@ export default function OfficerDashboard() {
 
   // Same source the Dispatch screen reads, so both screens agree on who is signed in.
   useEffect(() => {
-    try { setRole(localStorage.getItem('qnetra_role')) } catch {}
+    try { setRole(sessionGet('qnetra_role')) } catch {}
   }, [])
 
   async function load() {
@@ -84,8 +85,13 @@ export default function OfficerDashboard() {
   const isAuditor = /auditor/i.test(role || '')
   // Keep the fiat KPI equal to the queue it sits above, so the top card and the
   // risk-tier footer can never show two different totals on stage.
-  const queueFiat = (summary.bridge_queue || []).reduce((n, q) => n + (Number(q.total_inr) || 0), 0)
-  const tracedFiat = queueFiat || summary.total_traced_inr
+  // Every KPI is a function of the queue that is on screen, so the cards can
+  // never disagree with the rows underneath them.
+  const queue = summary.bridge_queue || []
+  const tracedFiat = queue.reduce((n, q) => n + (Number(q.total_inr) || 0), 0) || summary.total_traced_inr
+  const activeCases = queue.length || summary.active_investigations
+  const tracedUsdt = queue.reduce((n, q) => n + (Number(q.total_usdt) || 0), 0) || summary.total_traced_usdt
+  const clusterCount = queue.reduce((n, q) => n + (Number(q.mule_clusters) || 0), 0) || summary.flagged_mule_clusters
   const filtered = (summary.bridge_queue||[]).filter(q => q.case_id.toLowerCase().includes(search.toLowerCase()) || q.title.toLowerCase().includes(search.toLowerCase()))
 
   return (
@@ -106,10 +112,10 @@ Sandbox dataset — 2026 pilot records. Ingestion, scoring and notice generation
       </div>
       <Narrator screen="dashboard" />
       <div className="grid grid-cols-4 gap-4">
-        <Kpi label="Active Investigations" value={summary.active_investigations} />
+        <Kpi label="Active Investigations" value={activeCases} />
         <Kpi label="Traced Fiat (INR)" value={`₹${(tracedFiat/10000000).toFixed(2)} Cr`} />
-        <Kpi label="Traced Crypto (USDT)" value={`$${summary.total_traced_usdt.toLocaleString()}`} />
-        <Kpi label="Mule & VASP Clusters" value={summary.flagged_mule_clusters} />
+        <Kpi label="Traced Crypto (USDT)" value={`$${Number(tracedUsdt).toLocaleString()}`} />
+        <Kpi label="Mule & VASP Clusters" value={clusterCount} />
       </div>
       {citizenCount > 0 && <div className="px-3 py-2 bg-emerald-900/40 border border-emerald-700 rounded text-sm text-emerald-300">New Citizen Submissions: {citizenCount}</div>}
       <div className="bg-panel border border-edge rounded p-4">

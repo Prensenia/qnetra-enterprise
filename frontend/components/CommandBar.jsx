@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Activity, Search, LogOut, ChevronDown } from 'lucide-react'
 import { api, fetchWalletRisk } from '../lib/api'
+import { sessionGet, clearSession } from '../lib/session'
 
 export default function CommandBar() {
   const router = useRouter()
@@ -17,7 +18,7 @@ export default function CommandBar() {
   // rendered role never mismatches the server HTML.
   useEffect(() => {
     try {
-      const stored = localStorage.getItem('qnetra_role')
+      const stored = sessionGet('qnetra_role')
       if (stored) setRole(stored)
     } catch {}
   }, [])
@@ -32,11 +33,7 @@ export default function CommandBar() {
   }, [])
 
   function logout() {
-    localStorage.removeItem('qnetra_token')
-    localStorage.removeItem('qnetra_role')
-    localStorage.removeItem('qnetra_user')
-    localStorage.removeItem('qnetra_user_email')
-    localStorage.removeItem('qnetra_demo_mode')
+    clearSession()
     router.push('/login')
   }
 

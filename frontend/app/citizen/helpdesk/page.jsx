@@ -7,6 +7,7 @@ import QSahayakBot from '../../../components/QSahayakBot'
 import { lookupBank, normalizeBank } from '../../../lib/bankHelplines'
 import { SEEDED_DEMO_NARRATIVE, SEEDED_DEMO_UPI } from '../../../lib/citizenDemo'
 import { t, LANGS } from '../../../lib/translations'
+import { sessionGet } from '../../../lib/session'
 import { Globe } from 'lucide-react'
 import { computeSha256Hex } from '../../../hooks/useFileIngest'
 import GoldenHourBanner from '../../../components/GoldenHourBanner'
@@ -43,7 +44,7 @@ export default function CitizenHelpdesk() {
   // changed the banner markup between server and client (hydration mismatch).
   const [email, setEmail] = useState('')
   useEffect(() => {
-    try { setEmail(localStorage.getItem('qnetra_user_email') || '') } catch {}
+    try { setEmail(sessionGet('qnetra_user_email') || '') } catch {}
   }, [])
   const isDemo = email === 'victim.demo@citizen.in'
   const storageKey = `qnetra_citizen_draft_${email}`
@@ -192,7 +193,7 @@ export default function CitizenHelpdesk() {
       // Attribute the complaint to the signed-in account instead of a hardcoded
       // demo name, and never send NaN for a blank amount.
       let stored = null
-      try { stored = JSON.parse(localStorage.getItem('qnetra_user') || 'null') } catch {}
+      try { stored = JSON.parse(sessionGet('qnetra_user') || 'null') } catch {}
       const payload = { ...form, ncrp_id: ncrpId, amount_inr: Number(form.amount_inr) || 0, complainant_name: stored?.name || 'Demo Citizen', mobile: '9999999999', email: stored?.email || email || 'victim.demo@citizen.in', city: 'Chandigarh', evidence_hashes: evidence.map(e => e.sha256) }
       const res = await createCitizenCase(payload, evidence)
 

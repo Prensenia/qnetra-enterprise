@@ -5,6 +5,7 @@ import { Shield, LogOut, Type } from 'lucide-react'
 import Link from 'next/link'
 import { A11Y_EVENT, readA11y, toggleA11y } from '../lib/a11y'
 import { t } from '../lib/translations'
+import { clearSession } from '../lib/session'
 
 export default function CitizenShell({ children }) {
   const pathname = usePathname()
@@ -31,11 +32,7 @@ export default function CitizenShell({ children }) {
   }, [])
 
   function logout() {
-    localStorage.removeItem('qnetra_token')
-    localStorage.removeItem('qnetra_role')
-    localStorage.removeItem('qnetra_user')
-    localStorage.removeItem('qnetra_user_email')
-    localStorage.removeItem('qnetra_demo_mode')
+    clearSession()
     router.push('/login')
   }
 

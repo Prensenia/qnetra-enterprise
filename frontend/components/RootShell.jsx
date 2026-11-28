@@ -3,14 +3,15 @@ import { usePathname, useRouter } from 'next/navigation'
 import { useEffect } from 'react'
 import AppShell from './AppShell'
 import CitizenShell from './CitizenShell'
+import { sessionGet } from '../lib/session'
 
 export default function RootShell({ children }) {
   const pathname = usePathname()
   const router = useRouter()
-  const role = typeof window !== 'undefined' ? localStorage.getItem('qnetra_role') : null
+  const role = typeof window !== 'undefined' ? sessionGet('qnetra_role') : null
   useEffect(() => {
     if (!pathname) return
-    const token = typeof window !== 'undefined' ? localStorage.getItem('qnetra_token') : null
+    const token = typeof window !== 'undefined' ? sessionGet('qnetra_token') : null
     const guarded = pathname.startsWith('/citizen') || pathname.startsWith('/officer')
     if (guarded && !token) { router.replace('/login'); return }
     if (pathname.startsWith('/citizen')) {

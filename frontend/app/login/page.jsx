@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { api, isBackendUnreachable } from '../../lib/api'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
+import { sessionSet } from '../../lib/session'
 import { Shield, Lock, User } from 'lucide-react'
 
 const DEMO_TOKEN = 'qnetra-demo-session-token'
@@ -16,11 +17,11 @@ const DEMO_ACCOUNTS = {
 // The backend is unreachable in demo mode, so the session is never validated
 // server-side; these keys only satisfy the client-side session guards.
 function persistDemoSession(email, demo) {
-  localStorage.setItem('qnetra_token', DEMO_TOKEN)
-  localStorage.setItem('qnetra_user', JSON.stringify({ email, role: demo.role, name: demo.name }))
-  localStorage.setItem('qnetra_role', demo.displayRole)
-  localStorage.setItem('qnetra_user_email', email)
-  localStorage.setItem('qnetra_demo_mode', 'true')
+  sessionSet('qnetra_token', DEMO_TOKEN)
+  sessionSet('qnetra_user', JSON.stringify({ email, role: demo.role, name: demo.name }))
+  sessionSet('qnetra_role', demo.displayRole)
+  sessionSet('qnetra_user_email', email)
+  sessionSet('qnetra_demo_mode', 'true')
 }
 
 export default function LoginPage() {
@@ -70,9 +71,9 @@ export default function LoginPage() {
     setPending(true)
     try {
       const res = await attemptLogin(JSON.stringify({ email, password }))
-      localStorage.setItem('qnetra_token', res.access_token)
-      localStorage.setItem('qnetra_role', res.role)
-      localStorage.setItem('qnetra_user_email', res.email)
+      sessionSet('qnetra_token', res.access_token)
+      sessionSet('qnetra_role', res.role)
+      sessionSet('qnetra_user_email', res.email)
       toast.success('Signed in')
       if (res.role === 'Citizen') router.push('/citizen/helpdesk')
       else router.push('/officer/dashboard')
@@ -100,9 +101,9 @@ export default function LoginPage() {
     const role = portal === 'citizen' ? 'Citizen' : 'Lead Investigator'
     try {
       const res = await api('/api/v1/auth/register', { method: 'POST', body: JSON.stringify({ name, email: regEmail, password: regPassword, role, badge, agency, city, mobile }) })
-      localStorage.setItem('qnetra_token', res.access_token)
-      localStorage.setItem('qnetra_role', res.role)
-      localStorage.setItem('qnetra_user_email', res.email)
+      sessionSet('qnetra_token', res.access_token)
+      sessionSet('qnetra_role', res.role)
+      sessionSet('qnetra_user_email', res.email)
       toast.success('Registered')
       if (res.role === 'Citizen') router.push('/citizen/helpdesk')
       else router.push('/officer/dashboard')
