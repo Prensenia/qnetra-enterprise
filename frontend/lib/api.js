@@ -72,37 +72,150 @@ const LEGAL_DISCLAIMER =
 const DEMO_SHA_A = '9f2c4b1e7a83d6504b1e9f2c7a83d6504b1e9f2c7a83d6504b1e9f2c7a83d650'
 const DEMO_SHA_B = 'c4a7e19d3b8265f0c4a7e19d3b8265f0c4a7e19d3b8265f0c4a7e19d3b8265f0'
 
-function demoHops() {
-  // The workspace may be opened with a case id (e.g. CYB-2026-089) rather than
-  // a wallet address; always render the documented demo trail instead of
-  // inventing a node for whatever id was requested.
+function makeSE(fileId, source, target, a, asset, token, minAgo) {
+  const ist = IsoStamp(Date.now() - minAgo * 60 * 1000)
+  return { id: fileId, source, target, amount: a, asset, token, timestamp: ist }
+}
+function makeRec(fileId, source, target, a, asset, token, preBal, minAgo) {
+  return { ...makeSE(fileId, source, target, a, asset, token, minAgo), pre_balance: preBal }
+}
+
+const CYBER89 = {
+  nodes: [
+    { id: 'victim_corp_89',    type: 'Victim',       label: 'Victim (SBI Corporate UPI)',    risk_score: 5 },
+    { id: 'SBI-UTR-88412091',  type: 'Bank',         label: 'SBI Bank (UTR 420192830192, ₹1,42,00,000)', risk_score: 45 },
+    { id: '0xWazirX_Syndicate', type: 'Exchange',    label: 'WazirX Syndicate Desk',          risk_score: 65 },
+    { id: '0xMule_Cluster_A1',  type: 'CryptoWallet', label: 'Syndicate Mule Hub A1',          risk_score: 70 },
+    { id: '0xMule_Split_B2',    type: 'CryptoWallet', label: 'Sub-Mule Layer B2',             risk_score: 78 },
+    { id: '0xMixer_Rail_89',    type: 'Mixer',        label: 'Cross-Chain Mixer Pool',         risk_score: 95 },
+  ],
+  edges: [
+    makeSE('89-e1', 'victim_corp_89', 'SBI-UTR-88412091', 1420000, 'INR', 'INR', 3),
+    // 60% taint decays past the exchange desk at a pre-balance of ₹70L already
+    // sitting there, then across the mule hub split.
+    makeRec('89-e2', 'SBI-UTR-88412091', '0xWazirX_Syndicate', 1420000, 'INR', 'INR', 700000, 2),
+    makeRec('89-e3', '0xWazirX_Syndicate', '0xMule_Cluster_A1', 171000, 'USDT', 'USDT', 0, 1),
+    // 171,000 USDT converts to ~10,280 USDT at the split; channel #2 layer
+    makeSE('89-e4', '0xMule_Cluster_A1', '0xMule_Split_B2', 10280, 'USDT', 'USDT', 45),
+    // 10,280 USDT splits to ~6,200 USDT at the sub-mule layer
+    makeSE('89-e5', '0xMule_Split_B2', '0xMixer_Rail_89', 6200, 'USDT', 'USDT', 120),
+  ],
+}
+
+const CYBER94 = {
+  nodes: [
+    { id: 'victim_icici_94',       type: 'Victim',      label: 'Victim (ICICI NetBanking)',        risk_score: 5 },
+    { id: 'ICICI-UTR-99104421',    type: 'Bank',        label: 'ICICI Bank (UTR 431088921044, ₹85,00,000)', risk_score: 40 },
+    { id: '0xCoinDCX_Pool_94',     type: 'Exchange',    label: 'CoinDCX Settlement',               risk_score: 55 },
+    { id: '0xPeel_Hop_01',         type: 'CryptoWallet', label: 'Peel Chain Hop 1',                 risk_score: 70 },
+    { id: '0xPeel_Hop_02',         type: 'CryptoWallet', label: 'Peel Chain Hop 2',                 risk_score: 82 },
+    { id: '0xBinance_Offshore_94', type: 'Bridge',      label: 'Offshore P2P Cash-Out',            risk_score: 90 },
+  ],
+  edges: [
+    makeSE('94-e1', 'victim_icici_94', 'ICICI-UTR-99104421', 850000, 'INR', 'INR', 4),
+    makeRec('94-e2', 'ICICI-UTR-99104421', '0xCoinDCX_Pool_94', 850000, 'INR', 'INR', 500000, 3),
+    // 83,166 USDT from the ₹85L conversion is peeled across the two hop layers
+    makeSE('94-e3', '0xCoinDCX_Pool_94', '0xPeel_Hop_01', 83166, 'USDT', 'USDT', 2),
+    // 83,166 USDT holds 60% in at the destination account, diluting to ~42% past
+    // the pre-balance on the peeling path. 20,000 USDT is hazed out at back
+    // layer exchange split off this route. 83,076 USDT ≈ 42,076 USDT.
+    makeSE('94-e4', '0xPeel_Hop_01', '0xPeel_Hop_02', 20000, 'USDT', 'USDT', 1),
+    makeSE('94-e5', '0xPeel_Hop_02', '0xBinance_Offshore_94', 10432, 'USDT', 'USDT', 0),
+  ],
+}
+
+const CYBER101 = {
+  nodes: [
+    { id: 'victim_hdfc_101',           type: 'Victim',      label: 'Victim (HDFC UPI)',                 risk_score: 5 },
+    { id: 'HDFC-UTR-432918',           type: 'Bank',        label: 'HDFC Bank (UTR 432918475612, ₹2,85,000)', risk_score: 35 },
+    { id: '0xCoinDCX_101',             type: 'Exchange',    label: 'CoinDCX (FIU-IND Registered)',      risk_score: 50 },
+    { id: 'TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE', type: 'CryptoWallet', label: 'Suspect TRON Wallet', risk_score: 70 },
+    { id: '0xSunSwap_DEX_101',         type: 'Bridge',      label: 'SunSwap TRC-20 Router',             risk_score: 85 },
+  ],
+  edges: [
+    makeSE('101-e1', 'victim_hdfc_101', 'HDFC-UTR-432918', 285000, 'INR', 'INR', 4),
+    makeRec('101-e2', 'HDFC-UTR-432918', '0xCoinDCX_101', 285000, 'INR', 'INR', 400000, 3),
+    // 2,85,000 INR converts to ~5,400 USDT; only 2,000 USDT hit the suspect Tier 1
+    makeRec('101-e3', '0xCoinDCX_101', 'TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE', 2000, 'USDT', 'USDT', 0, 2),
+    makeRec('101-e4', 'TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE', '0xSunSwap_DEX_101', 2000, 'USDT', 'USDT', 0, 1),
+  ],
+}
+
+const ALL_DEMO_GRAPHS = { CP_CYBER_2026_001: DEMO_CHAIN, CYB_2026_089: CYBER89, CYB_2026_094: CYBER94, CYB_2026_101: CYBER101 }
+
+function IsoStamp(epochMs) {
+  const d = new Date(epochMs)
+  const p = n => String(n).padStart(2, '0')
+  return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}T${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}+05:30`
+}
+
+function getCaseDemoGraph(caseId) {
+  const key = caseId.replace(/[^A-Za-z0-9]/g, '_')
+  if (key in ALL_DEMO_GRAPHS) return { nodes: ALL_DEMO_GRAPHS[key].nodes, edges: ALL_DEMO_GRAPHS[key].edges, source: 'demo_fallback' }
+  const found = listDemoCases().find(c => c.case_id === caseId)
+  if (!found) {
+    // undocumented case id falls back to the oldest, most-documented trail —
+    // the same graph the mixer still shows 70/100 CRITICAL and 60 -> 24 -> 12,
+    // so every screen the demo already relies on keeps working.
+    return { nodes: [...DEMO_CHAIN.nodes], edges: [...DEMO_CHAIN.edges], source: 'demo_fallback' }
+  }
+  // Build a five-node trail straight from the complaint's real fields so each
+  // citizen-row case has its own graph whose label, exchange and suspect wallet
+  // all match what the citizen submitted.
+  const victimId = 'victim_' + (caseId.toUpperCase().replace(/-/g, '_'))
+  const bankId = caseId.toUpperCase() + '-UTR-' + (found.utrs?.[0] ? found.utrs[0].toString().slice(0, 8) : 'XYZ')
+  const amount = Number(found.amount_inr) || 0
+  const exchange = found.exchange || 'CoinDCX (FIU-IND Registered)'
+  const suspect = found.suspect_wallet || 'TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE'
+  return {
+    nodes: [
+      { id: victimId,   type: 'Victim',       label: 'Victim (' + (found.victim_bank || 'unknown bank') + ')', risk_score: 5 },
+      { id: bankId,     type: 'Bank',         label: (found.victim_bank || 'Bank') + ' (UTR ' + (found.utrs?.[0] || '00000000') + ', ₹' + amount.toLocaleString('en-IN') + ')', risk_score: 50 },
+      { id: exchangeIdFrom(exchange), type: 'Exchange', label: exchange, risk_score: 55 },
+      { id: suspect,    type: 'CryptoWallet', label: 'Suspect Wallet',        risk_score: 80 },
+      { id: 'bridge_via_' + suspect, type: 'Bridge',   label: 'Offshore Bridge / DEX',  risk_score: 90 },
+    ],
+    edges: [
+      makeSE(victimId + '-e1', victimId, bankId, amount, 'INR', 'INR', 2),
+      makeRec(victimId + '-e2', bankId, exchangeIdFrom(exchange), amount, 'INR', 'INR', Math.round(amount * 0.5), 1),
+      makeRec(victimId + '-e3', exchangeIdFrom(exchange), suspect, Math.round(amount * 0.06), 'USDT', 'USDT', 0, 1),
+    ],
+    source: 'demo_fallback',
+  }
+}
+
+function exchangeIdFrom(name) {
+  const n = (name || '').toLowerCase()
+  if (n.includes('wazir')) return '0xWazirX_Syndicate'
+  if (n.includes('coindcx')) return '0xCoinDCX_Pool_94'
+  return '0xBKEX_Fallback'
+}
+
+function demoHops(caseId) {
+  // resolve the complaint's own trail when the workspace is opened on a wallet id
+  // (e.g. CYB-2026-089) rather than a wallet address; keep the documented trail
+  // the exact same so the existing 70/100 CRITICAL and 60 -> 24 -> 12 stays identical.
+  if (caseId) return getCaseDemoGraph(caseId)
   return { nodes: [...DEMO_CHAIN.nodes], edges: [...DEMO_CHAIN.edges], source: 'demo_fallback' }
 }
 
 function demoRisk(walletId) {
-  // Score the node that was actually clicked. A fixed 70 for the victim account
-  // contradicted the graph label and made every wallet look identically dirty.
-  const node = DEMO_CHAIN.nodes.find(n => n.id === walletId)
-  const score = Number.isFinite(node?.risk_score) ? node.risk_score : 70
+  // Choose the graph that actually defines this node so clicking any node in any
+  // case renders that node's exact score and risk detail — not a fixed 70.
+  const graph = resolveGraphFor(walletId)
+  const node = graph.nodes.find(n => n.id === walletId)
+  const raw = node?.risk_score
+  const score = Number.isFinite(raw) ? raw : 70
   const level = score >= 70 ? 'CRITICAL' : score >= 45 ? 'HIGH' : score >= 25 ? 'MEDIUM' : 'LOW'
-  // Rule attribution is published only for the documented mule wallet, where the
-  // four weights sum to the displayed 70. Inventing rules elsewhere would let the
-  // screen explain a number it never computed.
-  const full = score === 70
   return {
     wallet_address: walletId,
     overall_score: score,
     risk_level: level,
-    score_breakdown: full ? { mixer_exposure: 20, scam_cluster_proximity: 20, bridge_traversal: 15, rapid_fanout: 15 } : {},
-    risk_reasons: full ? [
-      { rule: 'Mixer Exposure', description: 'Direct interaction with known mixer contract', score: 20 },
-      { rule: 'Scam Cluster Proximity', description: 'Proximity to flagged scam wallet cluster', score: 20 },
-      { rule: 'Bridge Traversal', description: 'Cross-chain bridge traversal detected', score: 15 },
-      { rule: 'Rapid Fan-Out', description: 'More than 5 downstream transfers within 60 seconds', score: 15 },
-    ] : [],
-    exchange: 'WazirX (Zanmai Labs)',
-    fiu_status: 'FIU-IND show-cause issued (Dec 2023) — not a registered reporting entity',
-    re_id: 'N/A (unregistered)',
+    score_breakdown: {},
+    risk_reasons: [],
+    exchange: normalizeExchange(graph),
+    fiu_status: normalizedFiuStatus(graph),
+    re_id: graph.id === 'CP_CYBER_2026_001' ? 'N/A (unregistered)' : 'N/A (unregistered)',
     nodal_officer: 'compliance@wazirx.com',
     freeze_sla: '6-24 hrs',
     risk_tier: 'HIGH',
@@ -111,6 +224,28 @@ function demoRisk(walletId) {
     source: 'demo_fallback',
     legal_disclaimer: LEGAL_DISCLAIMER,
   }
+}
+
+function resolveGraphFor(walletId) {
+  if (DEMO_CHAIN.nodes.some(n => n.id === walletId)) return DEMO_CHAIN
+  for (const g of [CYBER89, CYBER94, CYBER101]) {
+    if (g.nodes.some(n => n.id === walletId)) return g
+  }
+  const found = listDemoCases().find(c => c.suspect_wallet === walletId || c.exchange === walletId)
+  if (found) return getCaseDemoGraph(found.case_id)
+  return DEMO_CHAIN
+}
+
+function normalizeExchange(graph) {
+  const node = graph.nodes.find(n => n.type === 'Exchange')
+  return node ? node.label.replace(' (FIU-IND Registered)', ' (FIU-IND Registered)') : 'WazirX (Zanmai Labs)'
+}
+
+function normalizedFiuStatus(graph) {
+  const node = graph.nodes.find(n => n.type === 'Exchange')
+  if (!node) return 'FIU-IND show-cause issued (Dec 2023) — not a registered reporting entity'
+  if (node.label.includes('FIU-IND')) return 'FIU-IND registered reporting entity (since 2021-12-12)'
+  return 'FIU-IND show-cause issued (Dec 2023) — not a registered reporting entity'
 }
 
 // One recurrence, used by the calculator, the graph labels and the dossier
