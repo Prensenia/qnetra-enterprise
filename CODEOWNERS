@@ -1,0 +1,12 @@
+# Default owner for the whole repository.
+*                                 @pranshu
+
+# Evidence, the audit chain and the court document need a review before merge.
+/backend/app/audit.py             @pranshu
+/backend/app/routers/reporting.py @pranshu
+/backend/app/routers/citizen.py   @pranshu
+/backend/alembic/                 @pranshu
+
+/docs/PROJECT_STATE.md            @pranshu
+/docs/FIX_PLAN.md                 @pranshu
+/.github/workflows/               @pranshu

@@ -1,0 +1,33 @@
+#!/bin/sh
+# Conventional Commits gate. Runs without Node or npm:
+#
+#   git config core.hooksPath .githooks
+#
+# A message must look like:  fix(backend): reject an altered evidence blob
+msg_file="$1"
+first_line=$(head -n 1 "$msg_file")
+
+# Merge and revert commits that git writes itself are not ours to police.
+case "$first_line" in
+  "Merge "*|"Revert "*) exit 0 ;;
+esac
+
+if printf '%s\n' "$first_line" | grep -Eq '^(feat|fix|docs|test|chore|refactor|perf|build|ci|revert)(\([a-z-]+\))?!?: [^ ].{0,99}$'; then
+  exit 0
+fi
+
+cat >&2 <<'EOF'
+Commit message refused.
+
+Use Conventional Commits:
+  fix(backend): reject an altered evidence blob
+  feat(frontend): add the case empty state
+  docs: record the new counts
+  test: cover the intake rate limit
+  chore(ci): pin the ruff action
+
+Allowed types: feat fix docs test chore refactor perf build ci revert
+Allowed scopes: backend frontend evidence deploy docs deps ci
+Header: 100 characters or less, one line, no trailing full stop.
+EOF
+exit 1

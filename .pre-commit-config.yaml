@@ -1,0 +1,54 @@
+# Fast, local gates. CI runs the same tools plus pytest, semgrep, gitleaks and trivy.
+#
+#   pip install pre-commit && pre-commit install
+#   pre-commit run --all-files
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.6.0
+    hooks:
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: ["--maxkb=2048"]
+      - id: check-yaml
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.6.9
+    hooks:
+      - id: ruff
+        args: ["--fix"]
+        files: ^backend/
+      - id: ruff-format
+        files: ^backend/(app|tests)/
+
+  - repo: https://github.com/RobertCraigie/pyright-python
+    rev: v1.1.389
+    hooks:
+      # Only the strict set runs here. The hook has its own environment: the full
+      # backend check needs the real imports (FastAPI, SQLAlchemy, httpx), so it
+      # runs from the project venv locally and in CI. See CONTRIBUTING.md.
+      - id: pyright
+        name: pyright strict (audit, net, rate limit)
+        args: ["-p", "backend/pyright-strict.json"]
+        files: ^backend/
+        pass_filenames: false
+        additional_dependencies: ["starlette==0.38.6"]
+
+  - repo: https://github.com/Yelp/detect-secrets
+    rev: v1.5.0
+    hooks:
+      - id: detect-secrets
+        args: ["--baseline", ".secrets.baseline"]
+        exclude: ^frontend/(package-lock\.json|public/)|
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+
+  - repo: https://github.com/codespell-project/codespell
+    rev: v2.3.0
+    hooks:
+      # Settings (ignored words, skipped translations) live in .codespellrc.
+      - id: codespell

@@ -1,0 +1,26 @@
+[tool.ruff]
+line-length = 140
+target-version = "py312"
+extend-exclude = ["alembic/versions"]
+
+[tool.ruff.lint]
+# Widening this set (isort, bugbear, pyupgrade) reformats the whole backend, so it
+# is a separate change. The rules below are the ones the code passes today.
+select = ["E4", "E7", "E9", "F"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.pyright]
+include = ["app", "tests"]
+exclude = ["**/__pycache__", "alembic"]
+# The legacy modules were written without annotations. `basic` is the level they
+# pass at; the security-critical modules are checked at `strict` with
+# `pyright-strict.json`, which CI and pre-commit both run.
+typeCheckingMode = "basic"
+pythonVersion = "3.12"
+reportMissingImports = true
+reportUnusedImport = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,5 @@
+{
+  "typeCheckingMode": "strict",
+  "pythonVersion": "3.12",
+  "include": ["app/audit.py", "app/net.py", "app/ratelimit.py"]
+}
