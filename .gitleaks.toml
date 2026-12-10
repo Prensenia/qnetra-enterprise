@@ -1,0 +1,21 @@
+# Secret scanning for the repository source only.
+#
+# Dependency trees, build output, the local .env and the evidence blob store are
+# not source: the .env is git-ignored and never committed, and the evidence store
+# holds case data that must not be handed to a scanner.
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Generated, vendored and local-only paths"
+paths = [
+  '''node_modules/''',
+  '''\.next/''',
+  '''^\.env$''',
+  '''package-lock\.json''',
+  '''\.venv/''',
+  '''backend/evidence_store/''',
+  '''docs/.*\.pdf''',
+  '''docs/.*\.pptx''',
+]

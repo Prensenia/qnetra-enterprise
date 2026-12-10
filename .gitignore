@@ -1,5 +1,7 @@
 node_modules/
 .next/
+.venv/
+backend/.venv/
 __pycache__/
 *.pyc
 *.log
@@ -11,3 +13,10 @@ build/
 Thumbs.db
 *.db
 qnetra.db
+
+# Local handoff archive, not part of the product
+_archive/
+
+# Content-addressed evidence blobs (case data, never committed)
+backend/evidence_store/
+npm-install.log

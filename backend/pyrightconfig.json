@@ -1,0 +1,8 @@
+{
+  "include": ["app", "tests", "seed_enterprise.py", "seed_neo4j.py"],
+  "exclude": ["**/__pycache__", ".venv", "alembic/versions"],
+  "pythonVersion": "3.12",
+  "typeCheckingMode": "basic",
+  "reportMissingImports": "error",
+  "reportMissingTypeStubs": "none"
+}
