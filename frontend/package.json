@@ -13,7 +13,7 @@
     "cytoscape": "^3.30.0",
     "cytoscape-cose-bilkent": "^4.1.0",
     "lucide-react": "^0.439.0",
-    "next": "14.2.5",
+    "next": "14.2.35",
     "papaparse": "^5.7.1",
     "postcss": "^8.4.41",
     "react": "^18.3.1",
@@ -26,7 +26,7 @@
     "@types/node": "26.6.12",
     "@types/react": "19.3.3",
     "eslint": "^8.57.0",
-    "eslint-config-next": "14.2.5",
+    "eslint-config-next": "14.2.35",
     "typescript": "^5.6.3"
   }
 }
