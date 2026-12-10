@@ -16,9 +16,7 @@ import os
 from starlette.requests import Request
 
 TRUSTED_PROXY_NETWORKS: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...] = tuple(
-    ipaddress.ip_network(entry.strip())
-    for entry in os.getenv("TRUSTED_PROXY_CIDRS", "127.0.0.1/32,::1/128").split(",")
-    if entry.strip()
+    ipaddress.ip_network(entry.strip()) for entry in os.getenv("TRUSTED_PROXY_CIDRS", "127.0.0.1/32,::1/128").split(",") if entry.strip()
 )
 
 
