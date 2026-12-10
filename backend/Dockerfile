@@ -23,4 +23,7 @@ EXPOSE 8000
 
 # Schema migrations run on boot (app.db.init_db), so a fresh Postgres is usable
 # immediately; PORT is supplied by the platform.
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips='*'"]
+# Only the platform proxy may set X-Forwarded-For. A wildcard let any client pick
+# the IP that lands in the audit trail and in the login throttle key.
+ENV FORWARDED_ALLOW_IPS=127.0.0.1
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips=${FORWARDED_ALLOW_IPS}"]

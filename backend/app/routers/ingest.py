@@ -8,6 +8,7 @@ from pydantic import BaseModel
 
 from ..auth import machine_or_staff
 from ..config import MAX_UPLOAD_MB
+from ..net import client_ip as resolve_client_ip
 from ..store import CASES, add_audit, locked_case, save_case
 
 router = APIRouter(prefix="/api/v1/ingest", tags=["ingest"])
@@ -44,7 +45,7 @@ def _add_edge(case, edge) -> bool:
 
 
 def _client_ip(request: Request) -> str:
-    return request.client.host if request.client else ""
+    return resolve_client_ip(request)
 
 
 def _check_capacity(case) -> None:

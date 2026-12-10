@@ -4,13 +4,14 @@ import io
 import re
 import textwrap
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
 from ..auth import get_current_user, require_writer
+from ..net import client_ip as resolve_client_ip
 from ..store import AUDIT_LOGS, CASES, add_audit
 
 router = APIRouter(prefix="/api/v1", tags=["cases"])
@@ -20,6 +21,7 @@ DISCLAIMER = "This is an analytical lead, not a final finding of guilt. Output g
 # Client data must never reach a response header or a filename unchecked.
 _SAFE_ID = re.compile(r"[^A-Za-z0-9._-]+")
 MAX_GRAPH_PNG_BYTES = 6 * 1024 * 1024
+MAX_GRAPH_PNG_PIXELS = 20_000_000
 
 
 def safe_filename(value: str) -> str:
@@ -27,9 +29,20 @@ def safe_filename(value: str) -> str:
 
 
 def _client_ip(request: Request | None) -> str:
-    if request is None or request.client is None:
-        return ""
-    return request.client.host or ""
+    return resolve_client_ip(request) if request is not None else ""
+
+
+def _png_pixels(raw: bytes) -> int:
+    """Pixel count from a PNG IHDR, without an image library.
+
+    A small file can decode into a huge bitmap, so the byte cap alone does not
+    bound the memory the PDF generator may spend.
+    """
+    if len(raw) < 24 or raw[:8] != b"\x89PNG\r\n\x1a\n" or raw[12:16] != b"IHDR":
+        return 0
+    width = int.from_bytes(raw[16:20], "big")
+    height = int.from_bytes(raw[20:24], "big")
+    return width * height
 
 
 def _assert_case_access(case_id: str, user: dict) -> dict:
@@ -58,14 +71,24 @@ def get_graph(case_id: str, request: Request, user=Depends(get_current_user)):
 
 
 @router.get("/cases/{case_id}/audit")
-def get_audit(case_id: str, user=Depends(get_current_user)):
+def get_audit(
+    case_id: str,
+    limit: int = Query(200, ge=1, le=1000),
+    user=Depends(get_current_user),
+):
     if case_id not in CASES:
         raise HTTPException(status_code=404, detail="Case not found")
-    return [e for e in AUDIT_LOGS if e["case_id"] == case_id][-200:]
+    # A page, not the whole ledger: the response must not grow with the case.
+    return [e for e in AUDIT_LOGS if e["case_id"] == case_id][-limit:]
 
 
 @router.get("/cases/{case_id}/audit-trail")
-def get_audit_trail(case_id: str, request: Request, user=Depends(get_current_user)):
+def get_audit_trail(
+    case_id: str,
+    request: Request,
+    limit: int = Query(500, ge=1, le=2000),
+    user=Depends(get_current_user),
+):
     """Evidence rows plus the hash-chained audit trail, in chain order.
 
     Each audit entry carries its own `prev_hash` and `payload_sha256`, so the
@@ -115,7 +138,14 @@ def get_audit_trail(case_id: str, request: Request, user=Depends(get_current_use
         f"{len(entries)} entries",
         client_ip=_client_ip(request),
     )
-    return {"case_id": case_id, "entries": entries, "evidence": evidence, "chain": "server"}
+    # The newest page of the chain. The caller verifies from the oldest entry on
+    # the page, so a page break is visible as a `prev_hash` that does not link.
+    return {
+        "case_id": case_id,
+        "entries": entries[-limit:],
+        "evidence": evidence,
+        "chain": "server",
+    }
 
 
 @router.get("/cases/{case_id}/correlations")
@@ -196,6 +226,9 @@ def export_pdf(case_id: str, request: Request, payload: dict | None = None, user
             raw = base64.b64decode(str(graph_png)[: MAX_GRAPH_PNG_BYTES * 2], validate=False)
             if len(raw) > MAX_GRAPH_PNG_BYTES:
                 raise ValueError("graph snapshot too large")
+            pixels = _png_pixels(raw)
+            if pixels > MAX_GRAPH_PNG_PIXELS:
+                raise ValueError("graph snapshot dimensions too large")
             img = ImageReader(io.BytesIO(raw))
             c.drawImage(img, 50, y - 260, width=500, height=250, preserveAspectRatio=True)
             y -= 270

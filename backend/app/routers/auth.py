@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 from ..auth import create_token
 from ..db import SessionLocal, get_user
 from ..models import UserRow
+from ..net import client_ip as resolve_client_ip
 from ..security import hash_password, verify_password
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
@@ -32,7 +33,9 @@ _MAX_FAILS = 5
 
 
 def _throttle_key(email: str, request: Request) -> str:
-    host = request.client.host if request.client else "unknown"
+    # The key must use the address the proxy chain actually saw; a spoofed
+    # X-Forwarded-For would otherwise hand an attacker a fresh bucket per try.
+    host = resolve_client_ip(request) or "unknown"
     return f"{email.strip().lower()}|{host}"
 
 

@@ -5,27 +5,40 @@ import os
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 import httpx
 import pandas as pd
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
+from .. import ratelimit
 from ..auth import get_current_user
 from ..config import MAX_UPLOAD_MB
 from ..db import EVIDENCE_DIR, SessionLocal, next_case_sequence
 from ..models import EvidenceFile
+from ..net import client_ip as resolve_client_ip
 from ..store import CASES, add_audit, locked_case, save_case, utc_now
 
 router = APIRouter(prefix="/api/v1/citizen", tags=["citizen"])
 
 
+class HelperMessage(BaseModel):
+    """Only the two roles a conversation may carry.
+
+    The route used to splice caller-supplied messages straight into the LLM
+    request, so a caller could send {"role": "system"} and rewrite the prompt.
+    """
+
+    role: Literal["user", "assistant"]
+    content: str = Field(max_length=2000)
+
+
 class AIHelperRequest(BaseModel):
-    message: str
-    history: List[Dict[str, str]] = []
-    current_form: Dict[str, Any] = {}
-    language: str = "en-IN"
+    message: str = Field(max_length=2000)
+    history: List[HelperMessage] = Field(default_factory=list, max_length=20)
+    current_form: Dict[str, Any] = Field(default_factory=dict, max_length=40)
+    language: str = Field(default="en-IN", max_length=10)
 
 
 @router.post("/ai-helper")
@@ -50,9 +63,10 @@ def ai_helper(req: AIHelperRequest):
             else:
                 url = None
             if url:
+                history = [m.model_dump() for m in req.history]
                 payload = {
                     "model": model,
-                    "messages": [{"role": "system", "content": system}] + req.history + [{"role": "user", "content": msg}],
+                    "messages": [{"role": "system", "content": system}] + history + [{"role": "user", "content": msg}],
                     "temperature": 0.4,
                 }
                 r = httpx.post(url, headers=headers, json=payload, timeout=15)
@@ -119,23 +133,23 @@ def ai_helper(req: AIHelperRequest):
 
 
 class CitizenCaseRequest(BaseModel):
-    complainant_name: str
-    mobile: str
-    email: str
-    city: str
-    scam_type: str
-    narrative: str
-    incident_time: str
-    victim_bank: str
-    victim_upi: str
-    suspect_upi: Optional[str] = ""
-    suspect_wallet: Optional[str] = ""
-    exchange: Optional[str] = ""
+    complainant_name: str = Field(max_length=120)
+    mobile: str = Field(max_length=20)
+    email: str = Field(max_length=254)
+    city: str = Field(max_length=80)
+    scam_type: str = Field(max_length=80)
+    narrative: str = Field(max_length=5000)
+    incident_time: str = Field(max_length=40)
+    victim_bank: str = Field(max_length=80)
+    victim_upi: str = Field(max_length=120)
+    suspect_upi: Optional[str] = Field(default="", max_length=120)
+    suspect_wallet: Optional[str] = Field(default="", max_length=120)
+    exchange: Optional[str] = Field(default="", max_length=80)
     amount_inr: float
-    utrs: List[str] = []
-    evidence_hashes: List[str] = []
-    evidence_contents: List[str] = []
-    ncrp_id: Optional[str] = ""
+    utrs: List[str] = Field(default_factory=list, max_length=20)
+    evidence_hashes: List[str] = Field(default_factory=list, max_length=5)
+    evidence_contents: List[str] = Field(default_factory=list, max_length=5)
+    ncrp_id: Optional[str] = Field(default="", max_length=40)
 
 
 class CitizenCaseCreated(BaseModel):
@@ -156,6 +170,13 @@ def create_citizen_case(req: CitizenCaseRequest, request: Request):
     # Public endpoint by design: a victim must be able to file without an account.
     # The number comes from a Postgres sequence, so two filings that arrive in the
     # same second can never be handed one id and overwrite each other.
+    ip = resolve_client_ip(request)
+    if not ratelimit.allow("citizen_case", ip or "unknown", ratelimit.CITIZEN_CASES_PER_HOUR):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many complaints filed from this address. Call 1930 or try again later.",
+            headers={"Retry-After": str(ratelimit.retry_after("citizen_case", ip or "unknown"))},
+        )
     case_id = f"CYB-2026-{next_case_sequence()}"
     # Bound what an anonymous caller can push through the parser.
     if len(req.evidence_contents) > 5:
@@ -338,7 +359,7 @@ def create_citizen_case(req: CitizenCaseRequest, request: Request):
         "Citizen",
         "CASE_SUBMITTED",
         f"{req.scam_type} amount {req.amount_inr}",
-        client_ip=request.client.host if request.client else "",
+        client_ip=ip,
     )
     return CitizenCaseCreated(case_id=case_id, status="registered", upload_token=upload_token)
 
@@ -390,6 +411,15 @@ async def upload_evidence(
     case = CASES.get(case_id)
     if not case:
         raise HTTPException(status_code=404, detail="Case not found")
+    ip = resolve_client_ip(request)
+    if not ratelimit.allow("evidence", case_id, ratelimit.EVIDENCE_UPLOADS_PER_HOUR):
+        # A case is a file, not a drop box: a leaked token must not be able to
+        # push unlimited uploads through the parser.
+        raise HTTPException(
+            status_code=429,
+            detail="Too many uploads for this case. Try again later.",
+            headers={"Retry-After": str(ratelimit.retry_after("evidence", case_id))},
+        )
 
     if upload_token:
         # The token is single-use and expires, so a leaked receipt cannot add
@@ -413,7 +443,14 @@ async def upload_evidence(
     server_hash = hashlib.sha256(content).hexdigest()
     filename = file.filename or "evidence"
     if client_sha256 != server_hash:
-        add_audit(case_id, user["email"], user["role"], "EVIDENCE_REJECTED", f"hash mismatch {filename}")
+        add_audit(
+            case_id,
+            user["email"],
+            user["role"],
+            "EVIDENCE_REJECTED",
+            f"hash mismatch {filename}",
+            client_ip=ip,
+        )
         raise HTTPException(status_code=400, detail="TAMPER_DETECTED")
 
     # Content-addressed and write-once: the bytes are kept so the digest can be
@@ -455,7 +492,7 @@ async def upload_evidence(
         user["role"],
         "EVIDENCE_UPLOAD",
         f"{filename} sha256={server_hash} bytes={len(content)}",
-        client_ip=request.client.host if request.client else "",
+        client_ip=ip,
     )
     return EvidenceReceipt(
         status="ok",
