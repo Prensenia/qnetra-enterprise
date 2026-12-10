@@ -1,0 +1,152 @@
+"""Section 63(4) export: evidence is verified from the stored blob.
+
+Needs the Postgres from docker-compose. If it is not reachable the module is
+skipped with that reason instead of failing for the wrong cause.
+"""
+
+import hashlib
+import io
+import os
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("httpx")
+pytest.importorskip("sqlalchemy")
+
+EVIDENCE = b"utr,amount\n420192830192,470000\n"
+
+
+@pytest.fixture(scope="module")
+def client():
+    try:
+        from fastapi.testclient import TestClient
+
+        from app.main import app
+    except Exception as exc:  # database down, migrations failed
+        pytest.skip(f"backend could not start: {exc}")
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+@pytest.fixture(scope="module")
+def officer_token(client):
+    res = client.post(
+        "/api/v1/auth/login",
+        json={"email": "admin@cybernautics.in", "password": "Admin@123"},
+    )
+    if res.status_code != 200:
+        pytest.skip(f"seed officer not available: {res.status_code}")
+    return res.json()["access_token"]
+
+
+def _filed_case_with_evidence(client):
+    created = client.post(
+        "/api/v1/citizen/cases",
+        json={
+            "complainant_name": "Sec63 Test",
+            "mobile": "9000000000",
+            "email": "sec63.test@citizen.in",
+            "city": "Chandigarh",
+            "scam_type": "UPI fraud",
+            "narrative": "test fixture",
+            "incident_time": "2026-12-10T10:00:00+05:30",
+            "victim_bank": "SBI",
+            "victim_upi": "test@upi",
+            "amount_inr": 1000,
+        },
+    )
+    assert created.status_code == 200, created.text
+    body = created.json()
+    case_id = body["case_id"]
+    uploaded = client.post(
+        f"/api/v1/citizen/cases/{case_id}/evidence",
+        files={"file": ("statement.csv", io.BytesIO(EVIDENCE), "text/csv")},
+        data={
+            "client_sha256": hashlib.sha256(EVIDENCE).hexdigest(),
+            "upload_token": body["upload_token"],
+        },
+    )
+    assert uploaded.status_code == 200, uploaded.text
+    return case_id
+
+
+def test_sec63_export_is_built_from_stored_evidence(client, officer_token):
+    case_id = _filed_case_with_evidence(client)
+    headers = {"Authorization": f"Bearer {officer_token}"}
+    res = client.post(
+        "/api/report/sec63-pdf",
+        json={"case_id": case_id, "target_wallet": "VICTIM"},
+        headers=headers,
+    )
+    assert res.status_code == 200, res.text
+    assert res.headers["content-type"] == "application/pdf"
+    assert res.content.startswith(b"%PDF")
+    # The digest in the document is the digest of the bytes we uploaded.
+    assert hashlib.sha256(EVIDENCE).hexdigest().encode() in res.content
+
+    trail = client.get(f"/api/v1/cases/{case_id}/audit-trail", headers=headers).json()
+    exports = [e for e in trail["entries"] if e.get("action") == "EXPORT_PDF"]
+    assert exports, "export must leave an audit row"
+    assert hashlib.sha256(res.content).hexdigest() in exports[-1]["details"]
+
+
+def test_sec63_refuses_unknown_case(client, officer_token):
+    res = client.post(
+        "/api/report/sec63-pdf",
+        json={"case_id": "CYB-2026-NOPE"},
+        headers={"Authorization": f"Bearer {officer_token}"},
+    )
+    assert res.status_code == 404
+
+
+def test_sec63_refuses_a_case_with_no_evidence(client, officer_token):
+    created = client.post(
+        "/api/v1/citizen/cases",
+        json={
+            "complainant_name": "No Evidence",
+            "mobile": "9000000001",
+            "email": "noevidence@citizen.in",
+            "city": "Chandigarh",
+            "scam_type": "UPI fraud",
+            "narrative": "none",
+            "incident_time": "2026-12-10T10:00:00+05:30",
+            "victim_bank": "SBI",
+            "victim_upi": "none@upi",
+            "amount_inr": 500,
+        },
+    )
+    assert created.status_code == 200
+    res = client.post(
+        "/api/report/sec63-pdf",
+        json={"case_id": created.json()["case_id"]},
+        headers={"Authorization": f"Bearer {officer_token}"},
+    )
+    assert res.status_code == 409
+
+
+def test_sec63_refuses_when_the_stored_blob_was_altered(client, officer_token):
+    from app.db import EVIDENCE_DIR, SessionLocal
+    from app.models import EvidenceFile
+
+    case_id = _filed_case_with_evidence(client)
+    with SessionLocal() as db:
+        row = db.query(EvidenceFile).filter(EvidenceFile.case_id == case_id).first()
+        assert row is not None
+        stored = str(row.storage_path or "")
+        assert stored
+        path = Path(stored)
+    original = path.read_bytes()
+    try:
+        path.write_bytes(b"altered after capture")
+        res = client.post(
+            "/api/report/sec63-pdf",
+            json={"case_id": case_id},
+            headers={"Authorization": f"Bearer {officer_token}"},
+        )
+        assert res.status_code == 409
+        assert "mismatch" in res.json()["detail"].lower()
+    finally:
+        path.write_bytes(original)
+    assert EVIDENCE_DIR.exists()
+    assert os.stat(path).st_size == len(EVIDENCE)
