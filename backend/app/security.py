@@ -1,4 +1,7 @@
-import hashlib, hmac, os, base64
+import hashlib
+import hmac
+import os
+import base64
 
 ITERATIONS = 200000
 

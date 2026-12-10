@@ -1,21 +1,36 @@
-import hashlib, json, uuid, os
-from datetime import datetime, timedelta
+import hashlib
+import json
+import threading
+import uuid
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Any
-from .db import get_conn, init_db, seed_users
+from sqlalchemy import func, select
+from .audit import audit_digest
+from .db import SessionLocal, init_db, seed_users, upsert
+from .models import CaseRow, AuditLogRow, ApiKeyRow
 from .vasp_intel import enrich_node
 
 init_db()
 seed_users()
 
-USERS = {}
-conn = get_conn()
-for r in conn.execute("SELECT * FROM users").fetchall():
-    USERS[r["email"]] = {"password": r["password"], "role": r["role"], "name": r["name"], "badge": r["badge"], "agency": r["agency"]}
-conn.close()
-
 CASES: Dict[str, Dict[str, Any]] = {}
 AUDIT_LOGS: List[Dict[str, Any]] = []
 API_KEYS: List[Dict[str, Any]] = []
+
+# One writer at a time for a case document. A route that changes a case holds
+# this lock for the whole read-modify-write, so two ingests cannot drop each
+# other's rows. fly.toml keeps one machine for the same reason.
+CASE_LOCK = threading.RLock()
+
+
+@contextmanager
+def locked_case(case_id: str):
+    with CASE_LOCK:
+        case = CASES.get(case_id)
+        if case is None:
+            raise KeyError(case_id)
+        yield case
 
 def sha256(s: str) -> str:
     return hashlib.sha256(s.encode()).hexdigest()
@@ -89,25 +104,23 @@ for n in nodes_094:
     enrich_node(n)
 
 def save_case(case):
-    conn = get_conn()
-    conn.execute("INSERT OR REPLACE INTO cases (case_id, data) VALUES (?,?)", (case["case_id"], json.dumps(case)))
-    conn.commit()
-    conn.close()
-    # Keep the in-memory index in step, so one definition serves seeding and routes.
-    CASES[case["case_id"]] = case
+    payload = json.dumps(case)
+    with CASE_LOCK:
+        with SessionLocal() as session:
+            upsert(session, CaseRow, {"case_id": case["case_id"], "data": payload}, key="case_id")
+            session.commit()
+        # Keep the in-memory index in step, so one definition serves seeding and routes.
+        CASES[case["case_id"]] = case
 
 def load_cases():
-    conn = get_conn()
-    rows = conn.execute("SELECT data FROM cases").fetchall()
-    conn.close()
-    return [json.loads(r["data"]) for r in rows]
+    with SessionLocal() as session:
+        return [json.loads(data) for data in session.scalars(select(CaseRow.data))]
 
 # seed if empty
-conn = get_conn()
-if conn.execute("SELECT COUNT(*) FROM cases").fetchone()[0] == 0:
-    conn.close()
+with SessionLocal() as _session:
+    _case_count = _session.scalar(select(func.count()).select_from(CaseRow)) or 0
 
-
+if _case_count == 0:
     nodes_101 = [
         {"id": "HDFC_VICTIM_ARJUN", "type": "BankAccount", "label": "HDFC Victim (Arjun)", "risk_score": 10, "risk_tier": "LOW", "amount_inr": 285000, "timestamp": _ts(0), "metadata": {"bank": "HDFC Bank"}},
         {"id": "UPI_MULE_DESK99", "type": "UPI", "label": "desk.settlement99@okicici", "risk_score": 80, "risk_tier": "HIGH", "amount_inr": 150000, "timestamp": _ts(10), "metadata": {}},
@@ -131,8 +144,6 @@ if conn.execute("SELECT COUNT(*) FROM cases").fetchone()[0] == 0:
     save_case(c1)
     save_case(c2)
     save_case(c101)
-else:
-    conn.close()
 
 for c in load_cases():
     CASES[c["case_id"]] = c
@@ -173,41 +184,85 @@ if "CP-CYBER-2026-001" not in CASES:
         "triage_summary": "Q-Sahayak triage: SBI bank, amount 470000, UTR 420192830192. Downstream: WazirX deposit, mule wallet 0xA7F367e92d11b890, Polygon to ETH bridge, Tornado-style mixer.",
     })
 
-# load audit logs
-conn = get_conn()
-for r in conn.execute("SELECT * FROM audit_logs").fetchall():
-    AUDIT_LOGS.append(dict(r))
-# load api keys
-for r in conn.execute("SELECT * FROM api_keys").fetchall():
-    API_KEYS.append({"id": r["id"], "name": r["name"], "key": r["key"], "created_at": r["created_at"], "revoked": bool(r["revoked"])})
-conn.close()
+# The chain is rebuilt in a defined order: UTC timestamp, then id. Ordering on a
+# single string column alone left same-second entries in an arbitrary order.
+with SessionLocal() as _session:
+    for a in _session.scalars(
+        select(AuditLogRow).order_by(AuditLogRow.timestamp_utc, AuditLogRow.id)
+    ):
+        AUDIT_LOGS.append({
+            "id": a.id, "case_id": a.case_id, "user_email": a.user_email, "role": a.role,
+            "client_ip": a.client_ip or "", "action": a.action, "details": a.details,
+            "timestamp_utc": a.timestamp_utc,
+            "payload_sha256": a.payload_sha256, "prev_hash": a.prev_hash,
+        })
+    for k in _session.scalars(select(ApiKeyRow).order_by(ApiKeyRow.created_at)):
+        API_KEYS.append({
+            "id": k.id, "name": k.name, "key_prefix": (k.key_sha256 or "")[:12],
+            "created_at": k.created_at, "revoked": bool(k.revoked),
+        })
 
-def add_audit(case_id, user_email, role, action, details):
+_AUDIT_LOCK = threading.Lock()
+
+
+def utc_now() -> str:
+    """One timestamp format for every stored event."""
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def add_audit(case_id, user_email, role, action, details, client_ip: str = ""):
+    # One writer at a time: two concurrent requests must not fork the chain by
+    # reading the same previous digest.
+    with _AUDIT_LOCK:
+        return _append_audit(case_id, user_email, role, action, details, client_ip)
+
+
+def _append_audit(case_id, user_email, role, action, details, client_ip):
     prev = AUDIT_LOGS[-1]["payload_sha256"] if AUDIT_LOGS else "0" * 64
     entry = {
         "id": str(uuid.uuid4()),
         "case_id": case_id,
         "user_email": user_email,
         "role": role,
+        "client_ip": client_ip or "",
         "action": action,
         "details": details,
-        "timestamp_utc": datetime.utcnow().isoformat() + "Z",
-        "payload_sha256": sha256(f"{case_id}{user_email}{action}{details}{prev}"),
+        "timestamp_utc": utc_now(),
         "prev_hash": prev,
     }
+    # The digest commits to every stored field, so re-timing an action or
+    # rewriting the actor breaks the chain.
+    entry["payload_sha256"] = audit_digest(entry)
+    with SessionLocal() as session:
+        session.add(AuditLogRow(
+            id=entry["id"], case_id=entry["case_id"], user_email=entry["user_email"],
+            role=entry["role"], client_ip=entry["client_ip"], action=entry["action"],
+            details=entry["details"], timestamp_utc=entry["timestamp_utc"],
+            payload_sha256=entry["payload_sha256"], prev_hash=entry["prev_hash"],
+        ))
+        session.commit()
     AUDIT_LOGS.append(entry)
-    conn = get_conn()
-    conn.execute("INSERT INTO audit_logs (id,case_id,user_email,role,action,details,timestamp_utc,payload_sha256,prev_hash) VALUES (?,?,?,?,?,?,?,?,?)",
-                 (entry["id"], entry["case_id"], entry["user_email"], entry["role"], entry["action"], entry["details"], entry["timestamp_utc"], entry["payload_sha256"], entry["prev_hash"]))
-    conn.commit()
-    conn.close()
     return entry
 
+
 def add_api_key(name):
-    key = {"id": str(uuid.uuid4()), "name": name, "key": "qnetra_" + uuid.uuid4().hex, "created_at": datetime.utcnow().isoformat() + "Z", "revoked": False}
-    API_KEYS.append(key)
-    conn = get_conn()
-    conn.execute("INSERT INTO api_keys (id,name,key,created_at,revoked) VALUES (?,?,?,?,?)", (key["id"], key["name"], key["key"], key["created_at"], 0))
-    conn.commit()
-    conn.close()
+    raw = "qnetra_" + uuid.uuid4().hex
+    key = {
+        "id": str(uuid.uuid4()),
+        "name": name,
+        "key": raw,
+        "created_at": utc_now(),
+        "revoked": False,
+    }
+    with SessionLocal() as session:
+        session.add(ApiKeyRow(
+            id=key["id"], name=name, key_sha256=sha256(raw),
+            created_at=key["created_at"], revoked=False,
+        ))
+        session.commit()
+    API_KEYS.append({
+        "id": key["id"], "name": name, "key_prefix": raw[:12],
+        "created_at": key["created_at"], "revoked": False,
+    })
+    # Returned once, never stored or listed again.
     return key
