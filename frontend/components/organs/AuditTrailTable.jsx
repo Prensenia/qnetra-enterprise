@@ -5,6 +5,7 @@ import { verifyChain } from '../../lib/chain'
 
 export default function AuditTrailTable({ caseId }) {
   const [entries, setEntries] = useState([])
+  const [evidence, setEvidence] = useState([])
   const [result, setResult] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -17,9 +18,11 @@ export default function AuditTrailTable({ caseId }) {
       const data = await fetchCaseAuditTrail(caseId)
       const list = data.entries || []
       setEntries(list)
+      setEvidence(data.evidence || [])
       setResult(await verifyChain(list))
     } catch (e) {
       setEntries([])
+      setEvidence([])
       setResult(null)
       setError(String(e?.message || e).slice(0, 120))
     } finally {
@@ -30,7 +33,7 @@ export default function AuditTrailTable({ caseId }) {
   useEffect(() => { load() }, [load])
 
   function exportJson() {
-    const blob = new Blob([JSON.stringify(entries, null, 2)], { type: 'application/json' })
+    const blob = new Blob([JSON.stringify({ case_id: caseId, entries, evidence }, null, 2)], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url; a.download = `${caseId}_audit.json`; a.click()
@@ -42,7 +45,7 @@ export default function AuditTrailTable({ caseId }) {
   const badge = loading
     ? 'Recomputing chain…'
     : verified
-      ? `[✓] CHAIN RECOMPUTED — ${result.count} entries`
+      ? `[✓] SERVER CHAIN RECOMPUTED — ${result.count} entries`
       : broken
         ? `[!] CHAIN BROKEN AT ENTRY #${result.index + 1}`
         : error
@@ -60,10 +63,10 @@ export default function AuditTrailTable({ caseId }) {
       {entries.map((entry, i) => {
         const entryOk = verified || (broken && i < result.index)
         return (
-          <div key={entry.hash || i} className="border-b border-edge pb-2">
-            <div className="text-slate-300 font-medium">{entry.action} — {entry.actor}</div>
-            <div className="text-slate-400">{entry.timestamp_ist}</div>
-            <div className="text-slate-400 font-mono break-all">hash: {String(entry.hash || '').slice(0, 24)}…</div>
+          <div key={entry.payload_sha256 || i} className="border-b border-edge pb-2">
+            <div className="text-slate-300 font-medium">{entry.action} — {entry.actor_id}</div>
+            <div className="text-slate-400">{entry.timestamp_utc} UTC · {entry.role || 'role not recorded'}</div>
+            <div className="text-slate-400 font-mono break-all">hash: {String(entry.payload_sha256 || '').slice(0, 24)}…</div>
             <div className="text-slate-400 font-mono break-all">prev: {String(entry.prev_hash || '').slice(0, 24)}…</div>
             <div className={`text-[10px] ${entryOk ? 'text-emerald-400' : 'text-red-400'}`}>
               {entryOk ? '[✓] digest recomputed, link matches' : '[!] digest or link mismatch'}
@@ -73,6 +76,17 @@ export default function AuditTrailTable({ caseId }) {
       })}
 
       {entries.length === 0 && !loading && <div className="text-slate-400">No audit entries</div>}
+
+      {evidence.length > 0 && (
+        <div className="pt-1">
+          <div className="text-slate-300 font-medium">{evidence.length} evidence object{evidence.length === 1 ? '' : 's'} on file</div>
+          {evidence.map(e => (
+            <div key={e.id} className="text-slate-400 font-mono break-all text-[10px]">
+              {e.filename} — {String(e.sha256 || '').slice(0, 16)}… — {e.size_bytes ?? '?'} bytes
+            </div>
+          ))}
+        </div>
+      )}
 
       <div className="flex gap-2 mt-2">
         <button onClick={load} disabled={loading} className="px-2 py-1 border border-edge rounded text-[10px] disabled:opacity-50">
@@ -85,7 +99,7 @@ export default function AuditTrailTable({ caseId }) {
         {badge}
       </div>
       <div className="text-[10px] text-slate-400 mt-1">
-        Each entry commits to the one before it: SHA-256 over <span className="font-mono">prev_hash|action|actor|timestamp|payload</span>. Verification recomputes every digest here in the browser and checks every link, so an edited or reordered entry is reported at its index.
+        The hashes come from the server. Each entry commits to the one before it: SHA-256 over <span className="font-mono">prev|id|case|actor|role|ip|timestamp|action|details</span>. This page recomputes every digest and every link, so an edited or reordered entry is reported at its index.
       </div>
     </div>
   )

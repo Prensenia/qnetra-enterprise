@@ -1,4 +1,4 @@
-export const A11Y_KEY = 'qnetra_a11y_boost'
+const A11Y_KEY = 'qnetra_a11y_boost'
 export const A11Y_EVENT = 'qnetra-a11y-change'
 
 export function readA11y() {
@@ -10,7 +10,7 @@ export function readA11y() {
   }
 }
 
-export function writeA11y(on) {
+function writeA11y(on) {
   if (typeof window === 'undefined') return
   try {
     window.localStorage.setItem(A11Y_KEY, on ? 'true' : 'false')

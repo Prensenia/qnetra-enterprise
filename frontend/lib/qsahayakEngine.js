@@ -142,7 +142,7 @@ export function extractFields(message, currentForm = {}) {
   return out
 }
 
-export function langKey(language, message) {
+function langKey(language, message) {
   const code = String(language || '').toLowerCase().slice(0, 2)
   if (HELPERS[code]) return code
   if (/[\u0900-\u097F]/.test(String(message || ''))) return 'hi'

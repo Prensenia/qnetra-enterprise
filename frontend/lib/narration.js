@@ -1,7 +1,7 @@
 // Spoken narration for the product. Each beat is one short paragraph so the
 // voice guide stays under ~12 seconds per step and the caption always fits.
 
-export const NARRATIONS = {
+const NARRATIONS = {
   dashboard: [
     {
       title: 'Officer Command Dashboard',
@@ -88,7 +88,7 @@ export const NARRATIONS = {
   ],
 }
 
-export const NARRATION_HI = {
+const NARRATION_HI = {
   helpdesk: [
     {
       title: 'गोल्डन आवर हेल्पडेस्क',
@@ -117,7 +117,3 @@ export function getNarration(screen, lang) {
   if (lang === 'hi' && NARRATION_HI[screen]) return NARRATION_HI[screen]
   return NARRATIONS[screen] || []
 }
-
-// Voice guides read these in order; the same text is what the team can rehearse
-// from, so the product and the pitch never drift apart.
-export const PRESENTER_SCRIPT = NARRATIONS

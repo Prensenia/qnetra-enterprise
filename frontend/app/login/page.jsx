@@ -7,6 +7,8 @@ import { sessionSet } from '../../lib/session'
 import { Shield, Lock, User } from 'lucide-react'
 
 const DEMO_TOKEN = 'qnetra-demo-session-token'
+// A demo session is a deliberate build choice, never a guess made from a timeout.
+const DEMO_ALLOWED = process.env.NEXT_PUBLIC_DEMO_MODE === '1'
 
 const DEMO_ACCOUNTS = {
   'admin@cybernautics.in': { role: 'officer', displayRole: 'Lead Investigator', name: 'IO Pranshu Joshi', password: 'Admin@123', redirect: '/officer/dashboard' },
@@ -34,8 +36,8 @@ export default function LoginPage() {
   const fundsProtected = districts * 10000000
   const [portal, setPortal] = useState('citizen') // citizen | officer
   const [mode, setMode] = useState('login') // login | register
-  const [email, setEmail] = useState('victim.demo@citizen.in')
-  const [password, setPassword] = useState('Citizen@123')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
   const [name, setName] = useState('')
   const [mobile, setMobile] = useState('')
   const [city, setCity] = useState('')
@@ -67,9 +69,9 @@ export default function LoginPage() {
   // fall back to a demo session if the host is unreachable at all.
   async function attemptLogin(body) {
     try {
-      // A hosted demo has no API host: fail fast (1.2s) so the demo session is
-      // not preceded by a silent three-second stare at the Sign In button.
-      return await api('/api/auth/login', { method: 'POST', body, timeoutMs: 1200 })
+      // No short timeout: a Fly.io cold start is slow but alive, and treating it
+      // as unreachable used to mint a fake session that failed every later call.
+      return await api('/api/auth/login', { method: 'POST', body })
     } catch (err) {
       if (isBackendUnreachable(err)) throw err
       return api('/api/v1/auth/login', { method: 'POST', body })
@@ -85,6 +87,9 @@ export default function LoginPage() {
       sessionSet('qnetra_token', res.access_token)
       sessionSet('qnetra_role', res.role)
       sessionSet('qnetra_user_email', res.email)
+      // The name travels with the session so a citizen complaint is filed under
+      // the real complainant, not a hardcoded "Demo Citizen".
+      sessionSet('qnetra_user', JSON.stringify({ email: res.email, role: res.role, name: res.name || '' }))
       toast.success('Signed in')
       if (res.role === 'Citizen') router.push('/citizen/helpdesk')
       else router.push('/officer/dashboard')
@@ -93,15 +98,19 @@ export default function LoginPage() {
       // session for the three seeded accounts only — and only with that account's
       // own demo password, so the fallback cannot become a password bypass.
       const demo = DEMO_ACCOUNTS[String(email).trim().toLowerCase()]
-      if (isBackendUnreachable(err) && demo && password === demo.password) {
+      if (DEMO_ALLOWED && isBackendUnreachable(err) && demo && password === demo.password) {
         signInDemo(demo, String(email).trim().toLowerCase())
         return
       }
-      if (isBackendUnreachable(err) && demo) {
+      if (DEMO_ALLOWED && isBackendUnreachable(err) && demo) {
         toast.error('Demo sign-in failed — use the password for this seeded account')
         return
       }
-      toast.error('Login failed')
+      if (isBackendUnreachable(err)) {
+        toast.error('Server not reachable. It may be starting — wait a moment and press Sign In again.')
+        return
+      }
+      toast.error('Login failed — check the email and password')
     } finally {
       setPending(false)
     }
@@ -109,17 +118,25 @@ export default function LoginPage() {
 
   async function register(e) {
     e.preventDefault()
-    const role = portal === 'citizen' ? 'Citizen' : 'Lead Investigator'
+    // The API only ever creates Citizen accounts from a public form. Saying so is
+    // better than collecting a badge number and then silently downgrading it.
+    if (portal === 'officer') {
+      toast.error('Staff accounts are created by an administrator. Use the demo officer sign-in.')
+      return
+    }
     try {
-      const res = await api('/api/v1/auth/register', { method: 'POST', body: JSON.stringify({ name, email: regEmail, password: regPassword, role, badge, agency, city, mobile }) })
+      const res = await api('/api/v1/auth/register', { method: 'POST', body: JSON.stringify({ name, email: regEmail, password: regPassword, role: 'Citizen', badge, agency, city, mobile }) })
       sessionSet('qnetra_token', res.access_token)
       sessionSet('qnetra_role', res.role)
       sessionSet('qnetra_user_email', res.email)
+      sessionSet('qnetra_user', JSON.stringify({ email: res.email, role: res.role, name, mobile, city }))
       toast.success('Registered')
       if (res.role === 'Citizen') router.push('/citizen/helpdesk')
       else router.push('/officer/dashboard')
-    } catch {
-      toast.error('Registration failed')
+    } catch (err) {
+      let detail = String(err?.message || '').trim()
+      try { detail = JSON.parse(detail).detail || detail } catch {}
+      toast.error(detail ? `Registration failed — ${String(detail).slice(0, 120)}` : 'Registration failed')
     }
   }
 

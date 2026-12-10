@@ -1,13 +1,13 @@
 // Linked SHA-256 chain for the chain-of-custody ledger.
 //
-// Each entry commits to the one before it:
-//   hash = SHA-256(`${prev_hash}|${action}|${actor}|${timestamp_ist}|${payload}`)
-// with prev_hash = 64 zeros for the first entry. Verification recomputes every
-// digest in the browser and checks each link, so editing any stored field — or
-// reordering entries — breaks the chain and is reported at the exact index.
+// The server is the authority: every stored audit entry carries `prev_hash` and
+// `payload_sha256`, and the digest covers the entry id, the case, the actor, the
+// role, the source IP, the UTC time, the action and the details. Verification
+// recomputes the digest in the browser and compares it with the stored one, so
+// re-timing an entry or rewriting the actor is reported at the exact index.
 //
-// The previous version compared client_sha256 with server_sha256 from the same
-// object, which can never fail. That looked like verification and proved nothing.
+// The string built here must match `backend/app/audit.py:audit_link` byte for
+// byte, or the two sides would disagree about the same entry.
 
 export const GENESIS = '0'.repeat(64)
 
@@ -15,29 +15,35 @@ function toHex(buffer) {
   return Array.from(new Uint8Array(buffer)).map(b => b.toString(16).padStart(2, '0')).join('')
 }
 
-export async function sha256Hex(text) {
+async function sha256Hex(text) {
   const data = new TextEncoder().encode(String(text))
   const digest = await crypto.subtle.digest('SHA-256', data)
   return toHex(digest)
 }
 
-export function linkString(entry) {
-  return `${entry.prev_hash}|${entry.action}|${entry.actor}|${entry.timestamp_ist}|${entry.payload}`
+function linkString(entry) {
+  return [
+    entry.prev_hash || '',
+    entry.id || '',
+    entry.case_id || '',
+    entry.actor_id || '',
+    entry.role || '',
+    entry.client_ip || '',
+    entry.timestamp_utc || '',
+    entry.action || '',
+    entry.details || '',
+  ].join('|')
 }
 
-/** Builds a sealed chain from plain events (no hashes yet). */
+/** Builds a sealed chain from plain events (used by the offline demo only). */
 export async function buildChain(events = []) {
   const sealed = []
   let prev = GENESIS
   for (const event of events) {
-    const base = {
-      ...event,
-      payload: typeof event.payload === 'string' ? event.payload : JSON.stringify(event.payload ?? {}),
-      prev_hash: prev,
-    }
-    const hash = await sha256Hex(linkString(base))
-    sealed.push({ ...base, hash })
-    prev = hash
+    const base = { ...event, prev_hash: prev }
+    const payload_sha256 = await sha256Hex(linkString(base))
+    sealed.push({ ...base, payload_sha256 })
+    prev = payload_sha256
   }
   return sealed
 }
@@ -49,8 +55,8 @@ export async function verifyChain(entries = []) {
     const entry = entries[i] || {}
     if (entry.prev_hash !== prev) return { ok: false, index: i, reason: 'prev_hash' }
     const expected = await sha256Hex(linkString(entry))
-    if (expected !== entry.hash) return { ok: false, index: i, reason: 'digest' }
-    prev = entry.hash
+    if (expected !== entry.payload_sha256) return { ok: false, index: i, reason: 'digest' }
+    prev = entry.payload_sha256
   }
   return { ok: true, count: entries.length }
 }

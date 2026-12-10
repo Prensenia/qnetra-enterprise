@@ -1,7 +1,7 @@
 'use client'
 import { useParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { listDemoCases } from '../../../../lib/api'
+import { fetchCitizenCase } from '../../../../lib/api'
 import { lookupBank } from '../../../../lib/bankHelplines'
 import { t } from '../../../../lib/translations'
 
@@ -12,36 +12,48 @@ export default function CaseSubmitted() {
   const [ts, setTs] = useState('')
   const [lang, setLang] = useState('en')
   const [record, setRecord] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
 
   useEffect(() => {
-    let rec = null
+    let cancelled = false
     try { setLang(localStorage.getItem('qnetra_lang') || 'en') } catch {}
-    try { rec = listDemoCases().find(c => c.case_id === caseId) || null } catch {}
-    setRecord(rec)
-
-    const ist = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
-    setTs(rec?.created_at_ist || ist)
-
-    // Certify the complaint, not the clock. Hashing caseId + "now" minted a new
-    // digest on every refresh, so the "SHA-256 Evidence Hash" on a court-facing
-    // receipt changed each time it was opened.
-    const material = JSON.stringify({
-      case_id: caseId,
-      amount_inr: Number(rec?.amount_inr) || 0,
-      utrs: rec?.utrs || [],
-      evidence: rec?.evidence || [],
-      created_at_ist: rec?.created_at_ist || '',
-    })
-    const buf = new TextEncoder().encode(material)
-    window.crypto.subtle.digest('SHA-256', buf).then(b => {
-      const hex = Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2,'0')).join('')
-      setHash(hex)
-    })
+    setLoading(true)
+    setError('')
+    // The receipt must describe the case the server actually holds; reading only
+    // on-device records left every live complaint with a blank receipt.
+    fetchCitizenCase(caseId)
+      .then(async rec => {
+        if (cancelled) return
+        setRecord(rec)
+        if (!rec) {
+          setError('No case with this id was found.')
+          return
+        }
+        const stamp = rec.created_at_ist || rec.created_at || new Date().toISOString()
+        setTs(new Date(stamp).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }))
+        // Certify the complaint, not the clock: the same case data hashes to the
+        // same digest every time the receipt is opened.
+        const material = JSON.stringify({
+          case_id: caseId,
+          amount_inr: Number(rec.amount_inr) || 0,
+          utrs: rec.utrs || [],
+          evidence: rec.evidence || rec.evidence_hashes || [],
+        })
+        const buf = new TextEncoder().encode(material)
+        const digest = await window.crypto.subtle.digest('SHA-256', buf)
+        if (!cancelled) {
+          setHash(Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2, '0')).join(''))
+        }
+      })
+      .catch(err => { if (!cancelled) setError(String(err?.message || err).slice(0, 140)) })
+      .finally(() => { if (!cancelled) setLoading(false) })
+    return () => { cancelled = true }
   }, [caseId])
 
   // The freeze card belongs on the receipt, not only on the form behind it:
   // the victim carries this screen to the bank.
-  const bankInfo = lookupBank(record?.victim_bank)
+  const bankInfo = lookupBank(record?.victim_bank || record?.complainant?.bank)
 
   function downloadReceipt() {
     const text = `Q-Netra Victim Acknowledgement Receipt\nCase ID: ${caseId}\nSHA-256: ${hash}\nIST Timestamp: ${ts}\n${bankInfo ? `Bank Fraud Desk: ${bankInfo.name} ${bankInfo.numbers.join(' / ')}\n` : ''}National Helpline: 1930\nStatutory Reference: Section 94 BNSS 2023\n`
@@ -52,13 +64,20 @@ export default function CaseSubmitted() {
     URL.revokeObjectURL(url)
   }
 
+  if (loading) return <div className="max-w-2xl mx-auto p-4 text-sm text-slate-400">Loading receipt…</div>
+
   return (
     <div className="max-w-2xl mx-auto space-y-4">
       <h1 className="text-2xl font-bold text-emerald-400">{t(lang, 'receiptTitle')}</h1>
+      {error && (
+        <div className="bg-red-950/50 border border-red-700 rounded p-4 text-sm text-red-200">
+          {error} Keep the case id and call 1930. The acknowledgement can be re-downloaded once the case is reachable.
+        </div>
+      )}
       <div className="bg-slate-800 border border-slate-700 rounded p-4">
         <div className="text-sm">{t(lang, 'ackId')}: <span className="font-mono text-emerald-300">{caseId}</span></div>
-        <div className="text-sm mt-1">{t(lang, 'shaHash')}: <span className="font-mono text-emerald-300 break-all">{hash}</span></div>
-        <div className="text-sm mt-1">{t(lang, 'istTs')}: {ts}</div>
+        <div className="text-sm mt-1">{t(lang, 'shaHash')}: <span className="font-mono text-emerald-300 break-all">{hash || '—'}</span></div>
+        <div className="text-sm mt-1">{t(lang, 'istTs')}: {ts || '—'}</div>
         <div className="text-sm mt-1">{t(lang, 'unit')}: {t(lang, 'unitName')}</div>
       </div>
       <div className="bg-slate-800 border border-emerald-700 rounded p-4">

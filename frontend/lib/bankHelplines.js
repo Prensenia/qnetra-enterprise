@@ -1,4 +1,4 @@
-export const BANK_HELPLINES = {
+const BANK_HELPLINES = {
   SBI: { name: 'State Bank of India', numbers: ['1800-11-1109', '1800-1234', '1800-11-2211'] },
   HDFC: { name: 'HDFC Bank', numbers: ['1800-1600', '1800-2600'] },
   ICICI: { name: 'ICICI Bank', numbers: ['1800-2662', '1800-1080'] },

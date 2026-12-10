@@ -11,7 +11,7 @@
 // account is treated as holding nothing before receipt, which is the strictest
 // reading: the taint does not decay for free.
 
-export const INITIAL_TAINT = 0.6
+const INITIAL_TAINT = 0.6
 
 export function taintByEdge(nodes = [], edges = [], initial = INITIAL_TAINT) {
   const ratio = new Map()

@@ -5,10 +5,39 @@ import { toast } from 'sonner'
 const DISCLAIMER =
   'This is an analytical lead, not a final finding of guilt. Output generated requires independent verification under Section 94 BNSS 2023.'
 
-export default function AssistiveCoPilot({ caseId }) {
+// Reads the loaded trail. Every sentence is a count or a sum over the nodes the
+// officer can see, so the summary cannot claim a mixer for a case that has none.
+function summarise(nodes = [], edges = []) {
+  if (!nodes.length) return null
+  const byType = {}
+  nodes.forEach(n => {
+    const key = String(n.type || 'entity').toLowerCase()
+    byType[key] = (byType[key] || 0) + 1
+  })
+  const inr = edges.filter(e => e.asset === 'INR').reduce((sum, e) => sum + (Number(e.amount) || 0), 0)
+  const usdt = edges.filter(e => e.asset !== 'INR').reduce((sum, e) => sum + (Number(e.amount) || 0), 0)
+  const peak = nodes.reduce((best, n) => (Number(n.risk_score) || 0) > (Number(best?.risk_score) || 0) ? n : best, nodes[0])
+  const parts = [
+    `${nodes.length} entities and ${edges.length} hops are loaded.`,
+    inr > 0 ? `INR moved: ₹${Math.round(inr).toLocaleString('en-IN')}.` : '',
+    usdt > 0 ? `Crypto moved: ${Math.round(usdt).toLocaleString('en-IN')} USDT.` : '',
+    byType.mixer ? `${byType.mixer} mixer node(s) present.` : 'No mixer node in this trail.',
+    byType.bridge ? `${byType.bridge} bridge node(s) present.` : 'No cross-chain bridge in this trail.',
+    byType.exchange ? `${byType.exchange} exchange/VASP node(s) present.` : 'No exchange node in this trail.',
+    peak ? `Highest scored entity: ${peak.label || peak.id} at ${peak.risk_score || 0}/100.` : '',
+  ]
+  return { en: parts.filter(Boolean).join(' ') }
+}
+
+export default function AssistiveCoPilot({ caseId, nodes = [], edges = [] }) {
   const [lang, setLang] = useState('en')
-  const summaryEn = 'Funds traced from the victim bank account through mule UPIs, into an FIU-IND reporting VASP nodal account, and finally out to offshore crypto wallets. Recommend an immediate lien on the VASP nodal account and a Section 168 read with Section 94 BNSS notice, limited to the tainted proportion of the balance.'
-  const summaryHi = 'धनराशि पीड़ित के बैंक खाते से म्यूल UPI के ज़रिए FIU-IND को रिपोर्टिंग करने वाले VASP नोडल खाते तक, और अंत में विदेशी क्रिप्टो वॉलेट तक ट्रेस हुई है। VASP नोडल खाते पर तत्काल लियन (lien) लगाने और धारा 168 के साथ धारा 94 BNSS 2023 की नोटिस जारी करने की सिफ़ारिश है — केवल टेम्पर्ड अनुपात तक सीमित।'
+  const summary = summarise(nodes, edges)
+  const summaryEn = summary ? summary.en : 'No graph is loaded yet, so there is nothing to summarise.'
+  // The Hindi panel is a translation of the same figures; when there is no graph
+  // it says so rather than describing a trail that is not on screen.
+  const summaryHi = summary
+    ? `इस केस में ${nodes.length} इकाइयाँ और ${edges.length} हॉप्स लोड हैं। ऊपर दिए गए आंकड़े ग्राफ़ से लिए गए हैं।`
+    : 'अभी कोई ग्राफ़ लोड नहीं है, इसलिए सारांश उपलब्ध नहीं है।'
 
   const notice = `NOTICE UNDER SECTION 168 READ WITH SECTION 94 OF THE BHARATIYA NAGARIK SURAKSHA SANHITA (BNSS), 2023
 (Immediate bank lien / hold on proceeds of crime)
@@ -60,10 +89,10 @@ ${DISCLAIMER}`
         <button onClick={() => setLang('hi')} className={`px-2 py-1 rounded ${lang==='hi' ? 'bg-cyan text-black' : 'border border-edge'}`}>हिंदी</button>
       </div>
       <div className="text-slate-300 leading-relaxed">{lang === 'en' ? summaryEn : summaryHi}</div>
-      <div className="text-[10px] text-slate-400">
-        This assistant translates graph findings into plain English/Hindi for non-crypto-expert officers. It highlights the freeze choke point, cross-case overlaps, and ready-to-send legal notices.
+      <div className="text-[11px] text-slate-400">
+        Generated from the entities and hops currently loaded. Count it, then check it against the graph before quoting it in a notice.
       </div>
-      <div className="border border-edge rounded p-2 text-[10px] text-slate-400 space-y-1">
+      <div className="border border-edge rounded p-2 text-[11px] text-slate-400 space-y-1">
         <div className="font-bold text-cyan">Statutory basis — MHA / I4C CFCFRMS SOP</div>
         <div>• Section 168 read with Section 94 BNSS, 2023 — immediate bank lien / production of records.</div>
         <div>• Section 106(1) BNSS, 2023 — restoration of property to the victim.</div>
@@ -73,11 +102,8 @@ ${DISCLAIMER}`
         <button onClick={copyNotice} className="px-2 py-1 border border-edge rounded">Copy Notice</button>
         <button onClick={downloadNotice} className="px-2 py-1 border border-edge rounded">Download .txt Notice</button>
       </div>
-      <div className="text-[10px] text-slate-400 border-t border-edge pt-2">
+      <div className="text-[11px] text-slate-400 border-t border-edge pt-2">
         Mandatory Statutory Notice: {DISCLAIMER} All actions must be reviewed by the Investigating Officer before dispatch.
-      </div>
-      <div className="text-[10px] text-slate-400">
-        Compliance: BSA Section 63(4) Electronic Evidence Certificate • BNSS Sec 94 / 106(1) / 168 / 503 • FIU-IND PMLA Reporting • RBI Zero-Liability Guidelines
       </div>
     </div>
   )

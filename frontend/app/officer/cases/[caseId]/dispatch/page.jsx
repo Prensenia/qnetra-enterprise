@@ -1,14 +1,73 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { api, fetchWalletHops, isBackendUnreachable } from '../../../../../lib/api'
+import { api, fetchCaseAuditTrail, isBackendUnreachable } from '../../../../../lib/api'
+import { lookupBank } from '../../../../../lib/bankHelplines'
 import { sessionGet } from '../../../../../lib/session'
 import { useParams } from 'next/navigation'
 import { toast } from 'sonner'
+
+// Which institution a node belongs to, read from the case graph. The screen used
+// to name HDFC, ICICI and CoinDCX for every case, including SBI-WazirX cases.
+function addressees(nodes = []) {
+  const rows = []
+  const seen = new Set()
+  for (const node of nodes) {
+    const type = String(node.type || '').toLowerCase()
+    const label = String(node.label || node.id || '')
+    if (/bank|upi/.test(type)) {
+      const bank = lookupBank(node?.metadata?.bank || label)
+      const name = bank?.name || node?.metadata?.bank || label
+      if (!name || seen.has(name)) continue
+      seen.add(name)
+      rows.push({
+        name,
+        kind: 'Bank',
+        contact: bank ? bank.numbers.join(' / ') : 'branch / nodal contact not in the bundled helpline list',
+      })
+    } else if (/vasp|exchange/.test(type)) {
+      const meta = node.metadata || {}
+      const name = meta.exchange || label
+      if (!name || seen.has(name)) continue
+      seen.add(name)
+      rows.push({
+        name,
+        kind: 'VASP',
+        contact: meta.lea_email || 'compliance contact not returned by the directory',
+        status: meta.fiu_status,
+      })
+    }
+  }
+  return rows
+}
+
+function restorationPacket(caseId, rows) {
+  return `APPLICATION FOR RESTORATION OF PROPERTY
+Section 106(1), Bharatiya Nagarik Suraksha Sanhita, 2023
+
+Case ID: ${caseId}
+Date: ${new Date().toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}
+
+To: The Competent Court / The Investigating Officer
+
+1. The applicant is the complainant in case ${caseId}, registered on the Q-Netra
+   cyber-fraud intake.
+2. Funds identified as proceeds of crime have been placed on lien with:
+${rows.length ? rows.map(r => `   - ${r.name} (${r.kind})`).join('\n') : '   - no institution has been resolved for this case yet'}
+3. The applicant seeks restoration of the untainted balance under Section 106(1)
+   BNSS 2023, limited to the amount that the proportional dilution calculation
+   does not attribute to the proceeds of crime.
+4. The applicant undertakes to file an indemnity bond and to produce the NCRP
+   acknowledgement and bank statement on the next date of hearing.
+
+This is an analytical lead, not a final finding of guilt. Output generated requires independent verification under Section 94 BNSS 2023.`
+}
 
 export default function DispatchPage() {
   const params = useParams()
   const caseId = params.caseId
   const [caseData, setCaseData] = useState(null)
+  const [evidence, setEvidence] = useState([])
+  const [loadError, setLoadError] = useState('')
   const [msg, setMsg] = useState('')
   const [role, setRole] = useState(null)
   useEffect(() => {
@@ -18,16 +77,27 @@ export default function DispatchPage() {
   // Match either so read-only mode can never be bypassed by the shorter string.
   const isAuditor = /auditor/i.test(role || '')
 
-  // The graph endpoint is absent on the demo host; the seeded trail is enough to
-  // show what the notice is built from instead of leaving a spinner on screen.
-  useEffect(() => { fetchWalletHops(caseId).then(setCaseData).catch(() => {}) }, [caseId])
+  useEffect(() => {
+    if (!caseId) return
+    api(`/api/v1/cases/${caseId}/graph`)
+      .then(setCaseData)
+      .catch(err => {
+        setCaseData(null)
+        setLoadError(String(err?.message || err).slice(0, 140))
+      })
+    fetchCaseAuditTrail(caseId)
+      .then(d => setEvidence(d.evidence || []))
+      .catch(() => setEvidence([]))
+  }, [caseId])
 
-  // Offline dossier-grade notice: the FastAPI host is absent on the Vercel demo,
-  // so the dispatch centre must still produce the freeze notice an IO can use.
-  function offlineNotice() {
+  const rows = addressees(caseData?.nodes || [])
+  const canDispatch = rows.length > 0
+
+  function buildNotice() {
+    const to = rows.map(r => `${r.name}${r.contact ? ` (${r.contact})` : ''}`).join('; ')
     return `FREEZE / LIEN NOTICE — ${caseId}
 
-To: Nodal Officer, HDFC Bank; Mule Nodal Desk, ICICI / Paytm; Compliance Desk, CoinDCX (FIU-IND)
+To: ${to}
 
 Sir / Madam,
 
@@ -50,18 +120,34 @@ This is an analytical lead, not a final finding of guilt. Output generated requi
   }
 
   async function dispatchAll() {
+    if (!canDispatch) {
+      toast.error('No institution could be resolved from this case graph — nothing to dispatch')
+      return
+    }
     try {
-      const res = await api(`/api/v1/cases/${caseId}/generate-notice`, { method: 'POST', body: JSON.stringify({ target: 'HDFC Bank, ICICI/Paytm Mule Nodal Desk, CoinDCX FIU-IND Compliance Desk' }) })
+      const res = await api(`/api/v1/cases/${caseId}/generate-notice`, {
+        method: 'POST',
+        body: JSON.stringify({ target: rows.map(r => r.name).join(', ') }),
+      })
       setMsg(res.notice)
-      toast.success('All notices generated and queued for signature')
+      toast.success(`Notice generated for ${rows.length} institution${rows.length === 1 ? '' : 's'}`)
     } catch (err) {
       if (isBackendUnreachable(err)) {
-        setMsg(offlineNotice())
-        toast.success('3 freeze notices generated and queued for signature', { duration: 4000 })
+        setMsg(buildNotice())
+        toast.error('Backend unreachable — this is an unsigned draft, not a served notice')
         return
       }
-      toast.error('Dispatch rejected by backend')
+      toast.error(`Dispatch rejected — ${String(err?.message || err).slice(0, 100)}`)
     }
+  }
+
+  function downloadPacket() {
+    if (isAuditor) { toast.error('Refused — read-only compliance auditor mode'); return }
+    const blob = new Blob([restorationPacket(caseId, rows)], { type: 'text/plain' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url; a.download = `${caseId}_sec106_restoration.txt`; a.click()
+    URL.revokeObjectURL(url)
   }
 
   return (
@@ -69,30 +155,58 @@ This is an analytical lead, not a final finding of guilt. Output generated requi
       <h1 className="text-2xl font-bold text-cyan">Zero-Touch Action & Legal Dispatch Center</h1>
       {isAuditor && <div className="px-3 py-2 border border-amber-600 rounded text-amber-300 text-sm">Read-Only Compliance Auditor Mode — BSA Sec 63 Verification</div>}
       <div className="text-sm text-slate-400">Case: {caseId}</div>
+
+      {loadError && (
+        <div className="px-3 py-2 border border-red-700 bg-red-950/40 rounded text-sm text-red-300">
+          Could not load the case graph — {loadError}. Nothing is dispatched without a case.
+        </div>
+      )}
+
       <div className="bg-panel border border-edge rounded p-4 space-y-2">
         <div className="font-bold">Identified Institutions</div>
-        <div className="text-xs text-slate-300">HDFC Bank — 1800-1600 / 1800-2600</div>
-        <div className="text-xs text-slate-300">ICICI / Paytm Mule Nodal Desk — 1800-2662</div>
-        <div className="text-xs text-slate-300">CoinDCX FIU-IND Compliance Desk — lea-compliance@coindcx.com</div>
+        {rows.length === 0 && (
+          <div className="text-xs text-amber-300">
+            No addressee could be resolved from this case graph. Add the bank, UPI or exchange node before dispatching.
+          </div>
+        )}
+        {rows.map(r => (
+          <div key={`${r.kind}-${r.name}`} className="text-xs text-slate-300">
+            {r.name} <span className="text-slate-500">({r.kind})</span> — {r.contact}
+            {r.status ? <span className="block text-[11px] text-slate-500">{r.status}</span> : null}
+          </div>
+        ))}
       </div>
+
       <div className="bg-panel border border-edge rounded p-4">
         <div className="font-bold mb-2">Attached Evidence</div>
-        <div className="text-xs text-slate-400">HDFC_Statement_Nov2026_UTR432918475612.csv — SHA-256: 9f2c4b1e7a83d650…a83d650</div>
+        {evidence.length === 0 && <div className="text-xs text-slate-400">No evidence object is attached to this case. The Section 63 dossier cannot be issued until one is uploaded.</div>}
+        {evidence.map(e => (
+          <div key={e.id} className="text-xs text-slate-400 break-all">
+            {e.filename} — SHA-256: {e.sha256} — {e.size_bytes ?? '?'} bytes
+          </div>
+        ))}
       </div>
+
       <div className="bg-panel border border-edge rounded p-4">
-        <div className="font-bold mb-2">Case Graph Snapshot</div>
+        <div className="font-bold mb-2">Case Graph</div>
         <div className="text-xs text-slate-400">
-          {caseData ? `${caseData.nodes.length} nodes · ${caseData.edges.length} edges · ${caseData.source === 'demo_fallback' ? 'case trail' : 'live graph'}` : 'Loading…'}
+          {caseData ? `${caseData.nodes.length} nodes · ${caseData.edges.length} edges` : loadError ? 'Not available' : 'Loading…'}
         </div>
       </div>
-      <button onClick={guard(dispatchAll)} aria-disabled={isAuditor} className={`px-4 py-2 bg-cyan text-black rounded font-semibold ${isAuditor ? 'opacity-40 cursor-not-allowed' : ''}`}>Dispatch All Notices Simultaneously</button>
-      <button onClick={guard(() => toast.success('BNSS Sec 106 / Sec 503 Fund Restoration Packet generated'))} aria-disabled={isAuditor} className={`px-4 py-2 bg-panel border border-edge rounded ${isAuditor ? 'opacity-40 cursor-not-allowed' : ''}`}>Generate BNSS Sec 106 / Sec 503 Fund Restoration Packet</button>
+
+      <button onClick={guard(dispatchAll)} aria-disabled={isAuditor || !canDispatch} className={`px-4 py-2 bg-cyan text-black rounded font-semibold ${isAuditor || !canDispatch ? 'opacity-40 cursor-not-allowed' : ''}`}>
+        Dispatch All Notices Simultaneously
+      </button>
+      <button onClick={downloadPacket} aria-disabled={isAuditor} className={`px-4 py-2 bg-panel border border-edge rounded ${isAuditor ? 'opacity-40 cursor-not-allowed' : ''}`}>
+        Generate BNSS Sec 106 / Sec 503 Fund Restoration Packet
+      </button>
+
       <div className="bg-panel border border-edge rounded p-4">
         <div className="flex items-center justify-between mb-2">
           <div className="font-bold">Notice Preview — BNSS 2023</div>
-          <span className="text-[11px] text-slate-500">{msg ? 'ready to serve' : 'preview draft'}</span>
+          <span className="text-[11px] text-slate-500">{msg ? 'generated by the server' : 'draft preview — not served'}</span>
         </div>
-        <pre className="text-[11px] leading-relaxed text-slate-400 bg-obsidian p-3 rounded whitespace-pre-wrap max-h-72 overflow-auto">{msg || offlineNotice()}</pre>
+        <pre className="text-[11px] leading-relaxed text-slate-400 bg-obsidian p-3 rounded whitespace-pre-wrap max-h-72 overflow-auto">{msg || buildNotice()}</pre>
       </div>
     </div>
   )

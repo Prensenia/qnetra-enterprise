@@ -66,15 +66,3 @@ export function clearSession() {
     try { legacy?.removeItem(key) } catch {}
   })
 }
-
-/**
- * Called on a successful sign-in: a fresh tab must not inherit a role that a
- * previous build left in localStorage.
- */
-export function purgeLegacySession() {
-  if (typeof window === 'undefined') return
-  const legacy = storage('local')
-  SESSION_KEYS.forEach(key => {
-    try { legacy?.removeItem(key) } catch {}
-  })
-}

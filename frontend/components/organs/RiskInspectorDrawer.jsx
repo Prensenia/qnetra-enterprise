@@ -3,17 +3,25 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { fetchWalletRisk } from '../../lib/api'
 
+const DISCLAIMER = 'This is an analytical lead, not a final finding of guilt. Output generated requires independent verification under Section 94 BNSS 2023.'
+
 export default function RiskInspectorDrawer({ walletId, nodeType, caseId, taintedExposure = 0, evidenceCount = 0, chainOk = false }) {
   const [risk, setRisk] = useState(null)
   const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
 
   useEffect(() => {
     if (!walletId) return
     setLoading(true)
-    fetchWalletRisk(walletId).then(setRisk).catch(()=>{}).finally(()=>setLoading(false))
+    setError('')
+    fetchWalletRisk(walletId)
+      .then(setRisk)
+      .catch(err => { setRisk(null); setError(String(err?.message || err).slice(0, 120)) })
+      .finally(() => setLoading(false))
   }, [walletId])
 
   if (loading) return <div className="text-xs text-slate-400">Loading risk data...</div>
+  if (error) return <div className="text-xs text-red-400">Risk engine error — {error}</div>
   if (!risk) return <div className="text-xs text-slate-400">Select a node to inspect</div>
 
   // Show the score the engine actually returned for this node, not a fixed
@@ -35,6 +43,16 @@ export default function RiskInspectorDrawer({ walletId, nodeType, caseId, tainte
   // token/network line was the kind of detail a judge catches immediately.
   const isBankNode = /bank|victim/i.test(String(nodeType || ''))
 
+  // Only fields the engine returned are printed. A default here used to assert
+  // "PAN + Aadhaar Verified" and a live FIU RE-ID for any node on screen.
+  const missing = 'not returned by the engine'
+  const facts = [
+    ['KYC status', risk.kyc],
+    ['FIU-IND RE-ID', isBankNode ? 'N/A (bank account)' : risk.re_id],
+    ['Nodal officer', isBankNode ? null : risk.nodal_officer],
+    ['Freeze SLA', isBankNode ? null : risk.freeze_sla],
+  ].filter(([, value]) => value !== null)
+
   return (
     <div className="space-y-3 text-sm">
       <div className="flex items-center justify-between">
@@ -44,14 +62,15 @@ export default function RiskInspectorDrawer({ walletId, nodeType, caseId, tainte
         </span>
       </div>
       <div className="text-xs text-slate-400">
-        Type: {isBankNode ? 'Bank account (INR rail)' : 'CryptoWallet'}
-        {isBankNode ? ' • Instrument: UPI / IMPS / NEFT' : ` • Network: ${risk.network || 'TRON TRC-20'} • Token: ${risk.token || 'USDT'}`}
+        Type: {isBankNode ? 'Bank account (INR rail)' : 'Crypto wallet'}
+        {risk.network ? ` • Network: ${risk.network}` : ''}
+        {risk.token ? ` • Token: ${risk.token}` : ''}
       </div>
-      <div className="text-xs text-slate-400">
-        {isDemo ? 'Pilot dataset record — risk factors computed by the bundled rule engine; on-chain RPC is disabled in this sandbox.' : 'Enriched from the live scoring service and chain RPC.'}
-      </div>
-      <div className="text-xs text-slate-400">KYC Status: {risk.kyc || 'PAN + Aadhaar Verified'} • FIU-IND RE-ID: {risk.re_id || (isBankNode ? 'N/A (bank)' : 'VA000412')}</div>
-      {!isBankNode && <div className="text-xs text-slate-400">Nodal Officer: {risk.nodal_officer || 'lea-compliance@coindcx.com'} • Freeze SLA: {risk.freeze_sla || '< 4 hrs'}</div>}
+      {facts.map(([label, value]) => (
+        <div key={label} className="text-xs text-slate-400">
+          {label}: <span className={value ? '' : 'text-slate-500'}>{value || missing}</span>
+        </div>
+      ))}
       {!isBankNode && risk.exchange && (
         <div className="text-xs text-slate-400">VASP: <span className="text-cyan">{risk.exchange}</span>{risk.risk_tier ? ` • Risk tier: ${risk.risk_tier}` : ''}</div>
       )}
@@ -78,7 +97,7 @@ export default function RiskInspectorDrawer({ walletId, nodeType, caseId, tainte
           <div key={i} className="flex items-center justify-between text-xs py-1 border-b border-edge">
             <div>
               <div className="text-slate-300">{r.name}</div>
-              <div className="text-[10px] text-slate-400">{r.desc}</div>
+              <div className="text-[11px] text-slate-400">{r.desc}</div>
             </div>
             <span className="font-mono text-amber-400">+{r.score}</span>
           </div>
@@ -99,13 +118,13 @@ export default function RiskInspectorDrawer({ walletId, nodeType, caseId, tainte
             Dispatch BNSS Sec 94 Notice →
           </Link>
         )}
-        <div className="text-[10px] text-slate-400">
+        <div className="text-[11px] text-slate-400">
           Evidence: {Number(evidenceCount) || 0} objects · {chainOk ? 'Hash chain verified' : 'Hash chain not yet verified'}
         </div>
       </div>
 
-      <div className="text-[10px] text-slate-400 pt-2 border-t border-edge">
-        {risk.legal_disclaimer || 'This is an analytical lead, not a final finding of guilt. Output generated requires independent verification under Section 94 BNSS 2023.'}
+      <div className="text-[11px] text-slate-400 pt-2 border-t border-edge">
+        {risk.legal_disclaimer || DISCLAIMER}
       </div>
     </div>
   )

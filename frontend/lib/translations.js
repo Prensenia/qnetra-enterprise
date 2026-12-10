@@ -7,7 +7,7 @@ export const LANGS = [
   { code: 'bn', label: 'বাংলা', speech: 'bn-IN' },
 ]
 
-export const T = {
+const T = {
   en: {
     title: 'Citizen Cyber Fraud Helpdesk',
     emergency: 'National Cyber Helpline: 1930',

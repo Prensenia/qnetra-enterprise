@@ -1,6 +1,6 @@
 'use client'
 import { useState, useEffect, useRef } from 'react'
-import { createCitizenCase } from '../../../lib/api'
+import { createCitizenCase, uploadForm } from '../../../lib/api'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import QSahayakBot from '../../../components/QSahayakBot'
@@ -67,7 +67,7 @@ export default function CitizenHelpdesk() {
     try { localStorage.setItem('qnetra_lang', lang) } catch {}
     window.dispatchEvent(new Event('qnetra-lang'))
   }, [lang])
-  const [form, setForm] = useState({ scam_type: 'UPI / QR Fraud', incident_time: '', narrative: '', victim_bank: '', victim_upi: '', suspect_upi: '', suspect_wallet: '', exchange: '', amount_inr: '', utrs: [''], time_approx: '' })
+  const [form, setForm] = useState({ scam_type: 'UPI / QR Fraud', incident_time: '', narrative: '', victim_bank: '', victim_upi: '', suspect_upi: '', suspect_wallet: '', exchange: '', amount_inr: '', utrs: [''], time_approx: '', complainant_name: '', mobile: '', city: '' })
   const [files, setFiles] = useState([])
   const [fileObjects, setFileObjects] = useState([])
   const [messages, setMessages] = useState([])
@@ -201,7 +201,23 @@ export default function CitizenHelpdesk() {
       // demo name, and never send NaN for a blank amount.
       let stored = null
       try { stored = JSON.parse(sessionGet('qnetra_user') || 'null') } catch {}
-      const payload = { ...form, ncrp_id: ncrpId, amount_inr: Number(form.amount_inr) || 0, complainant_name: stored?.name || 'Demo Citizen', mobile: '9999999999', email: stored?.email || email || 'victim.demo@citizen.in', city: 'Chandigarh', evidence_hashes: evidence.map(e => e.sha256) }
+      // The complainant's own details, never a placeholder. A complaint with a
+      // false name, mobile or city is not something an IO can act on.
+      const payload = {
+        ...form,
+        ncrp_id: ncrpId,
+        amount_inr: Number(form.amount_inr) || 0,
+        complainant_name: String(form.complainant_name || stored?.name || '').trim(),
+        mobile: String(form.mobile || stored?.mobile || '').trim(),
+        email: String(stored?.email || email || '').trim(),
+        city: String(form.city || stored?.city || citySel || '').trim(),
+        evidence_hashes: evidence.map(e => e.sha256),
+      }
+      const missing = ['complainant_name', 'mobile', 'email', 'city'].filter(k => !payload[k])
+      if (missing.length) {
+        toast.error(`Enter your details before filing — missing: ${missing.join(', ')}`)
+        return
+      }
       const res = await createCitizenCase(payload, evidence)
 
       // Evidence upload only applies to a live case; an offline case already
@@ -211,10 +227,18 @@ export default function CitizenHelpdesk() {
           const fd = new FormData()
           fd.append('file', fileObjects[i])
           fd.append('client_sha256', evidence[i].sha256)
+          // The case exists, but this visitor is not signed in: the token issued
+          // with the case id authorises exactly this one complaint's uploads.
+          if (res.upload_token) fd.append('upload_token', res.upload_token)
           try {
-            await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/v1/citizen/cases/${res.case_id}/evidence`, { method: 'POST', body: fd })
-          } catch {
-            toast(`Case saved, but evidence upload failed — retry from My Cases (hash ${evidence[i].sha256.slice(0, 12)}…)`)
+            await uploadForm(`/api/v1/citizen/cases/${res.case_id}/evidence`, fd)
+          } catch (uploadErr) {
+            // 400 TAMPER_DETECTED is the only case that is a tamper claim; every
+            // other status is reported as itself.
+            const tampered = uploadErr?.status === 400 && String(uploadErr.message || '').includes('TAMPER_DETECTED')
+            toast.error(tampered
+              ? `Evidence rejected — the digest of ${fileObjects[i].name} did not match on the server`
+              : `Case saved, but evidence upload failed (${uploadErr?.status || 'network'}) — retry from My Cases`)
           }
         }
       }
@@ -252,6 +276,13 @@ export default function CitizenHelpdesk() {
           </div>
         </div>
       )}
+
+      <div className="bg-slate-800 border border-slate-700 rounded p-4 grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <div className="text-xs text-slate-400 sm:col-span-3">Your details — these go on the complaint and the receipt.</div>
+        <input value={form.complainant_name} onChange={e => setForm({ ...form, complainant_name: e.target.value })} placeholder="Full name" className="bg-slate-900 border border-slate-700 rounded px-3 py-2" aria-label="Full name" />
+        <input value={form.mobile} onChange={e => setForm({ ...form, mobile: e.target.value })} placeholder="Mobile number" inputMode="tel" className="bg-slate-900 border border-slate-700 rounded px-3 py-2" aria-label="Mobile number" />
+        <input value={form.city} onChange={e => setForm({ ...form, city: e.target.value })} placeholder="City" className="bg-slate-900 border border-slate-700 rounded px-3 py-2" aria-label="City" />
+      </div>
 
       <GoldenHourBanner incidentTime={form.incident_time} lang={lang} />
 

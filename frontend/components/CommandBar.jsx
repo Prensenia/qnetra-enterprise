@@ -1,9 +1,24 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Activity, Search, LogOut, ChevronDown } from 'lucide-react'
+import { Activity, Search, LogOut } from 'lucide-react'
 import { api, fetchWalletRisk } from '../lib/api'
 import { sessionGet, clearSession } from '../lib/session'
+
+function Pill({ label, state, title }) {
+  const tone = state === 'up'
+    ? 'bg-healthy'
+    : state === 'off'
+      ? 'bg-slate-500'
+      : 'bg-critical'
+  const text = state === 'up' ? 'text-slate-400' : 'text-slate-500'
+  return (
+    <div className="flex items-center gap-1.5" title={title}>
+      <span className={`w-2 h-2 rounded-full ${tone}`} />
+      <span className={`text-xs ${text}`}>{label}</span>
+    </div>
+  )
+}
 
 export default function CommandBar() {
   const router = useRouter()
@@ -25,7 +40,9 @@ export default function CommandBar() {
 
   useEffect(() => {
     const poll = () => {
-      api('/health').then(h => { setHealth(h); setEngine('Connected FastAPI') }).catch(()=>{ setHealth({status:'offline'}); setEngine('On-Device Engine') })
+      api('/health')
+        .then(h => { setHealth(h); setEngine('Connected FastAPI') })
+        .catch(() => { setHealth({ status: 'offline' }); setEngine('API unreachable') })
     }
     poll()
     const id = setInterval(poll, 10000)
@@ -54,7 +71,11 @@ export default function CommandBar() {
     }
   }
 
-  const healthy = health?.status === 'ok'
+  // Each dot is driven by its own field. /health reports the graph as disabled
+  // and the RPC adapter as a fallback, and both were shown green from one boolean.
+  const dbState = health?.database?.connected === true ? 'up' : health ? 'down' : 'off'
+  const graphState = health?.graph?.enabled === true ? 'up' : 'off'
+  const rpcState = health?.rpc_adapter === 'live' ? 'up' : 'off'
 
   return (
     <div className="min-h-14 bg-panel/80 backdrop-blur border-b border-edge flex flex-wrap items-center px-4 py-1.5 gap-x-4 gap-y-1 relative">
@@ -77,22 +98,11 @@ export default function CommandBar() {
         </div>
       </form>
 
-      {healthy ? (
-        <div className="flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-healthy animate-pulse" />
-          <span className="text-xs text-slate-400">PostgreSQL</span>
-          <span className="w-2 h-2 rounded-full bg-healthy animate-pulse" />
-          <span className="text-xs text-slate-400">Neo4j</span>
-          <span className="w-2 h-2 rounded-full bg-healthy animate-pulse" />
-          <span className="text-xs text-slate-400">RPC</span>
-        </div>
-      ) : (
-        // Offline/demo build: one honest amber chip beats three red dots that
-        // look like a broken stack on a projector.
-        <span className="text-[10px] px-2 py-1 border border-amber-600/60 bg-amber-950/40 rounded text-amber-300" title={engine}>
-          SANDBOX · PILOT DATASET
-        </span>
-      )}
+      <div className="flex items-center gap-2">
+        <Pill label="PostgreSQL" state={dbState} title={health?.database?.connected ? 'Database connected' : 'Database not reachable'} />
+        <Pill label="Neo4j" state={graphState} title={health?.graph?.enabled ? 'Graph queries enabled' : 'Optional — graph reads fall back to the case data'} />
+        <Pill label="RPC" state={rpcState} title={health?.rpc_adapter === 'live' ? 'On-chain RPC configured' : 'Fallback simulator — no on-chain RPC configured'} />
+      </div>
 
       <span className="text-[10px] px-2 py-1 border border-edge rounded text-slate-400">{engine}</span>
       {lookup && (
@@ -106,7 +116,7 @@ export default function CommandBar() {
       )}
       <div className="flex items-center gap-2 ml-2">
         <span className="px-2 py-1 text-xs border border-cyan/40 rounded text-cyan">{role}</span>
-        <button onClick={logout} className="p-1.5 border border-edge rounded hover:border-critical"><LogOut size={14} /></button>
+        <button onClick={logout} className="p-1.5 border border-edge rounded hover:border-critical" aria-label="Sign out"><LogOut size={14} /></button>
       </div>
     </div>
   )

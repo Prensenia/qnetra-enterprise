@@ -36,6 +36,8 @@ export default function OfficerDashboard() {
   const [now, setNow] = useState(() => Date.now())
   const [chip, setChip] = useState('All')
   const [sortByExposure, setSortByExposure] = useState(false)
+  const [error, setError] = useState('')
+  const [ledgerCase, setLedgerCase] = useState('')
 
   // Same source the Dispatch screen reads, so both screens agree on who is signed in.
   useEffect(() => {
@@ -46,12 +48,24 @@ export default function OfficerDashboard() {
   }, [])
 
   async function load() {
+    setError('')
     try {
-      setSummary(await api('/api/v1/dashboard/summary'))
-      const c = await api('/api/v1/citizen/cases')
-      setCitizenCount(c.length)
+      const summaryData = await api('/api/v1/dashboard/summary')
+      setSummary(summaryData)
       setOffline(false)
-    } catch {
+      setLedgerCase(prev => prev || summaryData.bridge_queue?.[0]?.case_id || '')
+    } catch (err) {
+      // A 401 is a session problem, not an empty caseload; a 5xx is a server
+      // problem. Neither may be rendered as the seeded demo queue.
+      if (err?.status === 401) {
+        router.push('/login')
+        return
+      }
+      if (!isBackendUnreachable(err)) {
+        setSummary(null)
+        setError(`The case queue could not be loaded (${String(err?.message || err).slice(0, 140)}). Demo records are only shown when the backend is unreachable.`)
+        return
+      }
       // Show the complaint the citizen actually filed, under its own case id, so
       // the receipt and this queue never name the same submission differently.
       const local = listDemoCases()
@@ -70,30 +84,61 @@ export default function OfficerDashboard() {
           rails: [c.victim_bank, c.exchange].filter(Boolean),
         }
       })
-      setSummary({ ...DEMO_SUMMARY, bridge_queue: submitted.length ? [...base, ...submitted] : DEMO_SUMMARY.bridge_queue })
+      const demo = { ...DEMO_SUMMARY, bridge_queue: submitted.length ? [...base, ...submitted] : DEMO_SUMMARY.bridge_queue }
+      setSummary(demo)
       setCitizenCount(local.length || 1)
+      setLedgerCase(prev => prev || demo.bridge_queue[0]?.case_id || '')
       setOffline(true)
+    }
+    try {
+      const rows = await api('/api/v1/citizen/cases')
+      setCitizenCount(Array.isArray(rows) ? rows.length : 0)
+    } catch {
+      // The citizen count is secondary; a failure here must not blank the queue.
+      setCitizenCount(listDemoCases().length)
     }
   }
   useEffect(() => { load() }, [])
 
   async function webhook() {
+    const target = `WEBHOOK_HOP_${Date.now()}`
     try {
-      await api('/api/v1/ingest/webhook', { method:'POST', body: JSON.stringify({ event:'live', case_id:'CYB-2026-089' }) })
-      toast.success('Webhook injected')
+      // A real hop: the endpoint reads source_id / target_id / amount.
+      const res = await api('/api/v1/ingest/webhook', {
+        method: 'POST',
+        body: JSON.stringify({
+          case_id: 'CYB-2026-089',
+          source_id: 'WEBHOOK_SRC',
+          target_id: target,
+          amount: 10000,
+          asset: 'INR',
+        }),
+      })
+      if (res.received) {
+        toast.success(`₹10,000 hop recorded — ${target}`)
+      } else {
+        toast('Duplicate event — nothing added')
+      }
       load()
     } catch (err) {
       if (isBackendUnreachable(err)) {
-        // Demo build: acknowledge the simulated event instead of a red toast on stage.
-        toast.success('Webhook injected — CYB-2026-089 event accepted')
-        load()
+        toast.error('Backend unreachable — no hop was added')
         return
       }
-      toast.error('Webhook rejected by backend')
+      toast.error(`Webhook rejected — ${String(err?.message || err).slice(0, 100)}`)
     }
   }
 
-  if (!summary) return <div className="p-6">Loading...</div>
+  if (error) {
+    return (
+      <div className="p-6 space-y-3">
+        <h1 className="text-2xl font-bold text-cyan">Officer Command Dashboard</h1>
+        <div className="px-3 py-2 border border-red-700 bg-red-950/40 rounded text-sm text-red-300">{error}</div>
+        <button onClick={load} className="px-3 py-2 bg-cyan text-black rounded text-sm font-semibold">Retry</button>
+      </div>
+    )
+  }
+  if (!summary) return <div className="p-6 text-slate-400">Loading case queue…</div>
   // The demo login stores "Compliance Auditor"; the API login stores "Auditor".
   const isAuditor = /auditor/i.test(role || '')
   // Keep the fiat KPI equal to the queue it sits above, so the top card and the
@@ -144,7 +189,7 @@ Sandbox dataset — 2026 pilot records. Ingestion, scoring and notice generation
       )}
       <div className="flex justify-between items-center flex-wrap gap-2">
         <h1 className="text-2xl font-bold text-cyan">Officer Command Dashboard</h1>
-        <button onClick={() => { if (isAuditor) { toast.error('Refused — read-only compliance auditor mode'); return } webhook() }} aria-disabled={isAuditor} className={`px-3 py-2 bg-panel border border-edge rounded flex items-center gap-2 ${isAuditor ? 'opacity-40 cursor-not-allowed' : ''}`}><Play size={14} /> Simulate Live Webhook</button>
+        <button onClick={() => { if (isAuditor) { toast.error('Refused — read-only compliance auditor mode'); return } webhook() }} aria-disabled={isAuditor} className={`px-3 py-2 bg-panel border border-edge rounded flex items-center gap-2 ${isAuditor ? 'opacity-40 cursor-not-allowed' : ''}`}><Play size={14} /> Add sample hop (₹10,000)</button>
       </div>
       <Narrator screen="dashboard" />
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -213,7 +258,7 @@ Sandbox dataset — 2026 pilot records. Ingestion, scoring and notice generation
                 <td className="whitespace-nowrap"><span className="px-2 py-0.5 rounded text-xs bg-critical/20 text-critical">{q.risk_tier}</span>{q.status === 'NEW_CITIZEN_REPORT' && <span className="ml-2 inline-block px-2 py-0.5 rounded text-xs bg-emerald-900 text-emerald-300 animate-pulse">NEW CITIZEN SUBMISSION • AI PRE-TRIAGED</span>}</td>
                 <td className="whitespace-nowrap">₹{(q.total_inr/100000).toFixed(1)}L</td>
                 <td className={`text-xs font-mono whitespace-nowrap ${q._sla?.breached ? 'text-red-400' : q._sla?.warn ? 'text-amber-400' : 'text-emerald-400'}`}>
-                  {q._sla ? q._sla.text : 'no timestamp'}
+                  {q._sla ? q._sla.text : '—'}
                 </td>
                 <td className="whitespace-nowrap">
                   <button onClick={() => router.push(`/officer/investigate/${q.case_id}`)} className="text-cyan underline text-xs">Launch Investigation</button>
@@ -230,9 +275,19 @@ Sandbox dataset — 2026 pilot records. Ingestion, scoring and notice generation
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
         <div className="bg-panel border border-edge rounded p-4">
-          <h2 className="text-sm font-bold">Chain-of-Custody Ledger</h2>
-          <p className="text-xs text-slate-400 mb-3">Every action on the case is hash-chained and re-verified against the stored SHA-256 digest — Section 63(4) BSA 2023 admissibility.</p>
-          <AuditTrailTable caseId="CYB-2026-089" />
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <h2 className="text-sm font-bold">Chain-of-Custody Ledger</h2>
+            <select
+              value={ledgerCase}
+              onChange={e => setLedgerCase(e.target.value)}
+              aria-label="Choose the case whose custody ledger is shown"
+              className="bg-obsidian border border-edge rounded px-2 py-1 text-xs"
+            >
+              {queue.map(q => <option key={q.case_id} value={q.case_id}>{q.case_id} custody ledger</option>)}
+            </select>
+          </div>
+          <p className="text-xs text-slate-400 mb-3">Hash-linked on the server. Verification recomputes every digest from the chain the server supplies.</p>
+          <AuditTrailTable caseId={ledgerCase || queue[0]?.case_id || ''} />
         </div>
         <div className="bg-panel border border-edge rounded p-4">
           <h2 className="text-sm font-bold">Exposure by Risk Tier</h2>

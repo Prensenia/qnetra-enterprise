@@ -1,7 +1,7 @@
 'use client'
 import { useState } from 'react'
 import Papa from 'papaparse'
-import { appendEvidenceToLedger, fetchWalletRisk } from '../../../lib/api'
+import { api, uploadForm, fetchWalletRisk } from '../../../lib/api'
 import { computeSha256Hex } from '../../../hooks/useFileIngest'
 import DilutionCalculator from '../../../components/organs/DilutionCalculator'
 import Narrator from '../../../components/Narrator'
@@ -198,21 +198,15 @@ export default function OfficerTools() {
         error: '',
       })
 
-      await appendEvidenceToLedger(INGEST_CASE_ID, {
-        action: 'EVIDENCE_INGEST',
-        actor: 'admin@cybernautics.in',
-        payload: JSON.stringify({
-          case_id: INGEST_CASE_ID,
-          filename: file.name,
-          file_sha256: sha256,
-          rows_total: rows.length,
-          rows_accepted: accepted.length,
-          rows_rejected: rejected.length,
-        }),
-        meta: { filename: file.name, sha256 },
-      })
+      // The server hashes the same bytes and writes INGEST_BATCH into the hash
+      // chain, so the ledger entry is a real one instead of a browser-side copy.
+      const fd = new FormData()
+      fd.append('file', file)
+      fd.append('case_id', INGEST_CASE_ID)
+      fd.append('client_sha256', sha256)
+      const recorded = await uploadForm('/api/v1/ingest/batch', fd)
 
-      toast.success(`${accepted.length} rows accepted, ${rejected.length} rejected — sealed into the ledger`)
+      toast.success(`${accepted.length} rows accepted, ${rejected.length} rejected — ${recorded.rows} hop(s) recorded in the server ledger`)
     } catch (err) {
       toast.error(`Ingest failed — ${String(err?.message || err).slice(0, 100)}`)
     } finally {
@@ -222,10 +216,22 @@ export default function OfficerTools() {
   }
 
   async function webhook() {
-    // A simulated event is still a ledger event: it is appended, not just toasted.
-    const payload = JSON.stringify({ case_id: INGEST_CASE_ID, amount: 50000, source: 'webhook-simulator' })
-    await appendEvidenceToLedger(INGEST_CASE_ID, { action: 'WEBHOOK_EVENT', actor: 'admin@cybernautics.in', payload })
-    toast.success('Webhook event accepted and appended to the ledger')
+    // A simulated event still goes through the real endpoint, which audits it.
+    try {
+      const res = await api('/api/v1/ingest/webhook', {
+        method: 'POST',
+        body: JSON.stringify({
+          case_id: INGEST_CASE_ID,
+          source_id: 'WEBHOOK_SRC',
+          target_id: `WEBHOOK_HOP_${Date.now()}`,
+          amount: 50000,
+          asset: 'INR',
+        }),
+      })
+      toast.success(res.received ? 'Webhook event recorded in the server ledger' : 'Duplicate event — nothing added')
+    } catch (err) {
+      toast.error(`Webhook rejected — ${String(err?.message || err).slice(0, 100)}`)
+    }
   }
 
   function downloadSample() {

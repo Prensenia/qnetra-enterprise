@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import Papa from 'papaparse'
-import { sessionGet } from '../lib/session'
 
 const INDIAN_BANKS = ['SBI', 'HDFC', 'ICICI', 'AXIS', 'PNB', 'KOTAK', 'BOB', 'CANARA', 'UNION', 'INDUSIND', 'YES', 'IDFC', 'PAYTM', 'AIRTEL', 'INDIAPOST']
 
@@ -52,11 +51,6 @@ export async function computeSha256Hex(input) {
   return digestToHex(digest)
 }
 
-// Backwards-compatible alias for the earlier hook-internal helper.
-export async function sha256Hex(data) {
-  return computeSha256Hex(data)
-}
-
 export function useFileIngest() {
   const [hash, setHash] = useState('')
   const [rows, setRows] = useState([])
@@ -104,7 +98,7 @@ export function useFileIngest() {
   }
 
   async function ingest(file) {
-    const hashHex = await sha256Hex(file)
+    const hashHex = await computeSha256Hex(file)
     setHash(hashHex)
     const text = await file.text()
     const lines = text.split(/\r?\n/)
@@ -125,21 +119,5 @@ export function useFileIngest() {
     return { hash: hashHex, rows: data, mapped: norm, headerIndex: hi }
   }
 
-  async function verifyHash(caseId, file) {
-    const { hash: h } = await ingest(file)
-    const fd = new FormData()
-    fd.append('file', file)
-    fd.append('client_sha256', h)
-    const token = typeof window !== 'undefined' ? sessionGet('qnetra_token') : null
-    const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/v1/citizen/cases/${caseId}/evidence`, { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, body: fd })
-    if (!res.ok) {
-      setVerifyStatus('TAMPER_DETECTED')
-      throw new Error('TAMPER_DETECTED')
-    }
-    const data = await res.json()
-    setVerifyStatus('VERIFIED')
-    return data
-  }
-
-  return { hash, rows, mapped, ingest, mapRowsToUnifiedSchema, verifyHash, verifyStatus, headerIndex, normalizeBankName, normalizeToIST }
+  return { hash, rows, mapped, ingest, mapRowsToUnifiedSchema, verifyStatus, headerIndex, normalizeBankName, normalizeToIST }
 }
