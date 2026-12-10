@@ -28,8 +28,7 @@ def _triage_hours():
         start = _parse(submitted["timestamp_utc"])
         if not start:
             continue
-        candidates = [_parse(e["timestamp_utc"]) for e in entries
-                      if e["action"] in {"ANALYZE", "GENERATE_NOTICE", "EXPORT_PDF"}]
+        candidates = [_parse(e["timestamp_utc"]) for e in entries if e["action"] in {"ANALYZE", "GENERATE_NOTICE", "EXPORT_PDF"}]
         later = sorted(t for t in candidates if t is not None and t > start)
         if later:
             durations.append((later[0] - start).total_seconds() / 3600)
@@ -58,16 +57,18 @@ def summary(user=Depends(require_staff)):
     bridge_queue = []
     for c in cases_sorted:
         nodes = c.get("nodes", [])
-        bridge_queue.append({
-            "case_id": c["case_id"],
-            "title": c["title"],
-            "risk_tier": "CRITICAL" if any(n.get("risk_tier") == "CRITICAL" for n in nodes) else "HIGH",
-            "total_inr": c.get("total_inr", 0),
-            "total_usdt": c.get("total_usdt", 0),
-            "mule_clusters": len({n["id"] for n in nodes if n.get("type") in {"Mixer", "SanctionedCluster"}}),
-            "created_at": c.get("created_at"),
-            "status": c.get("status", "SEEDED"),
-        })
+        bridge_queue.append(
+            {
+                "case_id": c["case_id"],
+                "title": c["title"],
+                "risk_tier": "CRITICAL" if any(n.get("risk_tier") == "CRITICAL" for n in nodes) else "HIGH",
+                "total_inr": c.get("total_inr", 0),
+                "total_usdt": c.get("total_usdt", 0),
+                "mule_clusters": len({n["id"] for n in nodes if n.get("type") in {"Mixer", "SanctionedCluster"}}),
+                "created_at": c.get("created_at"),
+                "status": c.get("status", "SEEDED"),
+            }
+        )
     return {
         "active_investigations": len(CASES),
         "total_traced_inr": sum(c.get("total_inr", 0) for c in cases),
@@ -85,9 +86,4 @@ def access_report(user=Depends(require_staff)):
     for e in AUDIT_LOGS:
         key = (e["case_id"], e["user_email"])
         rows[key] = rows.get(key, 0) + 1
-    return {
-        "entries": [
-            {"case_id": k[0], "actor": k[1], "actions": v}
-            for k, v in sorted(rows.items(), key=lambda kv: -kv[1])
-        ]
-    }
+    return {"entries": [{"case_id": k[0], "actor": k[1], "actions": v} for k, v in sorted(rows.items(), key=lambda kv: -kv[1])]}

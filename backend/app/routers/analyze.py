@@ -25,11 +25,19 @@ def analyze(case_id: str, user=Depends(require_writer)):
 
     bridges = [n for n in nodes if n.get("type") == "Bridge"]
     if bridges:
-        reasons.append(RiskReason(rule="Cross-Chain Bridge", description=f"{len(bridges)} bridge node(s) move value to another chain", score=20))
+        reasons.append(
+            RiskReason(rule="Cross-Chain Bridge", description=f"{len(bridges)} bridge node(s) move value to another chain", score=20)
+        )
 
     critical = [n for n in nodes if n.get("risk_tier") == "CRITICAL"]
     if critical:
-        reasons.append(RiskReason(rule="Flagged Cluster", description=f"{len(critical)} critical-tier node(s) in this case", score=min(30, 10 + 5 * len(critical))))
+        reasons.append(
+            RiskReason(
+                rule="Flagged Cluster",
+                description=f"{len(critical)} critical-tier node(s) in this case",
+                score=min(30, 10 + 5 * len(critical)),
+            )
+        )
 
     if len(edges) >= 5:
         reasons.append(RiskReason(rule="Layering Depth", description=f"{len(edges)} hops recorded in the fund-flow graph", score=20))
