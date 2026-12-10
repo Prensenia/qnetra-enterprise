@@ -1,70 +1,150 @@
-from fastapi import APIRouter, Header
-from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
-from typing import List, Optional
-import io, base64, hashlib, json
-from reportlab.lib.pagesizes import A4
-from reportlab.pdfgen import canvas
-from reportlab.lib.utils import ImageReader
 from datetime import datetime
+from pathlib import Path
+import base64
+import hashlib
+import io
+import re
+import textwrap
+import uuid
+
 import pytz
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.utils import ImageReader
+from reportlab.pdfgen import canvas
+
+from ..auth import require_writer
+from ..config import HOSTING_LOCATION
 from ..db import SessionLocal
-from ..models import GeneratedReport, AuditLogORM
+from ..models import EvidenceFile, GeneratedReport
+from ..store import CASES, add_audit, utc_now
 
 router = APIRouter(tags=["reporting"])
 
 DISCLAIMER = "This is an analytical lead, not a final finding of guilt. Output generated requires independent verification under Section 94 BNSS 2023."
 
+MAX_GRAPH_PNG_BYTES = 6 * 1024 * 1024
+_SAFE_ID = re.compile(r"[^A-Za-z0-9._-]+")
+
+
 class Sec63Request(BaseModel):
-    case_id: Optional[str] = "CASE-001"
-    fir_ncrp: Optional[str] = "NCRP-001"
-    target_wallet: Optional[str] = "0x..."
-    files: Optional[List[dict]] = []
-    risk: Optional[dict] = {}
-    dilution: Optional[dict] = {}
-    graph_snapshot_base64: Optional[str] = None
-    io_name: Optional[str] = "Investigating Officer, Cyber Cell Chandigarh"
-    examiner_name: Optional[str] = "Digital Forensics Examiner, Cybernautics Lab"
+    """Only the case identity and the two signatories come from the caller.
+
+    Evidence rows, hashes and the risk score are read from the database and the
+    case document, because a certificate must not attest a value the caller
+    supplied.
+    """
+
+    case_id: str = Field(max_length=64)
+    target_wallet: str | None = Field(default=None, max_length=200)
+    graph_snapshot_base64: str | None = None
+    io_name: str = Field(default="Investigating Officer, Cyber Cell Chandigarh", max_length=200)
+    examiner_name: str = Field(default="Digital Forensics Examiner, Cybernautics Lab", max_length=200)
 
 
-def _content_digest(req: "Sec63Request") -> str:
-    payload = {
-        "case_id": req.case_id,
-        "fir_ncrp": req.fir_ncrp,
-        "target_wallet": req.target_wallet,
-        "files": req.files or [],
-        "risk": req.risk or {},
-        "dilution": req.dilution or {},
+def _file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def verified_evidence(case_id: str) -> list[dict]:
+    """Every evidence row for the case, with the blob re-hashed from disk.
+
+    Raises 409 rather than certifying a digest that the stored bytes do not
+    produce.
+    """
+    with SessionLocal() as db:
+        rows = db.query(EvidenceFile).filter(EvidenceFile.case_id == case_id).order_by(EvidenceFile.uploaded_at_ist, EvidenceFile.id).all()
+        verified: list[dict] = []
+        for row in rows:
+            stored = str(row.storage_path or "")
+            path = Path(stored)
+            if not stored or not path.is_file():
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Evidence blob missing for {row.filename}; cannot certify",
+                )
+            actual = _file_sha256(path)
+            if actual != row.server_sha256:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Evidence hash mismatch for {row.filename}; refusing to certify",
+                )
+            verified.append(
+                {
+                    "name": row.filename or "evidence",
+                    "sha256": row.server_sha256,
+                    "size": row.size_bytes or 0,
+                    "uploaded_at": row.uploaded_at_ist,
+                    "uploaded_by": row.uploaded_by or "",
+                }
+            )
+        return verified
+
+
+def case_risk(case: dict, target_wallet: str | None) -> dict:
+    """The score recorded on the case graph for the named wallet."""
+    nodes = case.get("nodes", [])
+    node = next((n for n in nodes if n.get("id") == target_wallet), None)
+    if node is None:
+        return {}
+    return {
+        "Target entity": node.get("label") or node.get("id"),
+        "Composite risk score": f"{node.get('risk_score', 0)}/100 ({node.get('risk_tier', 'LOW')})",
+        "Basis": "Score recorded on the case graph at analysis time",
     }
-    return hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
 
 
 @router.post("/api/report/sec63-pdf")
 @router.post("/api/v1/report/sec63-pdf", include_in_schema=False)
-def sec63_pdf(req: Sec63Request, x_demo_mode: str = Header(None)):
+def sec63_pdf(req: Sec63Request, request: Request, user=Depends(require_writer)):
     """Section 63(4) BSA 2023 court dossier: Part A (IO), Part B (examiner),
-    SHA-256 evidence table, risk reasoning, proportional dilution math."""
-    is_demo = (x_demo_mode or "").lower() == "true"
+    SHA-256 evidence table re-verified from the stored blobs, risk reasoning.
+
+    The certificate is built only from rows this server holds. An unknown case is
+    a 404, missing evidence is a 409, and a hash that the stored bytes do not
+    reproduce is a 409.
+    """
+    case = CASES.get(req.case_id)
+    if not case:
+        raise HTTPException(status_code=404, detail="Case not found")
+    files = verified_evidence(req.case_id)
+    if not files:
+        raise HTTPException(
+            status_code=409,
+            detail="No evidence is attached to this case; attach the statement before certifying",
+        )
+
     ist = pytz.timezone("Asia/Kolkata")
     ts = datetime.now(ist).strftime("%Y-%m-%d %H:%M:%S IST")
-    incident_digest = _content_digest(req)
+    generated_utc = utc_now()
 
     buf = io.BytesIO()
-    c = canvas.Canvas(buf, pagesize=A4)
+    # Uncompressed streams: the digest table stays copy-pasteable and grep-able in
+    # the produced exhibit, which is what an examiner or an opposing expert needs.
+    c = canvas.Canvas(buf, pagesize=A4, pageCompression=0)
     w, h = A4
     state = {"y": h - 55}
 
-    def line(text, size=9, bold=False, gap=13, indent=50, colour=None):
-        if state["y"] < 70:
-            c.showPage()
-            state["y"] = h - 55
-        c.setFont("Helvetica-Bold" if bold else "Helvetica", size)
-        if colour:
-            c.setFillColorRGB(*colour)
-        c.drawString(indent, state["y"], str(text)[:132])
-        if colour:
-            c.setFillColorRGB(0, 0, 0)
-        state["y"] -= gap
+    def line(text, size: float = 9, bold: bool = False, gap: float = 13, indent: float = 50, colour=None):
+        # Wrap instead of truncating: a cut SHA-256 digest is useless in court.
+        width = max(60, int(560 / (size * 0.5)))
+        for chunk in textwrap.wrap(str(text), width=width) or [""]:
+            if state["y"] < 70:
+                c.showPage()
+                state["y"] = h - 55
+            c.setFont("Helvetica-Bold" if bold else "Helvetica", size)
+            if colour:
+                c.setFillColorRGB(*colour)
+            c.drawString(indent, state["y"], chunk)
+            if colour:
+                c.setFillColorRGB(0, 0, 0)
+            state["y"] -= gap
 
     def rule(gap=10):
         if state["y"] < 80:
@@ -80,11 +160,9 @@ def sec63_pdf(req: Sec63Request, x_demo_mode: str = Header(None)):
     c.setFont("Helvetica", 8)
     c.drawString(50, h - 52, "Section 63(4) Bharatiya Sakshya Adhiniyam, 2023 - Electronic Evidence Certificate")
     state["y"] = h - 75
-    if is_demo:
-        line("SAMPLE WATERMARKED PDF - DEMO ONLY", size=10, bold=True, colour=(0.75, 0.1, 0.1))
-    line(f"Case ID: {req.case_id}    FIR / NCRP: {req.fir_ncrp}", size=10, bold=True)
-    line(f"Target wallet / account: {req.target_wallet}")
-    line(f"Generated: {ts}")
+    line(f"Case ID: {req.case_id}    Generated: {ts}", size=10, bold=True)
+    line(f"Target wallet / account: {req.target_wallet or 'not attributed'}")
+    line(f"Case title: {case.get('title', '')}")
     rule()
 
     # Part A
@@ -93,8 +171,9 @@ def sec63_pdf(req: Sec63Request, x_demo_mode: str = Header(None)):
     line("1. The electronic record annexed hereto was produced by Q-Netra during the regular course of the", gap=12, size=8.5)
     line("   investigation of the above case, from systems operating in the ordinary course of activity.", gap=12, size=8.5)
     line("2. The computer / server resources used were operating properly at the material time; the", gap=12, size=8.5)
-    line("   application is hosted in AWS ap-south-1 (Mumbai), within the territory of India.", gap=12, size=8.5)
-    line("3. The hash values recorded below were generated using SHA-256 and were not altered after capture.", gap=12, size=8.5)
+    line(f"   application is hosted within the territory of India ({HOSTING_LOCATION}).", gap=12, size=8.5)
+    line("3. Each evidence object listed in Annexure I was re-hashed from the stored object during this", gap=12, size=8.5)
+    line("   export and matched the digest recorded at capture. A mismatch stops the export.", gap=12, size=8.5)
     line("4. The duplicate electronic record is a true copy of the original, admissible under Sec 63 BSA 2023.", gap=12, size=8.5)
     line(f"Issuing authority: {req.io_name}", gap=13)
     line("IO Digital Signature Certificate (DSC): ____________________________", gap=13)
@@ -103,28 +182,28 @@ def sec63_pdf(req: Sec63Request, x_demo_mode: str = Header(None)):
     # Part B
     line("PART B - CERTIFICATE OF THE DIGITAL FORENSICS EXAMINER", size=11, bold=True, gap=15)
     line("I, the undersigned examiner, certify the integrity of the digital evidence as follows:", gap=13, size=8.5)
-    line("Algorithm: SHA-256 (FIPS 180-4). Verification performed by recomputing the digest of each", gap=12, size=8.5)
-    line("evidence object and comparing it with the value recorded in the chain-of-custody ledger.", gap=12, size=8.5)
+    line("Algorithm: SHA-256 (FIPS 180-4). The server hashed every evidence object at upload, rejected", gap=12, size=8.5)
+    line("any object whose digest differed from the client value, and re-computed every digest from the", gap=12, size=8.5)
+    line("stored object for this export. Digests in Annexure I are those re-computed now.", gap=12, size=8.5)
     line(f"Examiner: {req.examiner_name}", gap=13)
     line("DSC stamp block: ____________________________", gap=13)
 
     # SHA table
-    line("ANNEXURE I - SHA-256 EVIDENCE HASH TABLE", size=11, bold=True, gap=15)
-    line("Object                                   SHA-256 digest                                               Verified", size=8, bold=True, gap=12)
-    files = req.files or []
-    if not files:
-        line("No evidence objects attached to this dossier.", size=8.5, gap=12)
+    line("ANNEXURE I - SHA-256 EVIDENCE HASH TABLE (RE-COMPUTED AT EXPORT)", size=11, bold=True, gap=15)
+    line("Object / bytes / SHA-256 digest / format", size=8, bold=True, gap=12)
     for f in files:
-        name = str(f.get("name", "file"))[:38]
-        digest = str(f.get("sha256", "") or "(not supplied)")
-        line(f"{name:<38} {digest[:64]:<66} {'YES' if len(digest) == 64 else 'NO'}", size=7, gap=11)
-    line(f"Document content digest (SHA-256): {incident_digest}", size=7.5, gap=16)
+        digest = str(f["sha256"])
+        fmt = "valid 64-hex" if re.fullmatch(r"[0-9a-fA-F]{64}", digest) else "INVALID"
+        line(f"{f['name']} — {f['size']} bytes — {digest} — {fmt}", size=7, gap=11)
+    line(f"Evidence objects certified: {len(files)}", size=8, gap=16)
 
     # Graph snapshot
     if req.graph_snapshot_base64:
         try:
-            img_data = base64.b64decode(req.graph_snapshot_base64)
-            img = ImageReader(io.BytesIO(img_data))
+            raw = base64.b64decode(req.graph_snapshot_base64[: MAX_GRAPH_PNG_BYTES * 2], validate=False)
+            if len(raw) > MAX_GRAPH_PNG_BYTES:
+                raise ValueError("graph snapshot too large")
+            img = ImageReader(io.BytesIO(raw))
             if state["y"] < 300:
                 c.showPage()
                 state["y"] = h - 55
@@ -136,13 +215,12 @@ def sec63_pdf(req: Sec63Request, x_demo_mode: str = Header(None)):
 
     # Risk
     line("ANNEXURE III - RISK ASSESSMENT AND STATUTORY BASIS", size=11, bold=True, gap=15)
-    risk = req.risk or {}
+    risk = case_risk(case, req.target_wallet)
     if risk:
-        for k, v in risk.items():
-            line(f"{k}: {v}", size=8.5, gap=12)
+        for key, value in risk.items():
+            line(f"{key}: {value}", size=8.5, gap=12)
     else:
-        line("Risk score 70/100 (CRITICAL): +20 mixer exposure, +15 rapid fan-out (>5 tx/min),", size=8.5, gap=12)
-        line("+20 scam-cluster proximity, +15 cross-chain bridge traversal.", size=8.5, gap=12)
+        line("No scored entity was named for this export; this certificate asserts no risk score.", size=8.5, gap=12)
     line("Statutory route: Section 94 BNSS 2023 production notice; Section 168 read with Section 94", size=8.5, gap=12)
     line("BNSS 2023 for immediate lien / hold; Section 106(1) BNSS 2023 for restoration of property.", size=8.5, gap=12)
     line("Proportional dilution safeguard: only the tainted proportion of any balance may be frozen;", size=8.5, gap=12)
@@ -150,70 +228,73 @@ def sec63_pdf(req: Sec63Request, x_demo_mode: str = Header(None)):
 
     # Dilution
     line("ANNEXURE IV - PROPORTIONAL DILUTION MATH", size=11, bold=True, gap=15)
-    dilution = req.dilution or {}
-    initial = dilution.get("initial_taint_ratio", 0.6)
-    line(f"Initial taint ratio: {float(initial) * 100:.1f}%", size=8.5, gap=13)
+    dilution = case.get("dilution") or {}
     steps = dilution.get("steps") or []
     if steps:
+        initial = float(dilution.get("initial_taint_ratio", 0))
+        line(f"Initial taint ratio: {initial * 100:.1f}%", size=8.5, gap=13)
         for i, s in enumerate(steps, 1):
             ratio = float(s.get("new_ratio", 0))
             line(
                 f"Hop {i}: {s.get('wallet_address', 'wallet')} | pre-balance {s.get('pre_balance', 0)} | "
                 f"received {s.get('received_amount', 0)} | new ratio = (received x prior ratio) / (pre + received) "
                 f"= {ratio * 100:.1f}%",
-                size=8, gap=12
+                size=8,
+                gap=12,
             )
-        final = dilution.get("final_ratio", steps[-1].get("new_ratio", 0))
-        line(f"Final traceable taint: {float(final) * 100:.1f}% of the original proceeds.", size=9, bold=True, gap=16)
+        final = float(dilution.get("final_ratio", 0))
+        line(f"Final traceable taint: {final * 100:.1f}% of the original proceeds.", size=9, bold=True, gap=16)
     else:
-        line("Reference trail: 60.0% at the victim debit -> 24.0% after commingling at the exchange ->", size=8.5, gap=12)
-        line("12.0% at the mule wallet; hops from an account holding no prior balance do not decay.", size=8.5, gap=16)
+        line("No dilution calculation is recorded for this case. No ratio is asserted.", size=8.5, gap=16)
 
     # Footer
     rule()
-    report_id = f"RPT-{req.case_id}"
     line("MANDATORY DISCLAIMER", size=9, bold=True, gap=12)
     line(DISCLAIMER, size=8, gap=12)
-    line(f"Report Verification ID: {report_id}", size=8.5, gap=12)
+    line(f"Generated by: {user['email']} ({user['role']}) at {generated_utc}", size=8.5, gap=12)
     c.setFont("Helvetica", 7)
     c.drawString(50, 40, "Q-Netra Enterprise Suite - BSA 2023 Sec 63(4) dossier - page " + str(c.getPageNumber()))
     c.save()
 
     pdf_bytes = buf.getvalue()
     pdf_hash = hashlib.sha256(pdf_bytes).hexdigest()
+    # One immutable row per export: a re-export must not erase the record of the
+    # document that was filed earlier.
+    report_id = f"RPT-{req.case_id}-{uuid.uuid4().hex[:12]}"
 
-    # Re-exporting the dossier for the same case must not fail: report_id is
-    # deterministic (RPT-<case_id>), so the ledger row is merged rather than
-    # inserted, and a persistence fault never blocks delivery of the PDF.
     db = SessionLocal()
     try:
-        db.merge(GeneratedReport(
-            report_id=report_id,
-            case_id=req.case_id,
-            pdf_sha256=pdf_hash,
-            generated_by="officer",
-            is_demo=is_demo,
-            generated_at_ist=datetime.now(ist).isoformat(),
-        ))
-        db.add(AuditLogORM(
-            id=f"audit-{report_id}-{datetime.now(ist).strftime('%Y%m%d%H%M%S%f')}",
-            case_id=req.case_id,
-            actor_id="officer",
-            actor_role="Lead Investigator",
-            client_ip="0.0.0.0",
-            action="EXPORT_PDF",
-            target_hash_or_id=pdf_hash,
-            timestamp_ist=datetime.now(ist).isoformat(),
-        ))
+        db.add(
+            GeneratedReport(
+                report_id=report_id,
+                case_id=req.case_id,
+                pdf_sha256=pdf_hash,
+                generated_by=user["email"],
+                is_demo=False,
+                generated_at_ist=generated_utc,
+            )
+        )
         db.commit()
-    except Exception as e:
+    except Exception:
         db.rollback()
-        print("Sec 63(4) ledger write skipped:", e)
+        raise
     finally:
         db.close()
 
+    # The ledger entry binds the served bytes to the trail. Written after the
+    # document exists; if the export failed, nothing is claimed.
+    add_audit(
+        req.case_id,
+        user["email"],
+        user["role"],
+        "EXPORT_PDF",
+        f"report={report_id} sha256={pdf_hash} evidence={len(files)}",
+        client_ip=request.client.host if request.client else "",
+    )
+
+    filename = _SAFE_ID.sub("_", req.case_id)[:80]
     return StreamingResponse(
         io.BytesIO(pdf_bytes),
         media_type="application/pdf",
-        headers={"Content-Disposition": f"attachment; filename={req.case_id}_sec63_dossier.pdf"},
+        headers={"Content-Disposition": f'attachment; filename="{filename}_sec63_dossier.pdf"'},
     )

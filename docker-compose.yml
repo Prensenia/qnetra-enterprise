@@ -19,7 +19,8 @@ services:
     image: neo4j:5.15-community
     environment:
       NEO4J_AUTH: neo4j/qnetra_neo4j_secure_2026
-      NEO4J_dbms_default__timezone: Asia/Kolkata
+      # Neo4j 5 rejects dbms.default_timezone (removed in 5.x).
+      NEO4J_db_temporal_timezone: Asia/Kolkata
       TZ: Asia/Kolkata
     ports: ["7474:7474", "7687:7687"]
     volumes: [neodata:/data]
