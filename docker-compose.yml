@@ -5,9 +5,11 @@ services:
     environment:
       POSTGRES_DB: qnetra_enterprise
       POSTGRES_USER: qnetra_admin
-      POSTGRES_PASSWORD: qnetra_pg_secure_2026
+      # No default. Compose stops with a clear message when .env does not set it.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       TZ: Asia/Kolkata
-    ports: ["5432:5432"]
+    # Dev port on loopback only: the password is not the only control.
+    ports: ["127.0.0.1:5432:5432"]
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U qnetra_admin"]
@@ -18,21 +20,21 @@ services:
   neo4j:
     image: neo4j:5.15-community
     environment:
-      NEO4J_AUTH: neo4j/qnetra_neo4j_secure_2026
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:?set NEO4J_PASSWORD in .env}
       # Neo4j 5 rejects dbms.default_timezone (removed in 5.x).
       NEO4J_db_temporal_timezone: Asia/Kolkata
       TZ: Asia/Kolkata
-    ports: ["7474:7474", "7687:7687"]
+    ports: ["127.0.0.1:7474:7474", "127.0.0.1:7687:7687"]
     volumes: [neodata:/data]
     healthcheck:
-      test: ["CMD", "cypher-shell", "-u", "neo4j", "-p", "qnetra_neo4j_secure_2026", "RETURN 1"]
+      test: ["CMD-SHELL", "cypher-shell -u neo4j -p \"$${NEO4J_AUTH#neo4j/}\" 'RETURN 1'"]
       interval: 10s
       timeout: 5s
       retries: 5
 
   backend:
     build: ./backend
-    ports: ["8000:8000"]
+    ports: ["127.0.0.1:8000:8000"]
     env_file: .env
     environment:
       TZ: Asia/Kolkata
@@ -49,7 +51,7 @@ services:
 
   frontend:
     build: ./frontend
-    ports: ["3000:3000"]
+    ports: ["127.0.0.1:3000:3000"]
     environment:
       NEXT_PUBLIC_API_URL: http://localhost:8000
       TZ: Asia/Kolkata

@@ -36,16 +36,20 @@ POSTGRES_HOST = os.getenv("POSTGRES_HOST", "localhost")
 POSTGRES_PORT = int(os.getenv("POSTGRES_PORT", "5432"))
 POSTGRES_DB = os.getenv("POSTGRES_DB", "qnetra_enterprise")
 POSTGRES_USER = os.getenv("POSTGRES_USER", "qnetra_admin")
-POSTGRES_PASSWORD = os.getenv("POSTGRES_PASSWORD", "qnetra_pg_secure_2026")
+POSTGRES_PASSWORD = os.getenv("POSTGRES_PASSWORD", "")
+# No default password: a shared default in a committed file is a published
+# credential. Local dev and Compose pass it in, and production refuses to start
+# without it.
+TRUSTED_PROXY_CIDRS = os.getenv("TRUSTED_PROXY_CIDRS", "127.0.0.1/32,::1/128")
 
 
 def _normalise_driver(url: str) -> str:
     """Accept the URLs providers hand out (Neon/Render/Fly/Heroku) and force the
     psycopg2 driver, because that is the one in requirements.txt."""
     if url.startswith("postgres://"):
-        url = "postgresql://" + url[len("postgres://"):]
+        url = "postgresql://" + url[len("postgres://") :]
     if url.startswith("postgresql://"):
-        url = "postgresql+psycopg2://" + url[len("postgresql://"):]
+        url = "postgresql+psycopg2://" + url[len("postgresql://") :]
     return url
 
 
@@ -56,8 +60,7 @@ def _database_url() -> str:
     # Managed hosts inject a single URL; everything else composes one from the
     # individual POSTGRES_* values (docker-compose, local dev).
     return (
-        f"postgresql+psycopg2://{quote_plus(POSTGRES_USER)}:{quote_plus(POSTGRES_PASSWORD)}"
-        f"@{POSTGRES_HOST}:{POSTGRES_PORT}/{POSTGRES_DB}"
+        f"postgresql+psycopg2://{quote_plus(POSTGRES_USER)}:{quote_plus(POSTGRES_PASSWORD)}@{POSTGRES_HOST}:{POSTGRES_PORT}/{POSTGRES_DB}"
     )
 
 
@@ -68,11 +71,12 @@ if IS_PRODUCTION:
     _problems = []
     if not USING_EXPLICIT_DATABASE_URL and POSTGRES_HOST in {"localhost", "127.0.0.1", "::1"}:
         _problems.append(
-            "DATABASE_URL (or POSTGRES_HOST) must point at a real Postgres server; "
-            "the localhost default would silently write to nowhere"
+            "DATABASE_URL (or POSTGRES_HOST) must point at a real Postgres server; the localhost default would silently write to nowhere"
         )
     if JWT_SECRET_KEY == _DEFAULT_JWT_SECRET:
         _problems.append("JWT_SECRET_KEY must be set to a unique secret")
+    if not USING_EXPLICIT_DATABASE_URL and not POSTGRES_PASSWORD:
+        _problems.append("POSTGRES_PASSWORD must be set (there is no default password)")
     if _problems:
         raise RuntimeError("Q-Netra production configuration invalid: " + "; ".join(_problems))
 
