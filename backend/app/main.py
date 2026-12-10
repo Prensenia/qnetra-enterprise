@@ -1,31 +1,36 @@
+import os
+import sys
+from contextlib import asynccontextmanager
+
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+
 from .config import CORS_ORIGINS
 from .routers import auth, ingest, onchain, analyze, dashboard, cases, settings, health, vasp, citizen, officer, forensics, reporting
+from .store import bootstrap
 
-app = FastAPI(title="Q-Netra Enterprise Suite", version="1.0.0")
 
-
-@app.on_event("startup")
-def startup_seed():
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Migrations and seeding belong to the app start, not to the import of a
+    # module: a linter or a test collector must not migrate the database.
+    bootstrap()
     # Neo4j is optional and is not part of the deployed pilot (graph reads fall
     # back to the case data). The driver retries an absent server with backoff,
     # which used to stall boot by tens of seconds and could trip the platform
     # health check, so seeding is opt-in.
-    import os
+    if os.getenv("QNETRA_SEED_NEO4J", "").strip().lower() in {"1", "true", "yes"}:
+        try:
+            sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
+            import seed_neo4j
 
-    if os.getenv("QNETRA_SEED_NEO4J", "").strip().lower() not in {"1", "true", "yes"}:
-        return
-    try:
-        import sys
+            seed_neo4j.main()
+        except Exception as e:
+            print("Neo4j seed skipped:", e)
+    yield
 
-        sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
-        import seed_neo4j
 
-        seed_neo4j.main()
-    except Exception as e:
-        print("Neo4j seed skipped:", e)
-
+app = FastAPI(title="Q-Netra Enterprise Suite", version="1.0.0", lifespan=lifespan)
 
 # Only known front-end origins. A wildcard with credentials lets any website call
 # a police API; tokens travel in the Authorization header, so credentials are off.
