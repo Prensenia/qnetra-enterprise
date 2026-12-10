@@ -89,10 +89,10 @@ ${DISCLAIMER}`
         <button onClick={() => setLang('hi')} className={`px-2 py-1 rounded ${lang==='hi' ? 'bg-cyan text-black' : 'border border-edge'}`}>हिंदी</button>
       </div>
       <div className="text-slate-300 leading-relaxed">{lang === 'en' ? summaryEn : summaryHi}</div>
-      <div className="text-[11px] text-slate-400">
+      <div className="text-xs text-slate-400">
         Generated from the entities and hops currently loaded. Count it, then check it against the graph before quoting it in a notice.
       </div>
-      <div className="border border-edge rounded p-2 text-[11px] text-slate-400 space-y-1">
+      <div className="border border-edge rounded p-2 text-xs text-slate-400 space-y-1">
         <div className="font-bold text-cyan">Statutory basis — MHA / I4C CFCFRMS SOP</div>
         <div>• Section 168 read with Section 94 BNSS, 2023 — immediate bank lien / production of records.</div>
         <div>• Section 106(1) BNSS, 2023 — restoration of property to the victim.</div>
@@ -102,7 +102,7 @@ ${DISCLAIMER}`
         <button onClick={copyNotice} className="px-2 py-1 border border-edge rounded">Copy Notice</button>
         <button onClick={downloadNotice} className="px-2 py-1 border border-edge rounded">Download .txt Notice</button>
       </div>
-      <div className="text-[11px] text-slate-400 border-t border-edge pt-2">
+      <div className="text-xs text-slate-400 border-t border-edge pt-2">
         Mandatory Statutory Notice: {DISCLAIMER} All actions must be reviewed by the Investigating Officer before dispatch.
       </div>
     </div>

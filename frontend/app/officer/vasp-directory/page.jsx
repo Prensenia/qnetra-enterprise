@@ -35,16 +35,16 @@ export default function VaspDirectoryPage() {
           <div key={v.name} className="min-w-0 bg-panel border border-edge rounded p-4 space-y-1">
             <div className="flex justify-between items-start gap-2">
               <div className="font-bold text-cyan min-w-0 break-words">{v.name}</div>
-              <span className={`text-[10px] px-2 py-0.5 rounded border ${TIER_CLASS[v.risk_tier] || TIER_CLASS.MEDIUM}`}>{v.risk_tier || 'MEDIUM'}</span>
+              <span className={`text-xs px-2 py-0.5 rounded border ${TIER_CLASS[v.risk_tier] || TIER_CLASS.MEDIUM}`}>{v.risk_tier || 'MEDIUM'}</span>
             </div>
             <div className={`text-xs ${v.fiu_registered ? 'text-emerald-400' : 'text-red-400'}`}>
               {v.fiu_registered ? `FIU-IND Registered (${v.re_id})` : 'FIU-IND: Not Registered'}
             </div>
-            {v.fiu_status && <div className="text-[11px] text-slate-400 break-words">{v.fiu_status}</div>}
+            {v.fiu_status && <div className="text-xs text-slate-400 break-words">{v.fiu_status}</div>}
             <div className="text-xs text-slate-400 break-words">Nodal compliance: {v.lea_email}</div>
             <div className="text-xs text-slate-400">Sec 94 BNSS freeze SLA: {v.freeze_sla}</div>
             <div className="text-xs text-slate-400">KYC: {v.kyc}</div>
-            {v.notes && <div className="text-[11px] text-slate-400 pt-1 border-t border-edge">{v.notes}</div>}
+            {v.notes && <div className="text-xs text-slate-400 pt-1 border-t border-edge">{v.notes}</div>}
           </div>
         ))}
       </div>

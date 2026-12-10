@@ -227,7 +227,7 @@ Sandbox dataset — 2026 pilot records. Ingestion, scoring and notice generation
             <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search..." className="bg-obsidian border border-edge rounded px-3 py-1 text-xs" />
             <button
               onClick={() => setSortByExposure(v => !v)}
-              className={`px-2 py-1 rounded border text-[11px] ${sortByExposure ? 'border-cyan text-cyan bg-cyan/10' : 'border-edge text-slate-300'}`}
+              className={`px-2 py-1 rounded border text-xs ${sortByExposure ? 'border-cyan text-cyan bg-cyan/10' : 'border-edge text-slate-300'}`}
             >
               Sort by ₹ Exposure {sortByExposure ? '↓' : ''}
             </button>
@@ -238,7 +238,7 @@ Sandbox dataset — 2026 pilot records. Ingestion, scoring and notice generation
             <button
               key={c}
               onClick={() => setChip(c)}
-              className={`px-2 py-0.5 rounded-full border text-[11px] whitespace-nowrap ${chip === c ? 'border-cyan bg-cyan/10 text-cyan' : 'border-edge text-slate-400'}`}
+              className={`px-2 py-0.5 rounded-full border text-xs whitespace-nowrap ${chip === c ? 'border-cyan bg-cyan/10 text-cyan' : 'border-edge text-slate-400'}`}
             >
               {c}
             </button>
@@ -323,7 +323,7 @@ function RiskTiers({ queue }) {
           </div>
         </div>
       ))}
-      <div className="text-[11px] text-slate-400 pt-1 border-t border-edge">
+      <div className="text-xs text-slate-400 pt-1 border-t border-edge">
         {rows.reduce((n, r) => n + r.cases, 0)} open cases · ₹{(rows.reduce((n, r) => n + r.volume, 0) / 10000000).toFixed(2)} Cr in scope
       </div>
     </div>
@@ -333,8 +333,8 @@ function RiskTiers({ queue }) {
 function CompliancePill({ title, detail, href }) {
   const body = (
     <>
-      <div className="text-[11px] font-bold text-cyan">{title}</div>
-      <div className="text-[10px] text-slate-400 leading-4">{detail}</div>
+      <div className="text-xs font-bold text-cyan">{title}</div>
+      <div className="text-xs text-slate-400 leading-4">{detail}</div>
     </>
   )
   const className = 'bg-panel border border-edge rounded px-2.5 py-2 hover:border-cyan/60 transition-colors'
@@ -367,11 +367,11 @@ function PilotRoi({ avgExposure }) {
       <div className="flex justify-between items-start flex-wrap gap-2">
         <div>
           <h2 className="text-sm font-bold">Illustrative District Cyber Cell Pilot Model</h2>
-          <p className="text-[11px] text-slate-400 mt-0.5">
+          <p className="text-xs text-slate-400 mt-0.5">
             Avg case exposure from the live queue: <span className="font-mono text-slate-300">{inr(avgExposure)}</span>
           </p>
         </div>
-        <span className="text-[10px] px-2 py-0.5 rounded border border-cyan/40 text-cyan">Illustrative pilot model — parameters adjustable by jury</span>
+        <span className="text-xs px-2 py-0.5 rounded border border-cyan/40 text-cyan">Illustrative pilot model — parameters adjustable by jury</span>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 mt-3">
@@ -394,7 +394,7 @@ function PilotRoi({ avgExposure }) {
 function Slider({ label, value, display, min, max, step, onChange }) {
   return (
     <label className="block">
-      <div className="flex justify-between text-[11px] text-slate-400">
+      <div className="flex justify-between text-xs text-slate-400">
         <span>{label}</span>
         <span className="font-mono text-cyan">{display}</span>
       </div>
@@ -414,9 +414,9 @@ function Slider({ label, value, display, min, max, step, onChange }) {
 function Stat({ label, value, formula }) {
   return (
     <div className="bg-obsidian border border-edge rounded px-3 py-2">
-      <div className="text-[10px] text-slate-400">{label}</div>
+      <div className="text-xs text-slate-400">{label}</div>
       <div className="text-lg font-bold text-cyan">{value}</div>
-      <div className="text-[10px] font-mono text-slate-400">{formula}</div>
+      <div className="text-xs font-mono text-slate-400">{formula}</div>
     </div>
   )
 }

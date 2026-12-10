@@ -341,4 +341,3 @@ export async function createCitizenCase(payload = {}, files = []) {
     return { case_id: record.case_id, case: record, demo: true }
   }
 }
-

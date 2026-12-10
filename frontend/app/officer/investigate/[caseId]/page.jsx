@@ -230,7 +230,7 @@ export default function InvestigatePage() {
         <button onClick={exportPdf} className="px-3 py-1 bg-panel border border-edge rounded text-sm">Sec 63(4) BSA Dossier — Issue from server</button>
         <SearchFilterBar onFilter={setFilter} />
         {filter && (
-          <span className="text-[11px] text-slate-400">
+          <span className="text-xs text-slate-400">
             Filtered: {view.nodes.length}/{nodes.length} nodes · {view.edges.length}/{edges.length} hops
             <button onClick={() => setFilter(null)} className="ml-2 text-cyan underline">Reset</button>
           </span>
@@ -240,20 +240,20 @@ export default function InvestigatePage() {
         <aside className="col-span-3 min-w-0 border-r border-edge p-3 overflow-y-auto overflow-x-hidden min-h-0 space-y-4">
           <Narrator screen="investigate" />
           <div>
-            <label className="flex items-center justify-center gap-2 w-full px-2 py-1.5 text-[11px] border border-dashed border-edge rounded cursor-pointer text-slate-300 hover:border-cyan hover:text-cyan">
+            <label className="flex items-center justify-center gap-2 w-full px-2 py-1.5 text-xs border border-dashed border-edge rounded cursor-pointer text-slate-300 hover:border-cyan hover:text-cyan">
               Attach bank statement (CSV)
               <input type="file" accept=".csv" onChange={async e => { const f = e.target.files?.[0]; if (!f) return; try { await ingestAndSeal(f); toast.success('Statement hashed and recorded in the server ledger') } catch (err) { toast.error(`Ingest failed — ${String(err?.message || err).slice(0, 90)}`) } }} className="hidden" />
             </label>
             <button
               onClick={loadSampleCsv}
-              className="mt-2 w-full px-2 py-1 text-[11px] border border-cyan/50 text-cyan rounded hover:bg-cyan/10"
+              className="mt-2 w-full px-2 py-1 text-xs border border-cyan/50 text-cyan rounded hover:bg-cyan/10"
               title="Hash a realistic SBI cyber-fraud statement with Web Crypto and load it into the graph"
             >
               Load Sample SBI Fraud CSV (Demo)
             </button>
-            {hash && <div className="text-[11px] text-emerald-400 mt-1">[✓] SHA-256 {hash.slice(0,12)}…</div>}
+            {hash && <div className="text-xs text-emerald-400 mt-1">[✓] SHA-256 {hash.slice(0,12)}…</div>}
             {mapped.length > 0 && (
-              <div className="mt-2 max-h-32 overflow-auto text-[11px] [&_td]:whitespace-nowrap [&_td]:pr-2">
+              <div className="mt-2 max-h-32 overflow-auto text-xs [&_td]:whitespace-nowrap [&_td]:pr-2">
                 <table className="w-full">
                   <thead><tr><th>UTR</th><th>Amount</th><th>Time</th><th>Bank</th></tr></thead>
                   <tbody>
@@ -293,7 +293,7 @@ export default function InvestigatePage() {
         <div className="fixed inset-0 z-50 bg-black/80 flex flex-col p-4" role="dialog" aria-modal="true" aria-label="Section 63(4) BSA dossier preview">
           <div className="flex items-center gap-2 flex-wrap mb-2">
             <span className="text-sm font-bold text-cyan min-w-0 truncate">Sec 63(4) BSA dossier — {caseId}</span>
-            <span className="text-[11px] text-slate-400">Part A (IO) · Part B (examiner) · SHA-256 re-verified from stored evidence</span>
+            <span className="text-xs text-slate-400">Part A (IO) · Part B (examiner) · SHA-256 re-verified from stored evidence</span>
             <div className="ml-auto flex gap-2">
               <a href={dossier.url} download={dossier.filename} className="px-3 py-1 bg-panel border border-edge rounded text-xs">Download PDF</a>
               <button onClick={closeDossier} className="px-3 py-1 bg-critical text-white rounded text-xs">Close</button>

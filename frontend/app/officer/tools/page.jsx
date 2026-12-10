@@ -133,7 +133,7 @@ function RiskScorer() {
           </div>
           <div className="space-y-1.5">
             {Object.entries(breakdown).map(([k, v]) => (
-              <div key={k} className="flex items-center gap-2 text-[11px]">
+              <div key={k} className="flex items-center gap-2 text-xs">
                 <span className="w-44 shrink-0 text-slate-400 capitalize">{k.replace(/_/g, ' ')}</span>
                 <span className="flex-1 h-1.5 bg-obsidian rounded overflow-hidden">
                   <span className="block h-full bg-cyan" style={{ width: `${Math.min(100, (Number(v) / 20) * 100)}%` }} />
@@ -143,11 +143,11 @@ function RiskScorer() {
             ))}
           </div>
           {(result.risk_reasons || []).slice(0, 4).map((r, i) => (
-            <div key={i} className="text-[11px] text-slate-300">
+            <div key={i} className="text-xs text-slate-300">
               <span className="text-critical font-semibold">{r.rule}</span> — {r.description}
             </div>
           ))}
-          {result.fiu_status && <div className="text-[11px] text-amber-300">{result.fiu_status}</div>}
+          {result.fiu_status && <div className="text-xs text-amber-300">{result.fiu_status}</div>}
         </div>
       )}
     </div>
@@ -274,7 +274,7 @@ export default function OfficerTools() {
             </label>
             <button onClick={webhook} className="px-3 py-2 bg-panel border border-edge rounded text-sm">Simulate Live Webhook</button>
             <button onClick={downloadSample} className="px-3 py-2 text-cyan text-sm underline">Download sample statement</button>
-            <span className="text-[11px] text-slate-400 ml-auto font-mono">100% client-side · no upload</span>
+            <span className="text-xs text-slate-400 ml-auto font-mono">100% client-side · no upload</span>
           </div>
 
           {report && (
@@ -287,10 +287,10 @@ export default function OfficerTools() {
                 <span className={report.rejected.length ? 'text-red-300' : 'text-slate-400'}>{report.rejected.length} rows rejected</span>
                 {report.headerRow &&                 <span className="text-slate-400"> · header at line {report.headerRow}</span>}
               </div>
-              <div className="text-[11px] font-mono text-slate-400 break-all">SHA-256 {report.sha256}</div>
+              <div className="text-xs font-mono text-slate-400 break-all">SHA-256 {report.sha256}</div>
               {report.error && <div className="text-xs text-red-300">{report.error}</div>}
               {report.accepted.length > 0 && (
-                <table className="w-full text-[11px]">
+                <table className="w-full text-xs">
                   <thead><tr className="text-slate-400 text-left"><th className="py-1">UTR</th><th>Amount</th><th>Timestamp (IST)</th><th>Bank</th></tr></thead>
                   <tbody className="[&>tr>td]:py-1 [&>tr]:border-t [&>tr]:border-edge">
                     {report.accepted.slice(0, 4).map(r => (
@@ -305,7 +305,7 @@ export default function OfficerTools() {
                 </table>
               )}
               {report.rejected.length > 0 && (
-                <table className="w-full text-[11px]">
+                <table className="w-full text-xs">
                   <thead><tr className="text-slate-400 text-left"><th className="py-1 w-16">Row</th><th>Reason</th></tr></thead>
                   <tbody className="[&>tr>td]:py-1 [&>tr]:border-t [&>tr]:border-edge">
                     {report.rejected.map(r => (
@@ -315,7 +315,7 @@ export default function OfficerTools() {
                 </table>
               )}
               {report.accepted.length > 0 && (
-                <div className="text-[11px] text-emerald-300">
+                <div className="text-xs text-emerald-300">
                   [✓] {report.accepted.length} rows validated and sealed into the chain — open the Command Dashboard ledger to see the recomputed chain.
                 </div>
               )}
@@ -339,7 +339,7 @@ export default function OfficerTools() {
               ))}
             </tbody>
           </table>
-          <p className="text-[11px] text-slate-400 mt-2">70+ CRITICAL · 45–69 HIGH · 25–44 MEDIUM · below 25 LOW. Tier sets the escalation path and what the dossier may claim.</p>
+          <p className="text-xs text-slate-400 mt-2">70+ CRITICAL · 45–69 HIGH · 25–44 MEDIUM · below 25 LOW. Tier sets the escalation path and what the dossier may claim.</p>
         </div>
       </div>
     </div>

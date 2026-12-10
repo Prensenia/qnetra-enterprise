@@ -68,7 +68,7 @@ export default function AuditTrailTable({ caseId }) {
             <div className="text-slate-400">{entry.timestamp_utc} UTC · {entry.role || 'role not recorded'}</div>
             <div className="text-slate-400 font-mono break-all">hash: {String(entry.payload_sha256 || '').slice(0, 24)}…</div>
             <div className="text-slate-400 font-mono break-all">prev: {String(entry.prev_hash || '').slice(0, 24)}…</div>
-            <div className={`text-[10px] ${entryOk ? 'text-emerald-400' : 'text-red-400'}`}>
+            <div className={`text-xs ${entryOk ? 'text-emerald-400' : 'text-red-400'}`}>
               {entryOk ? '[✓] digest recomputed, link matches' : '[!] digest or link mismatch'}
             </div>
           </div>
@@ -81,7 +81,7 @@ export default function AuditTrailTable({ caseId }) {
         <div className="pt-1">
           <div className="text-slate-300 font-medium">{evidence.length} evidence object{evidence.length === 1 ? '' : 's'} on file</div>
           {evidence.map(e => (
-            <div key={e.id} className="text-slate-400 font-mono break-all text-[10px]">
+            <div key={e.id} className="text-slate-400 font-mono break-all text-xs">
               {e.filename} — {String(e.sha256 || '').slice(0, 16)}… — {e.size_bytes ?? '?'} bytes
             </div>
           ))}
@@ -89,16 +89,16 @@ export default function AuditTrailTable({ caseId }) {
       )}
 
       <div className="flex gap-2 mt-2">
-        <button onClick={load} disabled={loading} className="px-2 py-1 border border-edge rounded text-[10px] disabled:opacity-50">
+        <button onClick={load} disabled={loading} className="px-2 py-1 border border-edge rounded text-xs disabled:opacity-50">
           {loading ? 'Verifying…' : 'Verify Chain'}
         </button>
-        <button onClick={exportJson} className="px-2 py-1 border border-edge rounded text-[10px]">Export Audit JSON</button>
+        <button onClick={exportJson} className="px-2 py-1 border border-edge rounded text-xs">Export Audit JSON</button>
       </div>
 
-      <div className={`text-[10px] pt-2 border-t border-edge ${badgeClass}`}>
+      <div className={`text-xs pt-2 border-t border-edge ${badgeClass}`}>
         {badge}
       </div>
-      <div className="text-[10px] text-slate-400 mt-1">
+      <div className="text-xs text-slate-400 mt-1">
         The hashes come from the server. Each entry commits to the one before it: SHA-256 over <span className="font-mono">prev|id|case|actor|role|ip|timestamp|action|details</span>. This page recomputes every digest and every link, so an edited or reordered entry is reported at its index.
       </div>
     </div>

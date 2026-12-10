@@ -280,12 +280,12 @@ const GraphCanvas = forwardRef(function GraphCanvas({ nodes, edges, onNodeSelect
   return (
     <div className="relative w-full h-full min-h-[400px] flex flex-col">
       {nodes.length > 0 && (
-        <label className="px-2 pt-1 pb-1 text-[11px] text-slate-400 flex items-center gap-2 shrink-0">
+        <label className="px-2 pt-1 pb-1 text-xs text-slate-400 flex items-center gap-2 shrink-0">
           <span>Entities</span>
           <select
             value={selectedId || ''}
             onChange={e => e.target.value && onNodeSelect && onNodeSelect(e.target.value)}
-            className="bg-obsidian border border-edge rounded px-2 py-0.5 text-[11px] text-slate-200 max-w-[60%]"
+            className="bg-obsidian border border-edge rounded px-2 py-0.5 text-xs text-slate-200 max-w-[60%]"
             aria-label="Select a graph entity to inspect"
           >
             <option value="">Select an entity…</option>
@@ -303,7 +303,7 @@ const GraphCanvas = forwardRef(function GraphCanvas({ nodes, edges, onNodeSelect
       </div>
       {/* Legend is a real footer row, not an overlay: it can never sit on top of
           a node or an edge dilution label at any viewport width. */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2 py-1.5 border-t border-edge bg-panel/80 text-[11px] leading-4 text-slate-300 shrink-0">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2 py-1.5 border-t border-edge bg-panel/80 text-xs leading-4 text-slate-300 shrink-0">
         <div className="font-bold text-slate-200">Legend</div>
         {LEGEND.map(([label, key]) => (
           <div key={key} className="flex items-center gap-1">

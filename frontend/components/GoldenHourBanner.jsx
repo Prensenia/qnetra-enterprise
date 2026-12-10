@@ -41,7 +41,7 @@ export default function GoldenHourBanner({ compact = false, incidentTime = '', l
 
   if (compact) {
     return (
-      <div className={`flex items-center gap-2 px-2 py-1 rounded border text-[10px] ${tone}`}>
+      <div className={`flex items-center gap-2 px-2 py-1 rounded border text-xs ${tone}`}>
         <TimerReset size={12} />
         <span className="font-mono font-bold">{format(left)}</span>
         <a href="tel:1930" className="underline font-bold">1930</a>
@@ -57,7 +57,7 @@ export default function GoldenHourBanner({ compact = false, incidentTime = '', l
         <div>
           <div className="text-xs uppercase tracking-widest opacity-80">{t(lang, 'freezeWindow')}</div>
           <div className="font-mono text-2xl font-bold" aria-live="polite">{format(left)}</div>
-          <div className="text-[11px] opacity-80">
+          <div className="text-xs opacity-80">
             {expired ? t(lang, 'freezeClosed') : t(lang, 'freezeRemaining')}
           </div>
         </div>

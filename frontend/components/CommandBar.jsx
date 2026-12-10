@@ -104,7 +104,7 @@ export default function CommandBar() {
         <Pill label="RPC" state={rpcState} title={health?.rpc_adapter === 'live' ? 'On-chain RPC configured' : 'Fallback simulator — no on-chain RPC configured'} />
       </div>
 
-      <span className="text-[10px] px-2 py-1 border border-edge rounded text-slate-400">{engine}</span>
+      <span className="text-xs px-2 py-1 border border-edge rounded text-slate-400">{engine}</span>
       {lookup && (
         <div className="absolute top-full mt-1 left-1/2 -translate-x-1/2 bg-panel border border-edge rounded p-3 z-50 w-80 max-w-[calc(100vw-2rem)]">
           <div className="text-xs font-bold text-cyan mb-1">Quick Lookup</div>

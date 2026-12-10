@@ -23,7 +23,7 @@ export default function DilutionCalculator() {
         <label>Initial Ratio:</label>
         <input type="number" step="0.01" value={initial} onChange={e=>setInitial(parseFloat(e.target.value))} className="bg-obsidian border border-edge rounded px-2 py-1 w-20" />
       </div>
-      <div className="flex gap-2 text-[10px] text-slate-400">
+      <div className="flex gap-2 text-xs text-slate-400">
         <div className="w-24">Wallet</div>
         <div className="w-20">Pre-balance</div>
         <div className="w-20">Received</div>
@@ -37,12 +37,12 @@ export default function DilutionCalculator() {
       ))}
       <button onClick={addHop} className="px-2 py-1 border border-edge rounded">Add Hop</button>
       <button onClick={calc} className="px-3 py-1 bg-cyan text-black rounded">Calculate</button>
-      <div className="text-[10px] text-slate-400">New Ratio = Dirty Received ÷ Total Balance Post-Receipt</div>
+      <div className="text-xs text-slate-400">New Ratio = Dirty Received ÷ Total Balance Post-Receipt</div>
       <label className="flex items-center gap-1"><input type="checkbox" checked={show} onChange={e=>setShow(e.target.checked)} /> Show Step-by-Step Calculation</label>
       {result && show && (
         <div className="space-y-1">
-          {result.steps.map((s,i) => <div key={i} className="break-words font-mono text-[10px]">{s.wallet_address}: New Ratio = ({s.received_amount} * ratio) / ({s.pre_balance} + {s.received_amount}) = {s.new_ratio.toFixed(4)}</div>)}
-          <div className="text-[10px] text-slate-400">{result.legal_disclaimer}</div>
+          {result.steps.map((s,i) => <div key={i} className="break-words font-mono text-xs">{s.wallet_address}: New Ratio = ({s.received_amount} * ratio) / ({s.pre_balance} + {s.received_amount}) = {s.new_ratio.toFixed(4)}</div>)}
+          <div className="text-xs text-slate-400">{result.legal_disclaimer}</div>
         </div>
       )}
     </div>

@@ -9,7 +9,7 @@
 // The string built here must match `backend/app/audit.py:audit_link` byte for
 // byte, or the two sides would disagree about the same entry.
 
-export const GENESIS = '0'.repeat(64)
+const GENESIS = '0'.repeat(64)
 
 function toHex(buffer) {
   return Array.from(new Uint8Array(buffer)).map(b => b.toString(16).padStart(2, '0')).join('')

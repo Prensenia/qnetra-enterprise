@@ -48,7 +48,7 @@ export function sessionSet(key, value) {
   } catch {}
 }
 
-export function sessionRemove(key) {
+function sessionRemove(key) {
   if (typeof window === 'undefined') return
   const session = storage('session')
   if (!session) return

@@ -57,7 +57,7 @@ export default function RiskInspectorDrawer({ walletId, nodeType, caseId, tainte
     <div className="space-y-3 text-sm">
       <div className="flex items-center justify-between">
         <div className="font-bold text-cyan text-base break-all min-w-0 pr-2">{walletId}</div>
-        <span className={`shrink-0 whitespace-nowrap px-2 py-0.5 rounded text-[10px] border ${isDemo ? 'bg-amber-950 text-amber-300 border-amber-700' : 'bg-emerald-900 text-emerald-300 border-emerald-700'}`}>
+        <span className={`shrink-0 whitespace-nowrap px-2 py-0.5 rounded text-xs border ${isDemo ? 'bg-amber-950 text-amber-300 border-amber-700' : 'bg-emerald-900 text-emerald-300 border-emerald-700'}`}>
           {isDemo ? 'PILOT DATASET' : 'LIVE RISK ENGINE'}
         </span>
       </div>
@@ -75,7 +75,7 @@ export default function RiskInspectorDrawer({ walletId, nodeType, caseId, tainte
         <div className="text-xs text-slate-400">VASP: <span className="text-cyan">{risk.exchange}</span>{risk.risk_tier ? ` • Risk tier: ${risk.risk_tier}` : ''}</div>
       )}
       {!isBankNode && risk.fiu_status && (
-        <div className={`text-[11px] ${String(risk.fiu_status).toLowerCase().includes('registered') ? 'text-emerald-400' : 'text-amber-400'}`}>{risk.fiu_status}</div>
+        <div className={`text-xs ${String(risk.fiu_status).toLowerCase().includes('registered') ? 'text-emerald-400' : 'text-amber-400'}`}>{risk.fiu_status}</div>
       )}
 
       <div className="mt-2">
@@ -91,13 +91,13 @@ export default function RiskInspectorDrawer({ walletId, nodeType, caseId, tainte
       <div className="mt-3">
         <div className="text-xs font-bold text-slate-300 mb-1">Rule-by-Rule Breakdown</div>
         {rules.length === 0 && (
-          <div className="text-[11px] text-slate-400 pb-2">No scoring rule crossed its threshold for this identifier — the score comes only from the node&apos;s position in the trail.</div>
+          <div className="text-xs text-slate-400 pb-2">No scoring rule crossed its threshold for this identifier — the score comes only from the node&apos;s position in the trail.</div>
         )}
         {rules.map((r, i) => (
           <div key={i} className="flex items-center justify-between text-xs py-1 border-b border-edge">
             <div>
               <div className="text-slate-300">{r.name}</div>
-              <div className="text-[11px] text-slate-400">{r.desc}</div>
+              <div className="text-xs text-slate-400">{r.desc}</div>
             </div>
             <span className="font-mono text-amber-400">+{r.score}</span>
           </div>
@@ -118,12 +118,12 @@ export default function RiskInspectorDrawer({ walletId, nodeType, caseId, tainte
             Dispatch BNSS Sec 94 Notice →
           </Link>
         )}
-        <div className="text-[11px] text-slate-400">
+        <div className="text-xs text-slate-400">
           Evidence: {Number(evidenceCount) || 0} objects · {chainOk ? 'Hash chain verified' : 'Hash chain not yet verified'}
         </div>
       </div>
 
-      <div className="text-[11px] text-slate-400 pt-2 border-t border-edge">
+      <div className="text-xs text-slate-400 pt-2 border-t border-edge">
         {risk.legal_disclaimer || DISCLAIMER}
       </div>
     </div>
