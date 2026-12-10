@@ -46,6 +46,8 @@ After this pass the browser is a renderer. It no longer decides truth.
 | evidence hash | re-computed from the blob at export | `app/routers/reporting.py: verified_evidence` |
 | API keys | `sha256(key)` only | `app/store.py: add_api_key` |
 | user identity and role | Postgres row, read per request | `app/auth.py: get_current_user` |
+| client IP | the trusted proxy chain, not the raw header | `app/net.py: client_ip` |
+| intake rate | 5 complaints per IP per hour, 10 uploads per case per hour | `app/ratelimit.py` |
 
 If the frontend and the backend disagree, the backend wins and the frontend
 shows the error.
@@ -136,14 +138,19 @@ as a click.
 
 ## 7. Checks
 
-Backend (from the repo root, venv at `.venv`):
+Every command below was run for this state. Run them from the repo root unless the
+path says otherwise; the venv is at `.venv`.
+
+Backend:
 
 ```bash
 ./.venv/Scripts/python.exe -m ruff check backend
-./.venv/Scripts/python.exe -m ruff format --check <files you changed>
-./.venv/Scripts/python.exe -m pyright
-./.venv/Scripts/python.exe -m vulture app tests --min-confidence 80   # from backend/
-POSTGRES_HOST=localhost ./.venv/Scripts/python.exe -m pytest backend/tests -q
+./.venv/Scripts/python.exe -m ruff format --check backend/app backend/tests
+cd backend
+../.venv/Scripts/python.exe -m pyright                    # basic, whole backend
+../.venv/Scripts/python.exe -m pyright -p pyright-strict.json   # strict: audit, net, ratelimit
+../.venv/Scripts/python.exe -m vulture app tests --min-confidence 80
+POSTGRES_HOST=localhost ../.venv/Scripts/python.exe -m pytest tests -q
 ```
 
 Frontend (from `frontend/`):
@@ -154,17 +161,56 @@ npx knip
 npx next build
 ```
 
-Secrets:
+Security:
 
 ```bash
 gitleaks dir . --config .gitleaks.toml --redact
+semgrep scan --config p/python --config p/javascript --config p/ci --metrics off
 ```
 
-`ruff format --check` over the whole `backend/app` still reports old files this
-pass did not touch. Format only files you change.
+`pytest` needs a live Postgres on `localhost`; the DB-bound tests skip when it is
+absent, so a green run with skips does **not** prove the export path.
 
-`pytest` needs a live Postgres on `localhost`; the tests skip the DB-bound cases
-when it is absent, so a green run with skips does **not** prove the export path.
+## 7a. Repo tooling
+
+| file | what it does |
+|---|---|
+| `AGENTS.md` | the rules for a change here: scope, dead code, types, evidence, git |
+| `CONTRIBUTING.md` | run, test, check and commit steps |
+| `CODEOWNERS` | review owners, with the evidence and audit paths called out |
+| `.pre-commit-config.yaml` | ruff, ruff-format, pyright strict, detect-secrets, gitleaks, codespell, trailing whitespace, end-of-file |
+| `.codespellrc` + `.codespell-ignore` | spell check settings and the domain words it must not "fix" |
+| `commitlint.config.mjs` + `.githooks/commit-msg` | Conventional Commits, enforced without Node |
+| `.editorconfig` | LF, final newline, 4 spaces for Python, 2 for the rest |
+| `backend/pyproject.toml` | ruff (line 140, `E4/E7/E9/F`) and pyright (basic) and pytest paths |
+| `backend/pyright-strict.json` | pyright `strict` for `audit.py`, `net.py`, `ratelimit.py` |
+| `frontend/.prettierrc` | the style the code already uses (no semis, single quotes, 140 cols) |
+| `.gitleaks.toml` | secret scan; dependency trees, `.env` and evidence blobs excluded |
+| `.github/workflows/ci.yml` | the same checks on push and pull request, with Postgres |
+| `.github/dependabot.yml` | weekly grouped updates for pip, npm, actions and docker |
+
+Turn the commit hook on once per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+The full-backend pyright check is **not** a pre-commit hook: the hook has its own
+Python environment and cannot import FastAPI, SQLAlchemy or httpx. It runs from the
+project venv and in CI. The strict check does run in the hook.
+
+## 7b. Counts
+
+| severity | rows | fixed | open | won't fix |
+|---|---|---|---|---|
+| critical | 7 | 7 | 0 | 0 |
+| high | 22 | 22 | 0 | 0 |
+| medium | 23 | 22 | 0 | 1 (M11) |
+| low | 15 | 12 | 2 (F-32, F-36) | 1 (L5) |
+| **total** | **67** | **63** | **2** | **2** |
+
+`docs/FIX_PLAN.md` carries the status of every row, and the reason on each row that
+is not fixed.
 
 ---
 
@@ -181,14 +227,23 @@ export path or the digest.
 
 ## 9. Still open
 
-Medium and low rows in `docs/FIX_PLAN.md` are open by design. The ones that
-matter most:
+Four rows are not fixed. Each reason is on the row in `docs/FIX_PLAN.md`.
 
-* F-18 `--forwarded-allow-ips='*'` — real IPs can be spoofed unless the platform
-  proxy range is set.
-* F-19 citizen intake has no rate limit.
-* F-27 shared default DB password in `docker-compose.yml`; ports published on
-  all interfaces for local use.
-* M11 the frontend is JavaScript with `checkJs`, not TypeScript.
-* L1 `next@14.2.5` advisory — upgrade before the next deploy.
-* L5 no paging or saved filters in the case list.
+* **F-32** correlations scan every case on each request. Fixing it needs a node
+  index kept in step with the JSON store on every save, plus a benchmark.
+* **F-36** the login throttle is per process. A shared window needs a table and a
+  migration. `fly.toml` keeps one machine, so it is correct today.
+* **M11 won't fix** the frontend is JavaScript with `checkJs`, not TypeScript.
+  Converting about 60 files is a rewrite, not a fix.
+* **L5 won't fix** no paging or saved filters in the case list. The audit
+  endpoints now take a `limit`; the queue is a product decision.
+
+Limits that are known and accepted:
+
+* The rate limiter is per process (see F-36).
+* `TRUSTED_PROXY_CIDRS` must name the platform proxy on a real deploy; the
+  default trusts only loopback, so a misconfigured proxy records the proxy IP.
+* `ruff` runs `E4/E7/E9/F` only. Widening to isort/bugbear/pyupgrade touches every
+  backend file, so it is a separate change.
+* The Section 63(4) PDF carries the fields listed in section 4 and the BSA
+  wording; legal review of the wording is still required.
