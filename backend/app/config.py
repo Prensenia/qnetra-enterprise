@@ -1,12 +1,34 @@
 import os
+from urllib.parse import quote_plus
+
 from dotenv import load_dotenv
 
 load_dotenv()
 
 APP_ENV = os.getenv("APP_ENV", "development")
+IS_PRODUCTION = APP_ENV.strip().lower() in {"production", "prod"}
 TZ = os.getenv("TZ", "Asia/Kolkata")
 AWS_REGION = os.getenv("AWS_REGION", "ap-south-1")
-JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "cybernautics-qnetra-super-secret-jwt-key-2026")
+PORT = int(os.getenv("PORT", "8000"))
+MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "25"))
+# Neo4j is optional. When it is off (the deployed pilot) no request may wait on a
+# driver connection attempt.
+USE_NEO4J = os.getenv("QNETRA_USE_NEO4J", "").strip().lower() in {"1", "true", "yes"}
+HOSTING_LOCATION = os.getenv("HOSTING_LOCATION", "India")
+CORS_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv(
+        "CORS_ORIGINS",
+        "http://localhost:3000,http://127.0.0.1:3000,https://qnetra-enterprise.vercel.app",
+    ).split(",")
+    if origin.strip()
+]
+
+# The demo shipped a hardcoded fallback signing key. On a public deploy that is
+# an authentication bypass (anyone can mint an officer token), so production
+# refuses to boot unless a unique secret is supplied.
+_DEFAULT_JWT_SECRET = "cybernautics-qnetra-super-secret-jwt-key-2026"
+JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY") or _DEFAULT_JWT_SECRET
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRE_MINUTES = 60 * 24
 
@@ -15,6 +37,44 @@ POSTGRES_PORT = int(os.getenv("POSTGRES_PORT", "5432"))
 POSTGRES_DB = os.getenv("POSTGRES_DB", "qnetra_enterprise")
 POSTGRES_USER = os.getenv("POSTGRES_USER", "qnetra_admin")
 POSTGRES_PASSWORD = os.getenv("POSTGRES_PASSWORD", "qnetra_pg_secure_2026")
+
+
+def _normalise_driver(url: str) -> str:
+    """Accept the URLs providers hand out (Neon/Render/Fly/Heroku) and force the
+    psycopg2 driver, because that is the one in requirements.txt."""
+    if url.startswith("postgres://"):
+        url = "postgresql://" + url[len("postgres://"):]
+    if url.startswith("postgresql://"):
+        url = "postgresql+psycopg2://" + url[len("postgresql://"):]
+    return url
+
+
+def _database_url() -> str:
+    explicit = (os.getenv("DATABASE_URL") or "").strip()
+    if explicit:
+        return _normalise_driver(explicit)
+    # Managed hosts inject a single URL; everything else composes one from the
+    # individual POSTGRES_* values (docker-compose, local dev).
+    return (
+        f"postgresql+psycopg2://{quote_plus(POSTGRES_USER)}:{quote_plus(POSTGRES_PASSWORD)}"
+        f"@{POSTGRES_HOST}:{POSTGRES_PORT}/{POSTGRES_DB}"
+    )
+
+
+USING_EXPLICIT_DATABASE_URL = bool((os.getenv("DATABASE_URL") or "").strip())
+DATABASE_URL = _database_url()
+
+if IS_PRODUCTION:
+    _problems = []
+    if not USING_EXPLICIT_DATABASE_URL and POSTGRES_HOST in {"localhost", "127.0.0.1", "::1"}:
+        _problems.append(
+            "DATABASE_URL (or POSTGRES_HOST) must point at a real Postgres server; "
+            "the localhost default would silently write to nowhere"
+        )
+    if JWT_SECRET_KEY == _DEFAULT_JWT_SECRET:
+        _problems.append("JWT_SECRET_KEY must be set to a unique secret")
+    if _problems:
+        raise RuntimeError("Q-Netra production configuration invalid: " + "; ".join(_problems))
 
 NEO4J_URI = os.getenv("NEO4J_URI", "bolt://localhost:7687")
 NEO4J_USER = os.getenv("NEO4J_USER", "neo4j")

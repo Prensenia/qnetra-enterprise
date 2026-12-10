@@ -1,21 +1,93 @@
-from fastapi import APIRouter
-from ..store import CASES
+from fastapi import APIRouter, Depends
+
+from ..auth import require_staff
+from ..store import AUDIT_LOGS, CASES
 
 router = APIRouter(prefix="/api/v1", tags=["dashboard"])
 
+
+def _parse(ts):
+    try:
+        return __import__("datetime").datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+    except Exception:
+        return None
+
+
+def _triage_hours():
+    """Median hours from a citizen submission to the first officer action.
+
+    Only pairs that actually exist are counted; with no data the answer is 0, not
+    a made-up 4.2.
+    """
+    durations = []
+    for case_id in CASES:
+        entries = [e for e in AUDIT_LOGS if e["case_id"] == case_id]
+        submitted = next((e for e in entries if e["action"] == "CASE_SUBMITTED"), None)
+        if not submitted:
+            continue
+        start = _parse(submitted["timestamp_utc"])
+        if not start:
+            continue
+        candidates = [_parse(e["timestamp_utc"]) for e in entries
+                      if e["action"] in {"ANALYZE", "GENERATE_NOTICE", "EXPORT_PDF"}]
+        later = sorted(t for t in candidates if t is not None and t > start)
+        if later:
+            durations.append((later[0] - start).total_seconds() / 3600)
+    if not durations:
+        return 0.0
+    durations.sort()
+    mid = len(durations) // 2
+    median = durations[mid] if len(durations) % 2 else (durations[mid - 1] + durations[mid]) / 2
+    return round(median, 2)
+
+
+def _mule_clusters(cases):
+    """Count distinct nodes that are a mixer or a flagged cluster, not a constant."""
+    flagged = set()
+    for c in cases:
+        for n in c.get("nodes", []):
+            if n.get("type") in {"Mixer", "SanctionedCluster"}:
+                flagged.add((c["case_id"], n["id"]))
+    return len(flagged)
+
+
 @router.get("/dashboard/summary")
-def summary():
+def summary(user=Depends(require_staff)):
     cases = list(CASES.values())
-    # citizen submissions first
     cases_sorted = sorted(cases, key=lambda c: 0 if c.get("complainant") else 1)
     bridge_queue = []
     for c in cases_sorted:
-        bridge_queue.append({"case_id": c["case_id"], "title": c["title"], "risk_tier": "CRITICAL", "total_inr": c["total_inr"], "status": c.get("status", "SEEDED")})
+        nodes = c.get("nodes", [])
+        bridge_queue.append({
+            "case_id": c["case_id"],
+            "title": c["title"],
+            "risk_tier": "CRITICAL" if any(n.get("risk_tier") == "CRITICAL" for n in nodes) else "HIGH",
+            "total_inr": c.get("total_inr", 0),
+            "total_usdt": c.get("total_usdt", 0),
+            "mule_clusters": len({n["id"] for n in nodes if n.get("type") in {"Mixer", "SanctionedCluster"}}),
+            "created_at": c.get("created_at"),
+            "status": c.get("status", "SEEDED"),
+        })
     return {
         "active_investigations": len(CASES),
-        "total_traced_inr": sum(c["total_inr"] for c in CASES.values()),
-        "total_traced_usdt": sum(c["total_usdt"] for c in CASES.values()),
-        "flagged_mule_clusters": 2,
-        "median_triage_time_hours": 4.2,
+        "total_traced_inr": sum(c.get("total_inr", 0) for c in cases),
+        "total_traced_usdt": sum(c.get("total_usdt", 0) for c in cases),
+        "flagged_mule_clusters": _mule_clusters(cases),
+        "median_triage_time_hours": _triage_hours(),
         "bridge_queue": bridge_queue,
+    }
+
+
+@router.get("/dashboard/access-report")
+def access_report(user=Depends(require_staff)):
+    """Who touched which case. Reads are audited from now on, so this is real."""
+    rows = {}
+    for e in AUDIT_LOGS:
+        key = (e["case_id"], e["user_email"])
+        rows[key] = rows.get(key, 0) + 1
+    return {
+        "entries": [
+            {"case_id": k[0], "actor": k[1], "actions": v}
+            for k, v in sorted(rows.items(), key=lambda kv: -kv[1])
+        ]
     }

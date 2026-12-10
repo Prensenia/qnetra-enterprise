@@ -1,21 +1,38 @@
-from fastapi import APIRouter
-import uuid
-from ..store import API_KEYS
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
+
+from ..auth import require_admin
+from ..store import API_KEYS, add_api_key, add_audit
 
 router = APIRouter(prefix="/api/v1/settings", tags=["settings"])
 
-@router.get("/api-keys")
-def list_keys():
+
+class ApiKeyCreateRequest(BaseModel):
+    name: str = Field(default="New Key", max_length=80)
+
+
+class ApiKeyView(BaseModel):
+    id: str
+    name: str
+    key_prefix: str
+    created_at: str
+    revoked: bool
+
+
+class ApiKeyCreated(ApiKeyView):
+    # Returned exactly once, at creation.
+    key: str
+
+
+@router.get("/api-keys", response_model=list[ApiKeyView])
+def list_keys(user=Depends(require_admin)):
+    # Only the prefix is stored, so a leaked table cannot be used to authenticate.
     return API_KEYS
 
-@router.post("/api-keys")
-def create_key(payload: dict):
-    key = {
-        "id": str(uuid.uuid4()),
-        "name": payload.get("name", "New Key"),
-        "key": "qnetra_" + uuid.uuid4().hex,
-        "created_at": __import__("datetime").datetime.utcnow().isoformat() + "Z",
-        "revoked": False,
-    }
-    API_KEYS.append(key)
+
+@router.post("/api-keys", response_model=ApiKeyCreated)
+def create_key(payload: ApiKeyCreateRequest, user=Depends(require_admin)):
+    name = payload.name.strip() or "New Key"
+    key = add_api_key(name)
+    add_audit("*", user["email"], user["role"], "API_KEY_CREATED", name)
     return key

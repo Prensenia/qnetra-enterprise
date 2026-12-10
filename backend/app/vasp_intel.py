@@ -18,16 +18,35 @@ BANK_DIRECTORY = [
 ]
 
 def find_vasp(label: str):
+    """Match a directory entry, or None.
+
+    Returning a default entry attached CoinDCX's FIU registration number and
+    compliance address to any unrecognised exchange label.
+    """
     lowered = (label or "").lower()
     for v in VASP_DIRECTORY:
         if v["platform"].lower() in lowered:
             return v
-    return VASP_DIRECTORY[0]
+    return None
 
 def enrich_node(node):
     meta = node.get("metadata", {})
     if node["type"] == "VASPExchange":
         v = find_vasp(node["label"])
+        if v is None:
+            meta.update({
+                "exchange": node["label"],
+                "fiu_registered": None,
+                "fiu_status": "not in the FIU-IND directory held by this system",
+                "re_id": None,
+                "lea_email": None,
+                "freeze_sla": None,
+                "kyc": None,
+                "pmla_tier": "unknown",
+                "statutory_route": "Sec 94 BNSS notice; confirm the entity before dispatch",
+            })
+            node["metadata"] = meta
+            return node
         meta.update({
             "exchange": v["name"],
             "fiu_registered": v["fiu_registered"],
