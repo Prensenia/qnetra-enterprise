@@ -11,6 +11,12 @@ updates:
     groups:
       backend-python:
         patterns: ["*"]
+    # Major versions are a product decision here (FastAPI, pandas, neo4j), so
+    # they are upgraded by hand. This keeps the security job green and the
+    # review small.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: npm
     directory: /frontend
@@ -23,6 +29,10 @@ updates:
     groups:
       frontend-npm:
         patterns: ["*"]
+    # next 14 to 15 and react 18 to 19 are migrations, not bumps.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
@@ -35,6 +45,9 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   # Base images used by docker-compose and the backend Dockerfile.
   - package-ecosystem: docker
@@ -44,3 +57,6 @@ updates:
       day: monday
     cooldown:
       default-days: 7
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
