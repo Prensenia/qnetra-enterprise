@@ -48,12 +48,20 @@ export async function buildChain(events = []) {
   return sealed
 }
 
-/** Recomputes every digest and every link. Returns the first failing index. */
+/**
+ * Recomputes every digest and every link. Returns the first failing index.
+ *
+ * A case view is a filtered slice of one global ledger, so two visible rows may
+ * have rows of another case between them. The server therefore sends the
+ * predecessor it computed for each row (`expected_prev_hash`); the browser
+ * checks the row against that link, and checks the row's own digest.
+ */
 export async function verifyChain(entries = []) {
   let prev = GENESIS
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i] || {}
-    if (entry.prev_hash !== prev) return { ok: false, index: i, reason: 'prev_hash' }
+    const expectedPrev = typeof entry.expected_prev_hash === 'string' ? entry.expected_prev_hash : prev
+    if (entry.prev_hash !== expectedPrev) return { ok: false, index: i, reason: 'prev_hash' }
     const expected = await sha256Hex(linkString(entry))
     if (expected !== entry.payload_sha256) return { ok: false, index: i, reason: 'digest' }
     prev = entry.payload_sha256
