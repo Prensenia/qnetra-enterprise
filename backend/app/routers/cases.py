@@ -10,6 +10,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
+from ..audit import GENESIS
 from ..auth import get_current_user, require_writer
 from ..net import client_ip as resolve_client_ip
 from ..store import AUDIT_LOGS, CASES, add_audit
@@ -101,6 +102,17 @@ def get_audit_trail(
     del case
     entries: list[dict] = []
     evidence: list[dict] = []
+    # A case view is not a contiguous slice of the ledger: rows of other cases
+    # sit between two rows of this one. So each row gets the predecessor the
+    # server computed for it, and the browser checks the row against that.
+    # The ledger's order is (timestamp_utc, id), the same order the chain was
+    # built in; the in-memory list is not guaranteed to be in it.
+    ledger = sorted(AUDIT_LOGS, key=lambda row: (row["timestamp_utc"], row["id"]))
+    expected_prev: dict[str, str] = {}
+    chain_prev = GENESIS
+    for a in ledger:
+        expected_prev[a["id"]] = chain_prev
+        chain_prev = a["payload_sha256"]
     with SessionLocal() as db:
         for e in db.query(EvidenceFile).filter(EvidenceFile.case_id == case_id).all():
             evidence.append(
@@ -113,7 +125,7 @@ def get_audit_trail(
                     "timestamp_utc": e.uploaded_at_ist,
                 }
             )
-    for a in AUDIT_LOGS:
+    for a in ledger:
         if a["case_id"] != case_id:
             continue
         entries.append(
@@ -128,6 +140,7 @@ def get_audit_trail(
                 "timestamp_utc": a["timestamp_utc"],
                 "prev_hash": a["prev_hash"],
                 "payload_sha256": a["payload_sha256"],
+                "expected_prev_hash": expected_prev.get(a["id"], GENESIS),
             }
         )
     add_audit(
@@ -138,8 +151,6 @@ def get_audit_trail(
         f"{len(entries)} entries",
         client_ip=_client_ip(request),
     )
-    # The newest page of the chain. The caller verifies from the oldest entry on
-    # the page, so a page break is visible as a `prev_hash` that does not link.
     return {
         "case_id": case_id,
         "entries": entries[-limit:],
