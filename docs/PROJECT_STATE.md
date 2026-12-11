@@ -7,6 +7,16 @@ parts a court case depends on.
 
 ---
 
+## 0. Pushed
+
+On 2026-12-11 `main` was pushed to GitHub at commit
+`55b794f` (30 commits, from `40030ed`). It carries the demo fixes: the
+audit-ledger check for a case view, the timeline sort, the dilution states, the
+401 session end, the 404 and error screens, the helpdesk fields, the tools
+caption, the Fly config and the deploy checklist. The three trial clones
+(`D:/Q-Netra-Trial/frontend`, `backend`, `audit`) are fast-forwarded to the same
+commit on their `trial/*` branches. Nothing is deployed.
+
 ## 1. What runs where
 
 | part | stack | entry point |
