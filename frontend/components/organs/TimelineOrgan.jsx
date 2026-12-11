@@ -8,12 +8,24 @@ export default function TimelineOrgan({ edges = [], onNodeSelect }) {
   // Graph edges carry an asset, not a type: INR hops are bank/UPI, anything
   // else (USDT etc.) is a crypto hop.
   const isCrypto = e => String(e.asset || '').toUpperCase() !== 'INR'
-  const filtered = edges.filter(e => {
-    if (filter === 'ALL') return true
-    if (filter === 'BANK') return !isCrypto(e)
-    if (filter === 'CRYPTO') return isCrypto(e)
-    return true
-  })
+  const filtered = edges
+    .filter(e => {
+      if (filter === 'ALL') return true
+      if (filter === 'BANK') return !isCrypto(e)
+      if (filter === 'CRYPTO') return isCrypto(e)
+      return true
+    })
+    // A timeline that never sorts is not a timeline: the seeded and ingested
+    // edges arrive in insertion order. Parse first, then sort; a hop with no
+    // readable timestamp keeps its relative place at the end.
+    .slice()
+    .sort((a, b) => {
+      const ta = Date.parse(a?.timestamp), tb = Date.parse(b?.timestamp)
+      if (!Number.isFinite(ta) && !Number.isFinite(tb)) return 0
+      if (!Number.isFinite(ta)) return 1
+      if (!Number.isFinite(tb)) return -1
+      return ta - tb
+    })
   const secondsBetween = (a, b) => {
     const t1 = Date.parse(a?.timestamp), t2 = Date.parse(b?.timestamp)
     if (!Number.isFinite(t1) || !Number.isFinite(t2)) return null
