@@ -30,6 +30,14 @@ const SAMPLE_SBI_CSV = `Txn Date,UTR Number,Narration,Amount (INR),Type,Bank Nam
 export default function InvestigatePage() {
   const params = useParams()
   const caseId = params.caseId
+  // The rail's "Investigation Graph" link follows the case the officer is
+  // actually reading, so it stops jumping back to the seeded jury case.
+  useEffect(() => {
+    if (!caseId) return
+    try {
+      localStorage.setItem('qnetra_active_case', String(caseId))
+    } catch {}
+  }, [caseId])
   const graphRef = useRef(null)
   const [nodes, setNodes] = useState([])
   const [edges, setEdges] = useState([])

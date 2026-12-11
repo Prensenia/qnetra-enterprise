@@ -1,5 +1,5 @@
 import { buildChain, readChain, writeChain } from './chain'
-import { sessionGet, sessionSet } from './session'
+import { clearSession, sessionGet, sessionSet } from './session'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -36,6 +36,13 @@ async function tryFetch(path, options) {
     const res = await fetch(`${API}${path}`, { ...rest, headers, signal: controller.signal })
     clearTimeout(id)
     if (!res.ok) {
+      // An expired or revoked token is detected here, once, for every caller:
+      // drop the session and send the officer back to sign-in instead of showing
+      // a screen full of 401 panels.
+      if (res.status === 401 && !path.startsWith('/api/v1/auth') && typeof window !== 'undefined' && getToken()) {
+        clearSession()
+        window.location.assign('/login')
+      }
       const body = await res.text()
       const error = new Error(body || `HTTP ${res.status}`)
       error.status = res.status

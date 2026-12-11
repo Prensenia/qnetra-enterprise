@@ -189,7 +189,7 @@ Sandbox dataset — 2026 pilot records. Ingestion, scoring and notice generation
       )}
       <div className="flex justify-between items-center flex-wrap gap-2">
         <h1 className="text-2xl font-bold text-cyan">Officer Command Dashboard</h1>
-        <button onClick={() => { if (isAuditor) { toast.error('Refused — read-only compliance auditor mode'); return } webhook() }} aria-disabled={isAuditor} className={`px-3 py-2 bg-panel border border-edge rounded flex items-center gap-2 ${isAuditor ? 'opacity-40 cursor-not-allowed' : ''}`}><Play size={14} /> Add sample hop (₹10,000)</button>
+        <button onClick={() => { if (isAuditor) { toast.error('Refused — read-only compliance auditor mode'); return } webhook() }} aria-disabled={isAuditor} className={`px-3 py-2 bg-panel border border-edge rounded flex items-center gap-2 ${isAuditor ? 'opacity-40 cursor-not-allowed' : ''}`}><Play size={14} /> Add sample hop (₹50,000)</button>
       </div>
       <Narrator screen="dashboard" />
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
