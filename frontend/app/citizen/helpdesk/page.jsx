@@ -14,6 +14,11 @@ import GoldenHourBanner from '../../../components/GoldenHourBanner'
 import Narrator from '../../../components/Narrator'
 
 const DEMO_FORM = {
+  // Every field the form binds must exist here: a missing key turned a
+  // controlled input into an uncontrolled one when the demo preset loaded.
+  complainant_name: '',
+  mobile: '',
+  city: '',
   scam_type: 'Pig-Butchering / Fake Crypto Investment',
   incident_time: '',
   narrative: SEEDED_DEMO_NARRATIVE,
@@ -422,7 +427,7 @@ export default function CitizenHelpdesk() {
 
               <label className="text-xs text-slate-400">{t(lang,'utr')}</label>
               <div className="flex gap-2">
-                <input value={form.utrs[0]} onChange={e=>setForm({...form, utrs: [e.target.value.replace(/\D/g,'').slice(0,12)]})} placeholder="e.g., 432918475612 (from bank SMS or UPI receipt)" pattern="\d{12}" inputMode="numeric" className="flex-1 bg-slate-900 border border-slate-700 rounded px-3 py-2" />
+                <input value={form.utrs[0] || ''} onChange={e=>setForm({...form, utrs: [e.target.value.replace(/\D/g,'').slice(0,12)]})} placeholder="e.g., 432918475612 (from bank SMS or UPI receipt)" pattern="\d{12}" inputMode="numeric" className="flex-1 bg-slate-900 border border-slate-700 rounded px-3 py-2" />
                 <button onClick={() => setUnknown('utrs', ['UNKNOWN_UTR_BANK_STATEMENT_PENDING'])} className="px-2 py-1 text-xs border border-slate-600 rounded">{t(lang,'dontKnow')}</button>
               </div>
               {form.utrs[0] === 'UNKNOWN_UTR_BANK_STATEMENT_PENDING' && <div className="text-xs text-emerald-300">No problem—your bank statement or SMS will have this, and officers can still trace using your bank account & timestamp.</div>}
