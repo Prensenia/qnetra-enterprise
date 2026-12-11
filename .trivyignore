@@ -1,0 +1,19 @@
+# Trivy ignores, by advisory ID. Each entry is a known finding with no patched
+# release on the version line we run. Re-check this file when the version line
+# moves; an entry that no longer matches anything should be deleted.
+
+# Next.js 14.2.35 — every fix listed by the advisory is 15.x or 16.x. There is no
+# 14.2.x patch, and moving to 15/16 is a migration (React 19, middleware, async
+# params), not a version bump. Tracked as a real drawback in docs/DRAWBACKS.md.
+CVE-2026-75604
+GHSA-2464-fhr4-w9xw
+GHSA-2xp9-vwfh-vxw4
+CVE-2026-44573
+CVE-2026-44578
+CVE-2026-64641
+CVE-2026-64645
+CVE-2026-64649
+CVE-2026-94482
+GHSA-8h8q-6873-q5fj
+GHSA-h25m-26qc-wcjf
+GHSA-q4gf-8mx6-v5v3

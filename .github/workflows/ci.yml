@@ -87,6 +87,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: trivy filesystem
         run: |
-          docker run --rm -v "$PWD:/src" aquasec/trivy:0.55.0 \
+          docker run --rm -v "$PWD:/src" aquasec/trivy:0.77.0 \
             fs --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed \
+            --ignorefile /src/.trivyignore \
             --scanners vuln,misconfig /src
