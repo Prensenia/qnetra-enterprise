@@ -274,7 +274,7 @@ export default function OfficerTools() {
             </label>
             <button onClick={webhook} className="px-3 py-2 bg-panel border border-edge rounded text-sm">Simulate Live Webhook</button>
             <button onClick={downloadSample} className="px-3 py-2 text-cyan text-sm underline">Download sample statement</button>
-            <span className="text-xs text-slate-400 ml-auto font-mono">100% client-side · no upload</span>
+            <span className="text-xs text-slate-400 ml-auto font-mono">hashed on this device, then sealed on the server</span>
           </div>
 
           {report && (
