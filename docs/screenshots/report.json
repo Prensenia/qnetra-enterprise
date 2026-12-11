@@ -1,0 +1,135 @@
+{
+  "login-1366x768": {
+    "url": "/login",
+    "h1": "Hybrid Financial Forensics & 1930 Golden-Hour Triage Suite",
+    "issues": []
+  },
+  "dashboard-1366x768": {
+    "url": "/officer/dashboard",
+    "h1": "Officer Command Dashboard",
+    "issues": []
+  },
+  "investigate-graph-1366x768": {
+    "url": "/officer/investigate/CYB-2026-089",
+    "h1": "Investigation: CYB-2026-089",
+    "issues": []
+  },
+  "investigate-timeline-1366x768": {
+    "url": "/officer/investigate/CYB-2026-089",
+    "h1": "Server Error",
+    "issues": [
+      "http 500: /officer/investigate/CYB-2026-089",
+      "console: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+      "pageerror: Error: Jest worker encountered 2 child process exceptions, exceeding retry limit",
+      "missing: the \"Chronological Timeline\" panel was not found"
+    ]
+  },
+  "tools-1366x768": {
+    "url": "/officer/tools",
+    "h1": "Forensic Tools & Batch Ingest",
+    "issues": []
+  },
+  "dispatch-1366x768": {
+    "url": "/officer/cases/CYB-2026-089/dispatch",
+    "error": "page.goto: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - navigating to \"http://127.0.0.1:3010/officer/cases/CYB-2026-089/dispatch\", waiting until \"domcontentloaded\"\u001b[22m\n",
+    "issues": [
+      "requestfailed: /officer/cases/CYB-2026-089/dispatch net::ERR_ABORTED"
+    ]
+  },
+  "helpdesk-1366x768": {
+    "url": "/citizen/helpdesk",
+    "h1": "",
+    "issues": []
+  },
+  "case-submitted-1366x768": {
+    "url": "/citizen/case-submitted/CYB-2026-101",
+    "h1": "Case Registered Successfully",
+    "issues": []
+  },
+  "my-cases-1366x768": {
+    "url": "/citizen/my-cases",
+    "h1": "My Cases",
+    "issues": []
+  },
+  "not-found-1366x768": {
+    "url": "/officer/this-page-does-not-exist",
+    "h1": "Page not found",
+    "issues": [
+      "http 404: /officer/this-page-does-not-exist",
+      "console: Failed to load resource: the server responded with a status of 404 (Not Found)"
+    ]
+  },
+  "login-1920x1080": {
+    "url": "/login",
+    "h1": "Hybrid Financial Forensics & 1930 Golden-Hour Triage Suite",
+    "issues": []
+  },
+  "dashboard-1920x1080": {
+    "url": "/officer/dashboard",
+    "h1": "Officer Command Dashboard",
+    "issues": []
+  },
+  "investigate-graph-1920x1080": {
+    "url": "/officer/investigate/CYB-2026-089",
+    "h1": "Server Error",
+    "issues": [
+      "http 500: /officer/investigate/CYB-2026-089",
+      "console: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+      "pageerror: Error: Jest worker encountered 2 child process exceptions, exceeding retry limit",
+      "missing: the entity list on the graph"
+    ]
+  },
+  "investigate-timeline-1920x1080": {
+    "url": "/officer/investigate/CYB-2026-089",
+    "h1": "Server Error",
+    "issues": [
+      "http 500: /officer/investigate/CYB-2026-089",
+      "console: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+      "pageerror: Error: Jest worker encountered 2 child process exceptions, exceeding retry limit",
+      "missing: the \"Chronological Timeline\" panel was not found"
+    ]
+  },
+  "tools-1920x1080": {
+    "url": "/officer/tools",
+    "h1": "Forensic Tools & Batch Ingest",
+    "issues": []
+  },
+  "dispatch-1920x1080": {
+    "url": "/officer/cases/CYB-2026-089/dispatch",
+    "h1": "Server Error",
+    "issues": [
+      "http 500: /officer/cases/CYB-2026-089/dispatch",
+      "console: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+      "pageerror: Error: Jest worker encountered 2 child process exceptions, exceeding retry limit"
+    ]
+  },
+  "helpdesk-1920x1080": {
+    "url": "/citizen/helpdesk",
+    "h1": "",
+    "issues": [
+      "console: Warning: Extra attributes from the server: %s%s style \n    at input\n    at div\n    at div\n    at CitizenHelpdesk (webpack-internal:///(app-pages-browser)/./app/citizen/helpdesk/page.jsx:82:78)\n    at "
+    ]
+  },
+  "case-submitted-1920x1080": {
+    "url": "/citizen/case-submitted/CYB-2026-101",
+    "h1": "Server Error",
+    "issues": [
+      "http 500: /citizen/case-submitted/CYB-2026-101",
+      "console: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+      "pageerror: Error: Jest worker encountered 2 child process exceptions, exceeding retry limit"
+    ]
+  },
+  "my-cases-1920x1080": {
+    "url": "/citizen/my-cases",
+    "h1": "My Cases",
+    "issues": []
+  },
+  "not-found-1920x1080": {
+    "url": "/officer/this-page-does-not-exist",
+    "h1": "Page not found",
+    "issues": [
+      "http 404: /officer/this-page-does-not-exist",
+      "console: Failed to load resource: the server responded with a status of 404 (Not Found)"
+    ]
+  }
+}

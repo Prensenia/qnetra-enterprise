@@ -1,6 +1,6 @@
 # Q-Netra — Project State
 
-Date: 2026-12-10. This file describes what the system does **now**, after the
+Date: 2026-12-11. This file describes what the system does **now**, after the
 critical and high fixes in `docs/FIX_PLAN.md`. Read it before you change the
 audit chain, the evidence store or the Section 63 export: those three are the
 parts a court case depends on.
@@ -66,6 +66,12 @@ prev_hash|id|case_id|user_email|role|client_ip|timestamp_utc|action|details
   or 64 zeros for the first row.
 * `timestamp_utc` is `YYYY-MM-DDTHH:MM:SSZ` — one format, sortable as text.
 * `hash = sha256(line)` in hex.
+
+A case view is a *filtered* slice of the one global chain: rows of other cases
+sit between two rows of this case. So `GET /api/v1/cases/{id}/audit-trail` sends
+each row with `expected_prev_hash`, the predecessor the server computed for it
+from the whole ledger in `(timestamp_utc, id)` order. The browser checks the
+row's digest and that link.
 
 `app/audit.py` is the single implementation. The browser (`frontend/lib/chain.js`)
 rebuilds the same string only to **check** the server chain. It never writes one.
@@ -212,6 +218,9 @@ project venv and in CI. The strict check does run in the hook.
 `docs/FIX_PLAN.md` carries the status of every row, and the reason on each row that
 is not fixed.
 
+M9 (12 px minimum) is fixed for officer body copy. Labels, chips and small
+buttons outside it are still 9–11 px; `docs/UI_CHECK.md` lists them.
+
 ---
 
 ## 8. Tests
@@ -225,9 +234,19 @@ export path or the digest.
 
 ---
 
+## 8a. UI check, 2026-12-11
+
+`docs/UI_CHECK.md` records a Playwright pass over ten pages at 1366x768 and
+1920x1080. All twenty screenshots render clean, with the deliberate 404 as the
+only logged error. The pass found and fixed one real defect: the audit ledger
+reported a broken chain on every row, because a case view is not a contiguous
+slice of the ledger (see section 3). The same session fixed the helpdesk demo
+preset (three uncontrolled inputs) and a false "100% client-side · no upload"
+caption on the tools page.
+
 ## 9. Still open
 
-Four rows are not fixed. Each reason is on the row in `docs/FIX_PLAN.md`.
+Five items are not fixed. Each reason is in `docs/FIX_PLAN.md` or below.
 
 * **F-32** correlations scan every case on each request. Fixing it needs a node
   index kept in step with the JSON store on every save, plus a benchmark.
@@ -237,6 +256,9 @@ Four rows are not fixed. Each reason is on the row in `docs/FIX_PLAN.md`.
   Converting about 60 files is a rewrite, not a fix.
 * **L5 won't fix** no paging or saved filters in the case list. The audit
   endpoints now take a `limit`; the queue is a product decision.
+* **M9 partly** small labels and buttons are still 9–11 px (Narrator, the
+  citizen helper, the demo footer, the login hint, one Fit button). Body copy is
+  12 px. Listing them in `docs/UI_CHECK.md` was judged better than a blind bump.
 
 Limits that are known and accepted:
 

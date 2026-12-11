@@ -1,0 +1,52 @@
+{
+  "investigate-graph-1366x768": {
+    "url": "/officer/investigate/CYB-2026-089",
+    "h1": "Investigation: CYB-2026-089",
+    "issues": []
+  },
+  "investigate-timeline-1366x768": {
+    "url": "/officer/investigate/CYB-2026-089",
+    "h1": "Investigation: CYB-2026-089",
+    "issues": []
+  },
+  "dispatch-1366x768": {
+    "url": "/officer/cases/CYB-2026-089/dispatch",
+    "h1": "Zero-Touch Action & Legal Dispatch Center",
+    "issues": []
+  },
+  "helpdesk-1366x768": {
+    "url": "/citizen/helpdesk",
+    "h1": "",
+    "issues": []
+  },
+  "case-submitted-1366x768": {
+    "url": "/citizen/case-submitted/CYB-2026-101",
+    "h1": "Case Registered Successfully",
+    "issues": []
+  },
+  "investigate-graph-1920x1080": {
+    "url": "/officer/investigate/CYB-2026-089",
+    "h1": "Investigation: CYB-2026-089",
+    "issues": []
+  },
+  "investigate-timeline-1920x1080": {
+    "url": "/officer/investigate/CYB-2026-089",
+    "h1": "Investigation: CYB-2026-089",
+    "issues": []
+  },
+  "dispatch-1920x1080": {
+    "url": "/officer/cases/CYB-2026-089/dispatch",
+    "h1": "Zero-Touch Action & Legal Dispatch Center",
+    "issues": []
+  },
+  "helpdesk-1920x1080": {
+    "url": "/citizen/helpdesk",
+    "h1": "",
+    "issues": []
+  },
+  "case-submitted-1920x1080": {
+    "url": "/citizen/case-submitted/CYB-2026-101",
+    "h1": "Case Registered Successfully",
+    "issues": []
+  }
+}
