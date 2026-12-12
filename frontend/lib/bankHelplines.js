@@ -19,6 +19,7 @@ const BANK_HELPLINES = {
 // Extraction returns short codes ("SBI", "PNB") while the form stores the full
 // option label. Without this the victim-bank select falls back to "Select Bank"
 // even though the recap and the freeze card already say SBI.
+/** @type {Array<[RegExp, string]>} */
 const BANK_ALIASES = [
   [/state bank|\bsbi\b/i, 'State Bank of India (SBI)'],
   [/\bhdfc\b/i, 'HDFC Bank'],
@@ -43,7 +44,11 @@ const BANK_OPTIONS = [
   'IDFC First Bank', 'Paytm Payments Bank', 'Airtel Payments Bank', 'Other Bank',
 ]
 
-/** Maps any bank spelling to the exact option label the form renders. */
+/**
+ * Maps any bank spelling to the exact option label the form renders.
+ * @param {string} value
+ * @returns {string}
+ */
 export function normalizeBank(value) {
   const raw = String(value || '').trim()
   if (!raw) return ''

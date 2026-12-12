@@ -63,6 +63,11 @@ LLM_ENABLED = os.getenv("LLM_ENABLED", "").strip().lower() in {"1", "true", "yes
 # did not change by accident, not that nobody could recompute the chain.
 AUDIT_HMAC_KEY = os.getenv("AUDIT_HMAC_KEY", "")
 
+# Passphrase for provider keys held in Postgres. Any long random string works;
+# the cipher derives a Fernet key from it. Without it a saved provider key could
+# not be encrypted, so production refuses to start.
+CREDENTIAL_ENCRYPTION_KEY = os.getenv("CREDENTIAL_ENCRYPTION_KEY", "")
+
 POSTGRES_HOST = os.getenv("POSTGRES_HOST", "localhost")
 POSTGRES_PORT = int(os.getenv("POSTGRES_PORT", "5432"))
 POSTGRES_DB = os.getenv("POSTGRES_DB", "qnetra_enterprise")
@@ -108,6 +113,8 @@ if IS_PRODUCTION:
         _problems.append("JWT_SECRET_KEY must be set to a unique secret")
     if not AUDIT_HMAC_KEY:
         _problems.append("AUDIT_HMAC_KEY must be set: an unchained audit row is not defensible")
+    if not CREDENTIAL_ENCRYPTION_KEY:
+        _problems.append("CREDENTIAL_ENCRYPTION_KEY must be set: a provider key cannot be stored unencrypted")
     if not USING_EXPLICIT_DATABASE_URL and not POSTGRES_PASSWORD:
         _problems.append("POSTGRES_PASSWORD must be set (there is no default password)")
     if _problems:

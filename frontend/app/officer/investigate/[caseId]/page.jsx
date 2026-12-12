@@ -14,6 +14,10 @@ import AuditTrailTable from '../../../../components/organs/AuditTrailTable'
 import SearchFilterBar from '../../../../components/organs/SearchFilterBar'
 import AssistiveCoPilot from '../../../../components/organs/AssistiveCoPilot'
 import ErrorBanner from '../../../../components/ErrorBanner'
+import Button from '../../../../components/ui/Button'
+import Card from '../../../../components/ui/Card'
+import Badge from '../../../../components/ui/Badge'
+import Table from '../../../../components/ui/Table'
 
 // Canonical sample statement (mirrors docs/Demo_SBI_CyberFraud_Statement.csv).
 // Loaded as a real File object so it runs through the exact same ingest path as
@@ -28,7 +32,9 @@ const SAMPLE_SBI_CSV = `Txn Date,UTR Number,Narration,Amount (INR),Type,Bank Nam
 
 export default function InvestigatePage() {
   const params = useParams()
-  const caseId = params.caseId
+  // A route param can be a string or an array in the App Router types; this
+  // screen only ever reads one case id.
+  const caseId = String(Array.isArray(params.caseId) ? params.caseId[0] : params.caseId || '')
   // The rail's "Investigation Graph" link follows the case the officer is
   // actually reading, so it stops jumping back to the seeded jury case.
   useEffect(() => {
@@ -59,6 +65,7 @@ export default function InvestigatePage() {
   const [sealError, setSealError] = useState('')
   const [sealBusy, setSealBusy] = useState(false)
   const lastFile = useRef(null)
+  const csvInputRef = useRef(null)
   const { hash, mapped, ingest } = useFileIngest()
   const activeWallet = selected
 
@@ -266,14 +273,32 @@ export default function InvestigatePage() {
           </span>
         )}
       </div>
-      <div className="flex-1 grid grid-cols-12 min-h-0 overflow-hidden">
-        <aside className="col-span-3 min-w-0 border-r border-edge p-3 overflow-y-auto overflow-x-hidden min-h-0 space-y-4">
+      {/* At 390 px these three columns must stack: the canvas needs a real height
+          and the inspector needs its own, so neither collapses to a few pixels. */}
+      <div className="flex-1 flex flex-col lg:grid lg:grid-cols-12 min-h-0 overflow-y-auto lg:overflow-hidden">
+        <aside className="lg:col-span-3 min-w-0 border-b lg:border-b-0 lg:border-r border-edge p-3 overflow-y-auto overflow-x-hidden min-h-0 space-y-4">
           <Narrator screen="investigate" />
-          <div>
-            <label className="flex items-center justify-center gap-2 w-full px-2 py-1.5 text-xs border border-dashed border-edge rounded cursor-pointer text-slate-300 hover:border-cyan hover:text-cyan">
+          <Card title="Attach evidence">
+            <Button variant="secondary" className="w-full" disabled={sealBusy} onClick={() => csvInputRef.current?.click()}>
               Attach bank statement (CSV)
-              <input type="file" accept=".csv" onChange={async e => { const f = e.target.files?.[0]; if (!f) return; lastFile.current = f; setSealBusy(true); setSealError(''); try { await ingestAndSeal(f); toast.success(`Statement uploaded to case ${caseId}`) } catch (err) { setSealError(String(err?.message || err).slice(0, 160)) } finally { setSealBusy(false) } }} className="hidden" />
-            </label>
+            </Button>
+            <input
+              ref={csvInputRef}
+              type="file"
+              accept=".csv"
+              tabIndex={-1}
+              className="sr-only"
+              aria-hidden="true"
+              onChange={async e => {
+                const f = e.target.files?.[0]
+                e.target.value = ''
+                if (!f) return
+                lastFile.current = f
+                setSealBusy(true)
+                setSealError('')
+                try { await ingestAndSeal(f); toast.success(`Statement uploaded to case ${caseId}`) } catch (err) { setSealError(String(err?.message || err).slice(0, 160)) } finally { setSealBusy(false) }
+              }}
+            />
             <button
               onClick={loadSampleCsv}
               disabled={sealBusy}
@@ -312,15 +337,16 @@ export default function InvestigatePage() {
                 </table>
               </div>
             )}
-          </div>
-          <AuditTrailTable key={ledgerTick} caseId={caseId} />
+          </Card>
+          {/* One trail read per case view: the table renders the entries this page
+              already fetched instead of asking the server a second time. */}
+          <AuditTrailTable caseId={caseId} entries={audit} evidence={evidence} loading={status === 'loading'} error={loadError} onRefresh={refreshChain} />
         </aside>
-        <main className="col-span-6 relative min-w-0 min-h-0 overflow-hidden">
+        <main className="lg:col-span-6 relative min-w-0 min-h-[360px] lg:min-h-0 overflow-hidden">
           <GraphCanvas ref={graphRef} nodes={view.nodes} edges={view.edges} onNodeSelect={setSelected} selectedId={selected} />
         </main>
-        <aside className="col-span-3 min-w-0 border-l border-edge p-3 overflow-y-auto overflow-x-hidden min-h-0 space-y-4">
-          <div>
-            <h2 className="text-sm font-bold text-cyan mb-1">Risk Inspector</h2>
+        <aside className="lg:col-span-3 min-w-0 border-t lg:border-t-0 lg:border-l border-edge p-3 overflow-y-auto overflow-x-hidden min-h-[320px] space-y-4">
+          <Card title="Risk Inspector">
             <RiskInspectorDrawer
               walletId={selected}
               node={nodes.find(n => n.id === selected) || null}
@@ -328,11 +354,10 @@ export default function InvestigatePage() {
               evidenceCount={evidence.length}
               chainOk={chainOk}
             />
-          </div>
-          <div>
-            <h2 className="text-sm font-bold text-cyan mb-1">Proportional Dilution — Sec 106 BNSS</h2>
+          </Card>
+          <Card title="Proportional Dilution — Sec 106 BNSS">
             <DilutionCalculator />
-          </div>
+          </Card>
           <TimelineOrgan edges={view.edges} onNodeSelect={setSelected} />
           <AssistiveCoPilot caseId={caseId} nodes={view.nodes} edges={view.edges} />
         </aside>

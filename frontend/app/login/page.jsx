@@ -230,10 +230,10 @@ export default function LoginPage() {
               <p><strong>B2G + B2B RegTech Model:</strong> State Cyber Cell SaaS + FIU-IND VASP Compliance Webhook API + Bank Mule-Velocity API (₹0 free citizen access).</p>
               <div className="border border-edge rounded p-3 space-y-2">
                 <div className="text-xs font-bold text-cyan">B2G + B2B SaaS Revenue & Golden-Hour Recovery Simulator</div>
-                <label className="text-xs">Onboarded Police Districts: {districts}</label>
-                <input type="range" min="1" max="50" value={districts} onChange={e=>setDistricts(Number(e.target.value))} className="w-full accent-cyan" />
-                <label className="text-xs">FIU-IND VASPs: {vasps}</label>
-                <input type="range" min="1" max="30" value={vasps} onChange={e=>setVasps(Number(e.target.value))} className="w-full accent-cyan" />
+                <label htmlFor="districts-range" className="text-xs">Onboarded Police Districts: {districts}</label>
+                <input id="districts-range" type="range" min="1" max="50" value={districts} onChange={e=>setDistricts(Number(e.target.value))} className="w-full accent-cyan" />
+                <label htmlFor="vasps-range" className="text-xs">FIU-IND VASPs: {vasps}</label>
+                <input id="vasps-range" type="range" min="1" max="30" value={vasps} onChange={e=>setVasps(Number(e.target.value))} className="w-full accent-cyan" />
                 <div className="text-xs">ARR: ₹{arr.toLocaleString()}</div>
                 <div className="text-xs">IO Time Saved: {timeSaved} hrs/month</div>
                 <div className="text-xs">Funds Protected: ₹{fundsProtected.toLocaleString()}</div>

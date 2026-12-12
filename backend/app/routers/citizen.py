@@ -16,6 +16,7 @@ from .. import ratelimit
 from ..access import assert_case_access
 from ..auth import get_current_user
 from ..config import LLM_ENABLED, MAX_UPLOAD_MB, usdt_inr_rate
+from ..credentials import enabled_provider_key
 from ..onchain import score_from_trace, trace_taint
 from ..db import EVIDENCE_DIR, commit_case_event, next_case_sequence
 from ..models import EvidenceFile
@@ -54,10 +55,24 @@ def ai_helper(req: AIHelperRequest):
     msg = req.message.strip()
     msg_lower = msg.lower()
     cf = req.current_form or {}
-    gemini = os.getenv("GEMINI_API_KEY") if LLM_ENABLED else None
-    groq = os.getenv("GROQ_API_KEY") if LLM_ENABLED else None
-    openai = os.getenv("OPENAI_API_KEY") if LLM_ENABLED else None
-    if LLM_ENABLED and (gemini or groq or openai):
+    # A key saved through the provider page lives encrypted in Postgres. It is
+    # read and decrypted here, per request, and only when the LLM switch is on;
+    # an env key remains a supported fallback for local work.
+    keys: Dict[str, str] = {}
+    if LLM_ENABLED:
+        try:
+            stored = enabled_provider_key()
+        except RuntimeError:
+            # Missing or rotated credential key: no stored key is used, and the
+            # error text is not echoed because it may name the cipher state.
+            stored = None
+        if stored:
+            keys[stored[0]] = stored[1]
+        for provider, env_name in (("gemini", "GEMINI_API_KEY"), ("groq", "GROQ_API_KEY"), ("openai", "OPENAI_API_KEY")):
+            keys.setdefault(provider, os.getenv(env_name) or "")
+    groq = keys.get("groq")
+    openai = keys.get("openai")
+    if LLM_ENABLED and any(keys.values()):
         try:
             system = "You are Cyber Sahayak, a compassionate Indian cybercrime assistant. Calm the victim first. Ask one missing detail at a time. Support English, Hindi, Hinglish. Return JSON with reply, extracted_fields, suggested_quick_replies."
             if groq:

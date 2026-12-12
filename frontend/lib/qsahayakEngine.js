@@ -157,6 +157,28 @@ function langKey(language, message) {
  * Answers the local engine can give without a model. Every line is either a
  * helpline fact or a product fact, so a keyless deployment never invents one.
  */
+/**
+ * @typedef {Object} ExtractedFields
+ * @property {string} [utr]
+ * @property {string} [ncrp_id]
+ * @property {number} [amount_inr]
+ * @property {string} [suspect_id]
+ * @property {string} [bank_name]
+ * @property {string} [scam_type]
+ * @property {string} [vasp_name]
+ *
+ * @typedef {Object} CitizenFormDraft
+ * @property {string} [utr]
+ * @property {string[]} [utrs]
+ * @property {string} [victim_bank]
+ * @property {string} [amount_inr]
+ * @property {string} [ncrp_id]
+ */
+
+/**
+ * @param {{ message?: string, history?: Array<{ role: string, content: string }>, currentForm?: CitizenFormDraft, language?: string }} args
+ * @returns {{ reply: string, extracted_fields: ExtractedFields, quick_replies: string[], emotion_state: string, engine_mode: string }}
+ */
 export function buildLocalReply({ message, history = [], currentForm = {}, language }) {
   const msg = String(message || '').toLowerCase()
   const code = langKey(language, message)

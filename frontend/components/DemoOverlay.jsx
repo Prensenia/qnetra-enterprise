@@ -1,12 +1,16 @@
 'use client'
 import { useDemoMode } from '../context/DemoModeContext'
 
+/**
+ * Global sandbox label and statutory footer. The label sits at the bottom left,
+ * clear of the header's A+ contrast control at 390 px.
+ */
 export default function DemoOverlay() {
   const { isDemoMode } = useDemoMode()
   return (
     <>
       {isDemoMode && (
-        <div className="fixed top-14 right-3 pointer-events-none z-[9999] select-none text-[9px] tracking-widest px-2 py-0.5 rounded border border-slate-600 bg-slate-900/90 text-slate-300">
+        <div className="fixed bottom-9 left-2 pointer-events-none z-[9999] select-none text-[9px] tracking-widest px-2 py-0.5 rounded border border-slate-600 bg-slate-900/90 text-slate-300 max-w-[70vw] truncate">
           SANDBOX DATASET
         </div>
       )}

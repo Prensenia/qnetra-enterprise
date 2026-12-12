@@ -43,7 +43,7 @@ async function tryFetch(path, options) {
         window.location.assign('/login')
       }
       const body = await res.text()
-      const error = new Error(body || `HTTP ${res.status}`)
+      const error = /** @type {Error & { status?: number }} */ (new Error(body || `HTTP ${res.status}`))
       error.status = res.status
       throw error
     }
@@ -95,7 +95,7 @@ export async function exportBsaPdf(payload = {}) {
       const body = await res.text()
       let detail = body
       try { detail = JSON.parse(body).detail || body } catch {}
-      const error = new Error(detail || `HTTP ${res.status}`)
+      const error = /** @type {Error & { status?: number }} */ (new Error(detail || `HTTP ${res.status}`))
       error.status = res.status
       throw error
     }
@@ -133,7 +133,7 @@ export async function uploadForm(path, formData) {
     })
     if (!res.ok) {
       const body = await res.text()
-      const error = new Error(body || `HTTP ${res.status}`)
+      const error = /** @type {Error & { status?: number }} */ (new Error(body || `HTTP ${res.status}`))
       error.status = res.status
       throw error
     }

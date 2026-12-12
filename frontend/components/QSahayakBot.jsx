@@ -1,4 +1,17 @@
 'use client'
+
+/**
+ * The subset of the Web Speech Recognition API this screen calls.
+ * @typedef {Object} SpeechRecognitionLike
+ * @property {string} lang
+ * @property {boolean} continuous
+ * @property {boolean} interimResults
+ * @property {(event: { results?: { [index: number]: { [index: number]: { transcript?: string } } } }) => void} onresult
+ * @property {() => void} onend
+ * @property {(event: { error?: string }) => void} onerror
+ * @property {() => void} start
+ * @property {() => void} stop
+ */
 import { useState, useRef, useEffect } from 'react'
 import { Mic, MicOff, Volume2, VolumeX, Bot, Paperclip, Type } from 'lucide-react'
 import { toast } from 'sonner'
@@ -113,7 +126,12 @@ export default function QSahayakBot({ form, setForm, lang, setLang, demoMode, in
 
   function toggleMic() {
     if (listening) { try { recRef.current?.stop() } catch {} ; setListening(false); return }
-    const SR = typeof window !== 'undefined' ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null
+    // Chrome exposes the recogniser as a window constructor that the DOM types
+    // do not declare. This local shape names only the members this screen uses.
+    const speechWindow = typeof window !== 'undefined'
+      ? /** @type {Window & { SpeechRecognition?: new () => SpeechRecognitionLike, webkitSpeechRecognition?: new () => SpeechRecognitionLike }} */ (/** @type {unknown} */ (window))
+      : null
+    const SR = speechWindow ? (speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition) : null
     if (!SR) { toast.error('Voice input needs Chrome or Edge — type your message instead'); return }
     let rec
     try {

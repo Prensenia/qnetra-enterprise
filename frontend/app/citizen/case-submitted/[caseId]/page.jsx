@@ -97,9 +97,7 @@ export default function CaseSubmitted() {
         </ol>
       </div>
       <button onClick={downloadReceipt} className="px-4 py-2 bg-emerald-600 text-white rounded">{t(lang, 'download')}</button>
-      <p className="text-[11px] text-slate-400 border-t border-slate-700 pt-3">
-        {t(lang, 'disclaimer')}
-      </p>
+      {/* The statutory line is printed once, by the fixed footer. */}
     </div>
   )
 }

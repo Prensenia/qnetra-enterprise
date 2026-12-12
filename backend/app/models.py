@@ -1,7 +1,7 @@
 from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
-from sqlalchemy import Boolean, Column, Integer, String, Text
+from sqlalchemy import Boolean, Column, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import declarative_base
 
 Base = declarative_base()
@@ -180,6 +180,28 @@ class ApiKeyRow(Base):
     key_sha256 = Column(String, unique=True, index=True)
     created_at = Column(String)
     revoked = Column(Boolean, nullable=False, default=False)
+
+
+class ProviderCredentialRow(Base):
+    """One outside model provider key per account.
+
+    The raw key is encrypted before it reaches this row; only the mask and the
+    fingerprint are ever read back to a client.
+    """
+
+    __tablename__ = "provider_credentials"
+    id = Column(String, primary_key=True)
+    provider = Column(String, nullable=False, index=True)
+    owner_email = Column(String, nullable=False, index=True)
+    encrypted_key = Column(Text, nullable=False)
+    masked_hint = Column(String, nullable=False)
+    key_fingerprint = Column(String, nullable=False)
+    created_by = Column(String, nullable=False)
+    created_at = Column(String, nullable=False)
+    updated_at = Column(String, nullable=False)
+    enabled = Column(Boolean, nullable=False, default=False)
+
+    __table_args__ = (UniqueConstraint("provider", "owner_email", name="uq_provider_owner"),)
 
 
 class CaseNote(Base):

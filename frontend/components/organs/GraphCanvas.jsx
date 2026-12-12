@@ -67,7 +67,33 @@ function trailOrder(nodes, edges) {
   return order
 }
 
-const GraphCanvas = forwardRef(function GraphCanvas({ nodes, edges, onNodeSelect, selectedId }, ref) {
+/**
+ * @typedef {Object} GraphNode
+ * @property {string} id
+ * @property {string} [label]
+ * @property {string} [type]
+ * @property {string} [verification_status]
+ * @property {string} [evidence_id]
+ * @property {number} [hop]
+ *
+ * @typedef {Object} GraphEdge
+ * @property {string} id
+ * @property {string} source
+ * @property {string} target
+ * @property {number|string} [amount]
+ * @property {string} [asset]
+ * @property {string} [verification_status]
+ * @property {string} [evidence_id]
+ * @property {number} [hop]
+ */
+
+const GraphCanvas = forwardRef(
+  /**
+   * @param {{ nodes: GraphNode[], edges: GraphEdge[], onNodeSelect?: (id: string) => void, selectedId?: string|null }} props
+   * @param {import('react').ForwardedRef<{ getSnapshotBase64: () => string|null, getCy: () => import('cytoscape').Core|null }>} ref
+   */
+  function GraphCanvas(props, ref) {
+  const { nodes, edges, onNodeSelect, selectedId } = props
   const boxRef = useRef(null)
   const cyRef = useRef(null)
   const rafRef = useRef(null)
@@ -158,13 +184,14 @@ const GraphCanvas = forwardRef(function GraphCanvas({ nodes, edges, onNodeSelect
           },
           { selector: 'node[verify = "confirmed"]', style: { 'border-width': 3, 'border-color': '#10b981' } },
           { selector: 'node[verify = "alleged"]', style: { 'border-width': 2, 'border-color': '#f59e0b', 'border-style': 'dashed' } },
-          { selector: 'edge', style: { width: 2, 'line-color': '#475569', 'target-arrow-shape': 'triangle', 'target-arrow-color': '#475569', label: 'data(label)', 'font-size': 9, color: '#94a3b8', 'curve-style': 'bezier', 'text-rotation': 'autorotate', 'text-background-color': '#020617', 'text-background-opacity': 0.75, 'text-background-padding': 2 } },
+          { selector: 'edge', style: { width: 2, 'line-color': '#475569', 'target-arrow-shape': 'triangle', 'target-arrow-color': '#475569', label: 'data(label)', 'font-size': 9, color: '#94a3b8', 'curve-style': 'bezier', 'text-rotation': 'autorotate', 'text-background-color': '#020617', 'text-background-opacity': 0.75, 'text-background-padding': '2px' } },
           { selector: 'edge[verify = "confirmed"]', style: { 'line-color': '#10b981', 'target-arrow-color': '#10b981', color: '#6ee7b7' } },
           { selector: 'edge[verify = "alleged"]', style: { 'line-color': '#f59e0b', 'target-arrow-color': '#f59e0b', color: '#fcd34d', 'line-style': 'dashed' } },
           { selector: '.qs-dim', style: { 'line-color': '#334155', 'target-arrow-color': '#334155', opacity: 0.22, width: 1.2, color: '#475569' } },
           { selector: '.qs-lit', style: { 'line-style': 'dashed', 'line-dash-pattern': [7, 5], 'line-dash-offset': 0 } },
         ],
-        layout: { name: 'cose-bilkent', animate: false, idealEdgeLength: 110, nodeRepulsion: 6000 },
+        // The cose-bilkent extra options are not in cytoscape's base layout type.
+        layout: /** @type {import('cytoscape').LayoutOptions} */ (/** @type {unknown} */ ({ name: 'cose-bilkent', idealEdgeLength: 110, nodeRepulsion: 6000 })),
       })
 
       cy.on('tap', 'node', evt => onNodeSelect && onNodeSelect(evt.target.id()))
@@ -190,7 +217,7 @@ const GraphCanvas = forwardRef(function GraphCanvas({ nodes, edges, onNodeSelect
             }
           })
           if (!added) { toast('No further hops recorded for this identifier'); return }
-          cy.layout({ name: 'cose-bilkent', animate: true }).run()
+          cy.layout(/** @type {import('cytoscape').LayoutOptions} */ (/** @type {unknown} */ ({ name: 'cose-bilkent', animate: true }))).run()
           toast.success(`${added} additional element${added === 1 ? '' : 's'} loaded`)
         } catch (err) {
           toast.error(`Could not expand this node — ${String(err?.message || err).slice(0, 90)}`)
@@ -223,8 +250,8 @@ const GraphCanvas = forwardRef(function GraphCanvas({ nodes, edges, onNodeSelect
       const revealMs = order.length * 230
       const endAt = revealMs + 1500
 
-      cy.nodes().forEach(n => n.style('opacity', 0))
-      cy.edges().forEach(e => e.style('opacity', 0))
+      cy.nodes().forEach(n => { n.style('opacity', 0) })
+      cy.edges().forEach(e => { e.style('opacity', 0) })
 
       const start = performance.now()
       let dash = 0

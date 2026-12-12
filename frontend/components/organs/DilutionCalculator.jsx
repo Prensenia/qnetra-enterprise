@@ -1,7 +1,13 @@
 'use client'
 import { useState } from 'react'
 import { calculateDilution } from '../../lib/api'
+import Button from '../ui/Button'
+import Field from '../ui/Field'
 
+/**
+ * Proportional dilution calculator. Every ratio comes from the server; this
+ * screen only sends the hops the officer typed.
+ */
 export default function DilutionCalculator() {
   const [initial, setInitial] = useState(0.5)
   const [hops, setHops] = useState([{ wallet_address: 'W1', pre_balance: 1000, received_amount: 500 }])
@@ -39,9 +45,19 @@ export default function DilutionCalculator() {
 
   return (
     <div className="space-y-2 text-xs">
-      <div className="flex items-center gap-2">
-        <label>Initial Ratio:</label>
-        <input type="number" step="0.01" min="0" max="1" value={initial} onChange={e => setInitial(parseFloat(e.target.value))} className="bg-obsidian border border-edge rounded px-2 py-1 w-20" />
+      <div className="flex items-end gap-2">
+        <Field id="dilution-initial-ratio" label="Initial Ratio" className="w-28">
+          <input
+            id="dilution-initial-ratio"
+            type="number"
+            step="0.01"
+            min="0"
+            max="1"
+            value={initial}
+            onChange={e => setInitial(parseFloat(e.target.value))}
+            className="bg-obsidian border border-edge rounded px-2 py-1 w-full"
+          />
+        </Field>
       </div>
       <div className="flex gap-2 text-xs text-slate-400">
         <div className="w-24">Wallet</div>
@@ -50,19 +66,20 @@ export default function DilutionCalculator() {
       </div>
       {hops.map((h, i) => (
         <div key={i} className="flex gap-2">
-          <input aria-label="Wallet" value={h.wallet_address} onChange={e => { const nh = [...hops]; nh[i].wallet_address = e.target.value; setHops(nh) }} className="bg-obsidian border border-edge rounded px-2 py-1 w-24 min-w-0" />
-          <input aria-label="Pre-balance" type="number" value={h.pre_balance} onChange={e => { const nh = [...hops]; nh[i].pre_balance = parseFloat(e.target.value); setHops(nh) }} className="bg-obsidian border border-edge rounded px-2 py-1 w-20 min-w-0" />
-          <input aria-label="Received amount" type="number" value={h.received_amount} onChange={e => { const nh = [...hops]; nh[i].received_amount = parseFloat(e.target.value); setHops(nh) }} className="bg-obsidian border border-edge rounded px-2 py-1 w-20 min-w-0" />
+          <input aria-label={`Wallet for hop ${i + 1}`} value={h.wallet_address} onChange={e => { const nh = [...hops]; nh[i].wallet_address = e.target.value; setHops(nh) }} className="bg-obsidian border border-edge rounded px-2 py-1 w-24 min-w-0" />
+          <input aria-label={`Pre-balance for hop ${i + 1}`} type="number" value={h.pre_balance} onChange={e => { const nh = [...hops]; nh[i].pre_balance = parseFloat(e.target.value); setHops(nh) }} className="bg-obsidian border border-edge rounded px-2 py-1 w-20 min-w-0" />
+          <input aria-label={`Received amount for hop ${i + 1}`} type="number" value={h.received_amount} onChange={e => { const nh = [...hops]; nh[i].received_amount = parseFloat(e.target.value); setHops(nh) }} className="bg-obsidian border border-edge rounded px-2 py-1 w-20 min-w-0" />
         </div>
       ))}
       <div className="flex items-center gap-2">
-        <button onClick={addHop} className="px-2 py-1 border border-edge rounded">Add Hop</button>
-        <button onClick={calc} disabled={pending} className="px-3 py-1 bg-cyan text-black rounded disabled:opacity-50">
-          {pending ? 'Calculating…' : 'Calculate'}
-        </button>
+        <Button variant="secondary" onClick={addHop}>Add Hop</Button>
+        <Button onClick={calc} disabled={pending}>{pending ? 'Calculating…' : 'Calculate'}</Button>
       </div>
       <div className="text-xs text-slate-400">New Ratio = Dirty Received ÷ Total Balance Post-Receipt</div>
-      <label className="flex items-center gap-1"><input type="checkbox" checked={show} onChange={e => setShow(e.target.checked)} /> Show Step-by-Step Calculation</label>
+      <label htmlFor="dilution-show-steps" className="flex items-center gap-1">
+        <input id="dilution-show-steps" type="checkbox" checked={show} onChange={e => setShow(e.target.checked)} />
+        Show Step-by-Step Calculation
+      </label>
       {error && <div role="alert" className="text-xs text-red-400">{error}</div>}
       {result && show && (
         <div className="space-y-1">

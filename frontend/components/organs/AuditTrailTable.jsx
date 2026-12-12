@@ -1,35 +1,79 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
 import { fetchCaseAuditTrail } from '../../lib/api'
+import Badge from '../ui/Badge'
+import Table from '../ui/Table'
 
-// The server seals each row and sends the digest it computed plus the
-// predecessor it expects (`expected_prev_hash`). The screen compares those two
-// server values; it no longer recomputes the digest in the browser, because a
-// browser check is not the custody authority.
-export default function AuditTrailTable({ caseId }) {
-  const [entries, setEntries] = useState([])
-  const [evidence, setEvidence] = useState([])
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
+/**
+ * @typedef {Object} AuditEntry
+ * @property {string} [payload_sha256]
+ * @property {string} [prev_hash]
+ * @property {string} [expected_prev_hash]
+ * @property {string} [action]
+ * @property {string} [actor_id]
+ * @property {string} [role]
+ * @property {string} [timestamp_utc]
+ *
+ * @typedef {Object} EvidenceRow
+ * @property {string} [id]
+ * @property {string} [filename]
+ * @property {string} [sha256]
+ * @property {number} [size_bytes]
+ */
+
+/**
+ * Chain-of-custody ledger. When the case view already loaded the trail it passes
+ * it in, so one screen makes one fetch instead of three.
+ *
+ * The server seals each row and sends the digest it computed plus the
+ * predecessor it expects (`expected_prev_hash`). The screen compares those two
+ * server values; it does not recompute the digest in the browser, because a
+ * browser check is not the custody authority.
+ *
+ * @param {Object} props
+ * @param {string} props.caseId
+ * @param {AuditEntry[]} [props.entries]
+ * @param {EvidenceRow[]} [props.evidence]
+ * @param {boolean} [props.loading]
+ * @param {string} [props.error]
+ * @param {() => Promise<unknown>} [props.onRefresh]
+ */
+export default function AuditTrailTable({ caseId, entries: controlledEntries, evidence: controlledEvidence, loading: controlledLoading, error: controlledError, onRefresh }) {
+  const controlled = Array.isArray(controlledEntries)
+  const [ownEntries, setOwnEntries] = useState([])
+  const [ownEvidence, setOwnEvidence] = useState([])
+  const [ownLoading, setOwnLoading] = useState(false)
+  const [ownError, setOwnError] = useState('')
 
   const load = useCallback(async () => {
+    if (controlled) {
+      if (onRefresh) await onRefresh()
+      return
+    }
     if (!caseId) return
-    setLoading(true)
-    setError('')
+    setOwnLoading(true)
+    setOwnError('')
     try {
       const data = await fetchCaseAuditTrail(caseId)
-      setEntries(data.entries || [])
-      setEvidence(data.evidence || [])
+      setOwnEntries(data.entries || [])
+      setOwnEvidence(data.evidence || [])
     } catch (e) {
-      setEntries([])
-      setEvidence([])
-      setError(String(e?.message || e).slice(0, 120))
+      setOwnEntries([])
+      setOwnEvidence([])
+      setOwnError(String(e?.message || e).slice(0, 120))
     } finally {
-      setLoading(false)
+      setOwnLoading(false)
     }
-  }, [caseId])
+  }, [caseId, controlled, onRefresh])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => {
+    if (!controlled) load()
+  }, [controlled, load])
+
+  const entries = controlled ? (controlledEntries || []) : ownEntries
+  const evidence = controlled ? (controlledEvidence || []) : ownEvidence
+  const loading = controlled ? Boolean(controlledLoading) : ownLoading
+  const error = controlled ? (controlledError || '') : ownError
 
   const brokenAt = entries.findIndex(entry => entry.expected_prev_hash && entry.prev_hash !== entry.expected_prev_hash)
   const verified = entries.length > 0 && brokenAt === -1
@@ -52,13 +96,13 @@ export default function AuditTrailTable({ caseId }) {
         : error
           ? '[!] LEDGER UNREADABLE'
           : 'No entries'
-  const badgeClass = verified ? 'text-emerald-400' : brokenAt >= 0 || error ? 'text-red-400' : 'text-slate-400'
+  const badgeTone = verified ? 'ok' : brokenAt >= 0 || error ? 'danger' : 'neutral'
 
   return (
     <div className="text-xs space-y-2">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="text-sm font-bold text-cyan">Chain-of-Custody Audit Ledger</div>
-        {loading && <span className="text-slate-400">Loading...</span>}
+        <Badge tone={badgeTone}>{badge}</Badge>
       </div>
 
       {last && (
@@ -87,16 +131,20 @@ export default function AuditTrailTable({ caseId }) {
         )
       })}
 
-      {entries.length === 0 && !loading && <div className="text-slate-400">No audit entries</div>}
+      {!loading && entries.length === 0 && <div className="text-slate-400">No audit entries</div>}
 
       {evidence.length > 0 && (
-        <div className="pt-1">
+        <div className="pt-1 space-y-1">
           <div className="text-slate-300 font-medium">{evidence.length} evidence object{evidence.length === 1 ? '' : 's'} on file</div>
-          {evidence.map(e => (
-            <div key={e.id} className="text-slate-400 font-mono break-all text-xs">
-              {e.filename} — {String(e.sha256 || '').slice(0, 16)}… — {e.size_bytes ?? '?'} bytes
-            </div>
-          ))}
+          <Table columns={['File', 'SHA-256', 'Bytes']}>
+            {evidence.map(e => (
+              <tr key={e.id}>
+                <td className="break-all">{e.filename}</td>
+                <td className="font-mono break-all">{String(e.sha256 || '').slice(0, 16)}…</td>
+                <td>{e.size_bytes ?? '?'}</td>
+              </tr>
+            ))}
+          </Table>
         </div>
       )}
 
@@ -107,9 +155,6 @@ export default function AuditTrailTable({ caseId }) {
         <button onClick={exportJson} className="px-2 py-1 border border-edge rounded text-xs">Export Audit JSON</button>
       </div>
 
-      <div className={`text-xs pt-2 border-t border-edge ${badgeClass}`}>
-        {badge}
-      </div>
       <div className="text-xs text-slate-400 mt-1">
         Every value here is the server&apos;s. The screen compares each row&apos;s stored predecessor with the predecessor the server says it computed; it does not recompute the digest.
       </div>

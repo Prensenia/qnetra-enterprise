@@ -8,6 +8,9 @@ import { toast } from 'sonner'
 import { Upload, Play } from 'lucide-react'
 import { sessionGet } from '../../../lib/session'
 import Link from 'next/link'
+import Badge from '../../../components/ui/Badge'
+import EmptyState from '../../../components/ui/EmptyState'
+import Table from '../../../components/ui/Table'
 
 // Ages are computed once per page load from a real timestamp, so the SLA column
 // is arithmetic on a clock rather than a printed label.
@@ -203,18 +206,15 @@ export default function OfficerDashboard() {
             </button>
           ))}
         </div>
-        <div className="overflow-x-auto">
-        <table className="w-full text-sm min-w-[680px]">
-          <thead><tr className="text-slate-400 text-xs"><th className="text-left py-2">Case</th><th className="text-left">Title</th><th className="text-left">Risk</th><th className="text-left">Volume</th><th className="text-left">SLA / Golden-Hour Age</th><th></th></tr></thead>
-          <tbody>
+        <Table columns={['Case', 'Title', 'Risk', 'Volume', 'SLA / Golden-Hour Age', '']} caption="Unified case queue">
             {rows.length === 0 && (
-              <tr><td colSpan={6} className="py-6 text-center text-xs text-slate-400">No cases match this filter — clear the search or pick “All”.</td></tr>
+              <tr><td colSpan={6} className="py-4"><EmptyState title="No cases match this filter" message="Clear the search or pick All." /></td></tr>
             )}
             {rows.map(q => (
               <tr key={q.case_id} className="border-t border-edge">
                 <td className="py-2 font-mono text-xs">{q.case_id}</td>
                 <td className="min-w-[200px]">{q.title}</td>
-                <td className="whitespace-nowrap"><span className="px-2 py-0.5 rounded text-xs bg-critical/20 text-critical">{q.risk_tier}</span>{q.status === 'NEW_CITIZEN_REPORT' && <span className="ml-2 inline-block px-2 py-0.5 rounded text-xs bg-emerald-900 text-emerald-300 animate-pulse">NEW CITIZEN SUBMISSION • AI PRE-TRIAGED</span>}</td>
+                <td className="whitespace-nowrap"><Badge tone={/CRITICAL/i.test(q.risk_tier) ? 'danger' : 'warn'}>{q.risk_tier}</Badge>{q.status === 'NEW_CITIZEN_REPORT' && <span className="ml-2 inline-block px-2 py-0.5 rounded text-xs bg-emerald-900 text-emerald-300">NEW CITIZEN SUBMISSION • AI PRE-TRIAGED</span>}</td>
                 <td className="whitespace-nowrap">₹{(q.total_inr/100000).toFixed(1)}L</td>
                 <td className={`text-xs font-mono whitespace-nowrap ${q._sla?.breached ? 'text-red-400' : q._sla?.warn ? 'text-amber-400' : 'text-emerald-400'}`}>
                   {q._sla ? q._sla.text : '—'}
@@ -225,9 +225,7 @@ export default function OfficerDashboard() {
                 </td>
               </tr>
             ))}
-          </tbody>
-        </table>
-        </div>
+        </Table>
       </div>
 
       <PilotRoi avgExposure={avgExposure} />
@@ -289,6 +287,7 @@ function RiskTiers({ queue }) {
   )
 }
 
+/** @param {{ title: string, detail: string, href?: string }} props */
 function CompliancePill({ title, detail, href }) {
   const body = (
     <>

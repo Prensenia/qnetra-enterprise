@@ -1,89 +1,231 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { api, isBackendUnreachable } from '../../../../lib/api'
+import { api } from '../../../../lib/api'
 import { sessionGet } from '../../../../lib/session'
 import { toast } from 'sonner'
+import Button from '../../../../components/ui/Button'
+import Card from '../../../../components/ui/Card'
+import Badge from '../../../../components/ui/Badge'
+import Field from '../../../../components/ui/Field'
+import EmptyState from '../../../../components/ui/EmptyState'
 
-// Shown when the FastAPI host is unreachable (Vercel demo) so the page explains
-// the integration surface instead of rendering an empty list.
-const DEMO_KEYS = [
-  { id: 'demo-key-1', name: 'Cyber Cell Chandigarh — demo key', key: 'qnetra_demo_9f2c4b1e7a83d6504b1e9f2c' },
+const PROVIDERS = [
+  { id: 'gemini', name: 'Google Gemini', company: 'Google LLC, United States' },
+  { id: 'groq', name: 'Groq', company: 'Groq, Inc., United States' },
+  { id: 'openai', name: 'OpenAI', company: 'OpenAI, L.L.C., United States' },
 ]
 
-export default function ApiKeysPage() {
-  const [keys, setKeys] = useState([])
-  const [name, setName] = useState('')
-  const [offline, setOffline] = useState(false)
+const WARNING = 'This sends case data to a company outside India. It needs a lawful basis under the DPDP Act 2023, and it may breach the data-localisation expectations that apply to police data. Enable it only if your unit has cleared that use in writing.'
+
+/**
+ * Provider key page (BYOK). The key is typed once into a password field, sent
+ * over the API, and cleared from the screen; only the server's mask comes back.
+ */
+export default function ProviderKeysPage() {
+  const [state, setState] = useState(null)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [openProvider, setOpenProvider] = useState('')
+  // 'save' opens the key form; 'enable' opens the same warning and ack, because
+  // switching model calls on is the act that sends data out.
+  const [intent, setIntent] = useState('save')
+  const [keyValue, setKeyValue] = useState('')
+  const [ack, setAck] = useState(false)
+  const [busy, setBusy] = useState('')
   const [role, setRole] = useState(null)
-  // Only an administrator may read or mint machine keys; the API enforces it, so
-  // the page should not offer a form that will always fail.
-  const isAdmin = role ? /lead investigator|admin|agency admin/i.test(role) : false
 
-  useEffect(() => {
-    const r = sessionGet('qnetra_role')
-    setRole(r || '')
-    if (r && !/lead investigator|admin|agency admin/i.test(r)) return
-    api('/api/v1/settings/api-keys')
-      .then(setKeys)
-      .catch(err => {
-        if (isBackendUnreachable(err)) {
-          setKeys(DEMO_KEYS)
-          setOffline(true)
-          return
-        }
-        toast.error('Could not load API keys')
-      })
-  }, [])
+  const canManage = role ? /lead investigator|admin|agency admin|senior/i.test(role) : false
 
-  async function create() {
-    try {
-      const k = await api('/api/v1/settings/api-keys', { method: 'POST', body: JSON.stringify({ name }) })
-      setKeys([k, ...keys])
-      toast.success('API key generated')
-    } catch (err) {
-      if (!isBackendUnreachable(err)) {
-        toast.error('Key creation rejected by backend')
-        return
-      }
-      const random = typeof crypto !== 'undefined' && crypto.getRandomValues
-        ? Array.from(crypto.getRandomValues(new Uint8Array(12))).map(b => b.toString(16).padStart(2, '0')).join('')
-        : Date.now().toString(16)
-      setKeys([{ id: `demo-${Date.now()}`, name: name || 'Demo key', key: `qnetra_demo_${random}` }, ...keys])
-      setOffline(true)
-      toast.success('Demo key issued — not persisted (backend unreachable)')
-    }
-    setName('')
+  function load() {
+    setLoading(true)
+    setError('')
+    api('/api/v1/settings/providers')
+      .then(setState)
+      .catch(err => setError(String(err?.message || err).slice(0, 160)))
+      .finally(() => setLoading(false))
   }
 
+  useEffect(() => {
+    try { setRole(sessionGet('qnetra_role') || '') } catch {}
+    load()
+  }, [])
+
+  async function call(path, options) {
+    setBusy(path)
+    try {
+      await api(path, options)
+      setKeyValue('')
+      setAck(false)
+      setOpenProvider('')
+      load()
+      return true
+    } catch (err) {
+      setError(String(err?.message || err).slice(0, 160))
+      return false
+    } finally {
+      setBusy('')
+    }
+  }
+
+  async function save(provider) {
+    const ok = await call(`/api/v1/settings/providers/${provider}`, {
+      method: 'PUT',
+      body: JSON.stringify({ api_key: keyValue }),
+    })
+    if (ok) toast.success('Key saved. It is encrypted on the server and will not be shown again.')
+  }
+
+  async function toggle(provider, enabled) {
+    const ok = await call(`/api/v1/settings/providers/${provider}/enabled`, {
+      method: 'PUT',
+      body: JSON.stringify({ enabled }),
+    })
+    if (ok) toast.success(enabled ? 'Provider enabled. Model calls still need LLM_ENABLED on the server.' : 'Provider disabled. The stored key is kept.')
+  }
+
+  async function remove(provider) {
+    if (!window.confirm(`Remove the stored ${provider} key? This cannot be undone.`)) return
+    const ok = await call(`/api/v1/settings/providers/${provider}`, { method: 'DELETE' })
+    if (ok) toast.success('Stored key removed')
+  }
+
+  const providers = state?.providers || []
+
   return (
-    <div className="p-6 space-y-4">
-      <h1 className="text-2xl font-bold text-cyan">API Keys & Integration</h1>
-      {role && !isAdmin && (
+    <div className="p-4 sm:p-6 space-y-4 min-w-0">
+      <div>
+        <h1 className="text-2xl font-bold text-cyan">Bring Your Own Model Key</h1>
+        <p className="text-xs text-slate-400 mt-1 max-w-2xl">
+          A provider key is encrypted in the database and is never returned. Only the last four characters and a fingerprint are shown after it is saved.
+        </p>
+      </div>
+
+      {role !== null && !canManage && (
         <div className="px-3 py-2 border border-amber-700 rounded text-amber-300 text-sm">
-          Only an administrator can create or read API keys. You are signed in with a read-only role.
+          Only an administrator or senior officer can read or change provider keys.
         </div>
       )}
-      {offline && (
-        <div className="px-3 py-2 bg-amber-950 border border-amber-700 rounded text-xs text-amber-200">
-          Backend unreachable — these keys are demonstration values. The ingest and webhook endpoints are live when the FastAPI host is running.
+
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-slate-400">Model calls:</span>
+        {state?.llm_enabled
+          ? <Badge tone="warn">ON at the server</Badge>
+          : <Badge tone="ok">OFF at the server</Badge>}
+        {state?.active_provider && <span className="text-slate-300">Enabled provider: <span className="font-mono">{state.active_provider}</span></span>}
+        {!state?.llm_enabled && <span className="text-xs text-slate-400">A saved or enabled key does not start model calls by itself.</span>}
+      </div>
+
+      {error && (
+        <div role="alert" className="px-3 py-2 border border-red-700 rounded text-red-300 text-sm">
+          {error}
         </div>
       )}
-      <div className="flex gap-2">
-        {isAdmin && (
-          <>
-            <input className="bg-panel border border-edge rounded px-3 py-2" value={name} onChange={e=>setName(e.target.value)} placeholder="Key name" />
-            <button onClick={create} className="px-3 py-2 bg-cyan text-black rounded">Generate API Key</button>
-          </>
-        )}
+
+      {loading && <div className="text-sm text-slate-400">Loading provider state…</div>}
+
+      {!loading && !error && providers.length === 0 && (
+        <EmptyState title="No provider state" message="The server returned no provider list." />
+      )}
+
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
+        {providers.map(provider => {
+          const meta = PROVIDERS.find(p => p.id === provider.provider) || { name: provider.provider, company: 'the provider' }
+          const open = openProvider === provider.provider
+          return (
+            <Card
+              key={provider.provider}
+              title={meta.name}
+              actions={provider.configured
+                ? <Badge tone={provider.enabled ? 'warn' : 'ok'}>{provider.enabled ? 'ENABLED' : 'DISABLED'}</Badge>
+                : <Badge tone="neutral">NO KEY</Badge>}
+            >
+              <div className="space-y-3 text-xs">
+                <div className="text-slate-400">{meta.company}</div>
+                {provider.configured ? (
+                  <div className="space-y-0.5">
+                    <div className="font-mono text-slate-200">{provider.masked_hint}</div>
+                    <div className="text-slate-400">Added by {provider.created_by} · changed {provider.updated_at || provider.created_at}</div>
+                    <div className="font-mono text-slate-500 break-all">fingerprint {provider.key_fingerprint}</div>
+                  </div>
+                ) : (
+                  <div className="text-slate-400">No key saved for this provider.</div>
+                )}
+
+                {open ? (
+                  <div className="space-y-3 border border-edge rounded p-3">
+                    <Field id={`provider-key-${provider.provider}`} label="Provider key" hint="Sent once. It cannot be read back.">
+                      <input
+                        id={`provider-key-${provider.provider}`}
+                        type="password"
+                        autoComplete="off"
+                        spellCheck={false}
+                        value={keyValue}
+                        onChange={e => setKeyValue(e.target.value)}
+                        className="w-full bg-obsidian border border-edge rounded px-3 py-2 font-mono"
+                      />
+                    </Field>
+                    <div className="p-2 border border-amber-700 rounded bg-amber-950/40 text-amber-200">
+                      {WARNING}
+                    </div>
+                    <label htmlFor={`ack-${provider.provider}`} className="flex items-start gap-2 text-amber-100">
+                      <input
+                        id={`ack-${provider.provider}`}
+                        type="checkbox"
+                        checked={ack}
+                        onChange={e => setAck(e.target.checked)}
+                        className="mt-0.5"
+                      />
+                      <span>I have a DPDP lawful basis for this transfer, and I accept the data-localisation risk.</span>
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      {intent === 'enable' ? (
+                        <Button onClick={() => toggle(provider.provider, true)} disabled={!ack || busy !== ''}>
+                          {busy ? 'Enabling…' : 'Enable provider'}
+                        </Button>
+                      ) : (
+                        <Button onClick={() => save(provider.provider)} disabled={!ack || keyValue.trim().length < 8 || busy !== ''}>
+                          {busy ? 'Saving…' : provider.configured ? 'Rotate key' : 'Save key'}
+                        </Button>
+                      )}
+                      <Button variant="secondary" onClick={() => { setOpenProvider(''); setKeyValue(''); setAck(false) }}>Cancel</Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    <Button variant="secondary" onClick={() => { setOpenProvider(provider.provider); setIntent('save'); setKeyValue(''); setAck(false) }} disabled={!canManage}>
+                      {provider.configured ? 'Rotate key' : 'Add key'}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        if (provider.enabled) { toggle(provider.provider, false); return }
+                        setIntent('enable')
+                        setOpenProvider(provider.provider)
+                        setKeyValue('')
+                        setAck(false)
+                      }}
+                      disabled={!canManage || !provider.configured || busy !== ''}
+                    >
+                      {provider.enabled ? 'Disable' : 'Enable'}
+                    </Button>
+                    <Button variant="ghost" onClick={() => remove(provider.provider)} disabled={!canManage || !provider.configured || busy !== ''}>
+                      Remove key
+                    </Button>
+                  </div>
+                )}
+
+                {!open && !provider.enabled && provider.configured && (
+                  <div className="text-slate-400">Enabling needs the acknowledgement above. Disabling keeps the stored key.</div>
+                )}
+              </div>
+            </Card>
+          )
+        })}
       </div>
-      <div className="space-y-2">
-        {keys.map(k => (
-          <div key={k.id} className="bg-panel border border-edge rounded p-3 font-mono text-xs">
-            <div>{k.name}</div>
-            <div className="text-slate-400">{k.key}</div>
-          </div>
-        ))}
-      </div>
+
+      <p className="text-[11px] text-slate-400 max-w-2xl">
+        A stored key is encrypted with the server credential key. The key is read only when a model call is made, and it is never cached in a module variable.
+      </p>
     </div>
   )
 }
