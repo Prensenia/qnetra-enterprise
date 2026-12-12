@@ -88,7 +88,19 @@ def test_sec63_export_is_built_from_stored_evidence(client, officer_token):
     trail = client.get(f"/api/v1/cases/{case_id}/audit-trail", headers=headers).json()
     exports = [e for e in trail["entries"] if e.get("action") == "EXPORT_PDF"]
     assert exports, "export must leave an audit row"
-    assert hashlib.sha256(res.content).hexdigest() in exports[-1]["details"]
+    digest = hashlib.sha256(res.content).hexdigest()
+    assert digest in exports[-1]["details"]
+
+    # The report row and that audit row are written by one transaction, so the
+    # row must exist and name the same bytes the caller received.
+    from app.db import SessionLocal
+    from app.models import GeneratedReport
+
+    with SessionLocal() as db:
+        report = db.query(GeneratedReport).filter(GeneratedReport.case_id == case_id).first()
+        assert report is not None, "export must leave a report row"
+        assert report.pdf_sha256 == digest
+        assert report.report_id in exports[-1]["details"]
 
 
 def test_sec63_refuses_unknown_case(client, officer_token):

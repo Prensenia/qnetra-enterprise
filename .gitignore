@@ -20,3 +20,12 @@ _archive/
 # Content-addressed evidence blobs (case data, never committed)
 backend/evidence_store/
 npm-install.log
+
+# Overseer run output
+overseer/reports/*.md
+overseer/snapshots/*.bundle
+overseer/snapshots/*.json
+overseer/snapshots/restored-*/
+
+# Reading copies of reports, not source
+reports/

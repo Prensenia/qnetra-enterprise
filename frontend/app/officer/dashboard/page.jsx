@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { api, isBackendUnreachable, listDemoCases } from '../../../lib/api'
+import { api, isBackendUnreachable } from '../../../lib/api'
 import { useRouter } from 'next/navigation'
 import AuditTrailTable from '../../../components/organs/AuditTrailTable'
 import Narrator from '../../../components/Narrator'
@@ -13,25 +13,11 @@ import Link from 'next/link'
 // is arithmetic on a clock rather than a printed label.
 const minutesAgo = m => new Date(Date.now() - m * 60000).toISOString()
 
-// Seeded demo queue shown when the FastAPI backend is unreachable (Vercel demo build).
-const DEMO_SUMMARY = {
-  active_investigations: 3,
-  total_traced_inr: 22750000,
-  total_traced_usdt: 254166,
-  flagged_mule_clusters: 4,
-  bridge_queue: [
-    { case_id: 'CYB-2026-089', title: 'UPI-to-USDT Mule Syndicate', risk_tier: 'CRITICAL', status: 'ACTIVE', total_inr: 14200000, total_usdt: 171000, mule_clusters: 2, created_at: minutesAgo(22), rails: ['State Bank of India', 'WazirX'] },
-    { case_id: 'CYB-2026-094', title: 'Cross-Border Peel Chain', risk_tier: 'HIGH', status: 'ACTIVE', total_inr: 8500000, total_usdt: 83166, mule_clusters: 1, created_at: minutesAgo(51), rails: ['CoinDCX', 'WazirX'] },
-    { case_id: 'CYB-2026-101', title: 'HDFC-to-CoinDCX Rs 2.85L Urgent Citizen Packet', risk_tier: 'HIGH', status: 'NEW_CITIZEN_REPORT', total_inr: 285000, total_usdt: 0, mule_clusters: 1, created_at: minutesAgo(8), rails: ['HDFC Bank', 'CoinDCX'] },
-  ],
-}
-
 export default function OfficerDashboard() {
   const router = useRouter()
   const [summary, setSummary] = useState(null)
   const [search, setSearch] = useState('')
   const [citizenCount, setCitizenCount] = useState(0)
-  const [offline, setOffline] = useState(false)
   const [role, setRole] = useState(null)
   const [now, setNow] = useState(() => Date.now())
   const [chip, setChip] = useState('All')
@@ -52,7 +38,6 @@ export default function OfficerDashboard() {
     try {
       const summaryData = await api('/api/v1/dashboard/summary')
       setSummary(summaryData)
-      setOffline(false)
       setLedgerCase(prev => prev || summaryData.bridge_queue?.[0]?.case_id || '')
     } catch (err) {
       // A 401 is a session problem, not an empty caseload; a 5xx is a server
@@ -61,41 +46,20 @@ export default function OfficerDashboard() {
         router.push('/login')
         return
       }
-      if (!isBackendUnreachable(err)) {
-        setSummary(null)
-        setError(`The case queue could not be loaded (${String(err?.message || err).slice(0, 140)}). Demo records are only shown when the backend is unreachable.`)
-        return
-      }
-      // Show the complaint the citizen actually filed, under its own case id, so
-      // the receipt and this queue never name the same submission differently.
-      const local = listDemoCases()
-      const base = DEMO_SUMMARY.bridge_queue.filter(q => q.status !== 'NEW_CITIZEN_REPORT')
-      const submitted = local.slice(0, 3).map(c => {
-        const bank = String(c.victim_bank || 'UPI').replace(/ Bank$/, '')
-        const exchange = String(c.exchange || 'Bank').split(' (')[0]
-        const lakhs = ((Number(c.amount_inr) || 0) / 100000).toFixed(2)
-        return {
-          case_id: c.case_id,
-          title: `${bank} → ${exchange} ₹${lakhs}L Citizen Packet`,
-          risk_tier: (Number(c.amount_inr) || 0) >= 200000 ? 'HIGH' : 'MEDIUM',
-          status: 'NEW_CITIZEN_REPORT',
-          total_inr: Number(c.amount_inr) || 0,
-          created_at: c.created_at || c.submitted_at || c.created_at_ist || null,
-          rails: [c.victim_bank, c.exchange].filter(Boolean),
-        }
-      })
-      const demo = { ...DEMO_SUMMARY, bridge_queue: submitted.length ? [...base, ...submitted] : DEMO_SUMMARY.bridge_queue }
-      setSummary(demo)
-      setCitizenCount(local.length || 1)
-      setLedgerCase(prev => prev || demo.bridge_queue[0]?.case_id || '')
-      setOffline(true)
+      // A network failure is shown as itself. There is no demo case list: an
+      // invented case id on this screen is a case that does not exist.
+      setSummary(null)
+      setError(isBackendUnreachable(err)
+        ? 'The server did not answer, so no case queue is shown.'
+        : `The case queue could not be loaded (${String(err?.message || err).slice(0, 140)}).`)
+      return
     }
     try {
       const rows = await api('/api/v1/citizen/cases')
       setCitizenCount(Array.isArray(rows) ? rows.length : 0)
     } catch {
       // The citizen count is secondary; a failure here must not blank the queue.
-      setCitizenCount(listDemoCases().length)
+      setCitizenCount(0)
     }
   }
   useEffect(() => { load() }, [])
@@ -107,7 +71,7 @@ export default function OfficerDashboard() {
       const res = await api('/api/v1/ingest/webhook', {
         method: 'POST',
         body: JSON.stringify({
-          case_id: 'CYB-2026-089',
+          case_id: ledgerCase,
           source_id: 'WEBHOOK_SRC',
           target_id: target,
           amount: 10000,
@@ -177,11 +141,6 @@ export default function OfficerDashboard() {
 
   return (
     <div className="p-6 space-y-6">
-      {offline && (
-        <div className="px-3 py-2 bg-amber-950 border border-amber-700 rounded text-xs text-amber-200">
-Sandbox dataset — 2026 pilot records. Ingestion, scoring and notice generation run on the bundled on-device engine, so every screen below is fully functional without a network call.
-        </div>
-      )}
       {isAuditor && (
         <div className="px-3 py-2 border border-amber-600 rounded text-amber-300 text-sm">
           Read-Only Compliance Auditor Mode — hash verification and case review stay open; ingestion and dispatch are disabled.

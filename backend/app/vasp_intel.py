@@ -1,3 +1,9 @@
+# Fields the system holds no record for. The response names them under
+# "unknown_fields" and gives each one a None value; no plausible string is ever
+# written here, because a court exhibit would repeat it as a fact.
+UNKNOWN_ACCOUNT_FIELDS = ("ifsc", "branch", "masked_name", "device_imei", "ip_asn", "cluster_id")
+UNKNOWN_WALLET_FIELDS = ("network", "token", "gas_funder", "sanctions", "mixer_exposure", "balance", "tx_count")
+
 VASP_DIRECTORY = [
     {
         "name": "CoinDCX (Neblio Technologies Pvt Ltd)",
@@ -204,27 +210,14 @@ def enrich_node(node):
             }
         )
     elif node["type"] in ("BankAccount", "UPI"):
-        meta.update(
-            {
-                "ifsc": "HDFC0001234",
-                "branch": "Mumbai",
-                "masked_name": "A*** SHARMA",
-                "device_imei": "35891204XXXX",
-                "ip_asn": "AS9829",
-                "cluster_id": "MULE_RING_01",
-            }
-        )
+        # Every identity field is present and None, and the response names them
+        # as unknown. A plausible string here becomes a fact in a court exhibit.
+        meta["identity"] = dict.fromkeys(UNKNOWN_ACCOUNT_FIELDS)
+        meta["unknown_fields"] = list(UNKNOWN_ACCOUNT_FIELDS)
     elif node["type"] == "CryptoWallet":
-        meta.update(
-            {
-                "network": "TRON TRC-20",
-                "token": "USDT",
-                "gas_funder": "0xgasfunder",
-                "sanctions": False,
-                "mixer_exposure": True,
-                "balance": 45000,
-                "tx_count": 120,
-            }
-        )
+        # No chain feed has answered for this wallet, so nothing is claimed
+        # about its network, funding, balance or exposure.
+        meta["chain"] = dict.fromkeys(UNKNOWN_WALLET_FIELDS)
+        meta["unknown_fields"] = list(UNKNOWN_WALLET_FIELDS)
     node["metadata"] = meta
     return node

@@ -1,17 +1,16 @@
-import base64
 import hashlib
-import io
+import hmac
 import re
-import textwrap
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import StreamingResponse
-from reportlab.lib.pagesizes import A4
-from reportlab.lib.utils import ImageReader
-from reportlab.pdfgen import canvas
+from fastapi.responses import Response
 
+from ..access import assert_case_access as _assert_case_access
 from ..audit import GENESIS
-from ..auth import get_current_user, require_writer
+from ..auth import get_current_user, require_staff, require_writer
+from ..db import SessionLocal
+from ..models import EvidenceFile
 from ..net import client_ip as resolve_client_ip
 from ..store import AUDIT_LOGS, CASES, add_audit
 
@@ -21,8 +20,6 @@ DISCLAIMER = "This is an analytical lead, not a final finding of guilt. Output g
 
 # Client data must never reach a response header or a filename unchecked.
 _SAFE_ID = re.compile(r"[^A-Za-z0-9._-]+")
-MAX_GRAPH_PNG_BYTES = 6 * 1024 * 1024
-MAX_GRAPH_PNG_PIXELS = 20_000_000
 
 
 def safe_filename(value: str) -> str:
@@ -31,30 +28,6 @@ def safe_filename(value: str) -> str:
 
 def _client_ip(request: Request | None) -> str:
     return resolve_client_ip(request) if request is not None else ""
-
-
-def _png_pixels(raw: bytes) -> int:
-    """Pixel count from a PNG IHDR, without an image library.
-
-    A small file can decode into a huge bitmap, so the byte cap alone does not
-    bound the memory the PDF generator may spend.
-    """
-    if len(raw) < 24 or raw[:8] != b"\x89PNG\r\n\x1a\n" or raw[12:16] != b"IHDR":
-        return 0
-    width = int.from_bytes(raw[16:20], "big")
-    height = int.from_bytes(raw[20:24], "big")
-    return width * height
-
-
-def _assert_case_access(case_id: str, user: dict) -> dict:
-    case = CASES.get(case_id)
-    if not case:
-        raise HTTPException(status_code=404, detail="Case not found")
-    if (user["role"] or "").strip().lower() == "citizen":
-        owner = (case.get("complainant", {}).get("email") or "").lower()
-        if owner != user["email"].lower():
-            raise HTTPException(status_code=403, detail="Not your case")
-    return case
 
 
 @router.get("/cases/{case_id}/graph")
@@ -75,10 +48,14 @@ def get_graph(case_id: str, request: Request, user=Depends(get_current_user)):
 def get_audit(
     case_id: str,
     limit: int = Query(200, ge=1, le=1000),
-    user=Depends(get_current_user),
+    user=Depends(require_staff),
 ):
-    if case_id not in CASES:
-        raise HTTPException(status_code=404, detail="Case not found")
+    """Audit rows for one case, for staff only.
+
+    F-03: this route answered a citizen token with officer email, role and client
+    IP. The ledger names the officers who worked a case, so it is staff material.
+    """
+    _assert_case_access(case_id, user)
     # A page, not the whole ledger: the response must not grow with the case.
     return [e for e in AUDIT_LOGS if e["case_id"] == case_id][-limit:]
 
@@ -88,18 +65,14 @@ def get_audit_trail(
     case_id: str,
     request: Request,
     limit: int = Query(500, ge=1, le=2000),
-    user=Depends(get_current_user),
+    user=Depends(require_staff),
 ):
     """Evidence rows plus the hash-chained audit trail, in chain order.
 
     Each audit entry carries its own `prev_hash` and `payload_sha256`, so the
     browser can recompute the chain instead of sealing its own copy.
     """
-    from ..db import SessionLocal
-    from ..models import EvidenceFile
-
-    case = _assert_case_access(case_id, user)
-    del case
+    _assert_case_access(case_id, user)
     entries: list[dict] = []
     evidence: list[dict] = []
     # A case view is not a contiguous slice of the ledger: rows of other cases
@@ -159,6 +132,65 @@ def get_audit_trail(
     }
 
 
+@router.get("/cases/{case_id}/evidence/{evidence_id}/download")
+def download_evidence(
+    case_id: str,
+    evidence_id: str,
+    request: Request,
+    user=Depends(require_staff),
+):
+    """Serve one stored exhibit only if its bytes still match the captured digest.
+
+    A certificate or a court copy must come from bytes that can be re-checked,
+    so a mismatch is a 409 and not a warning.
+    """
+    _assert_case_access(case_id, user)
+    with SessionLocal() as db:
+        row = db.get(EvidenceFile, evidence_id)
+        # A row of another case is a 404, not a readable object.
+        if row is None or row.case_id != case_id:
+            raise HTTPException(status_code=404, detail="Evidence not found")
+        stored = str(row.storage_path or "")
+        recorded = str(row.server_sha256 or "")
+        filename = row.filename or "evidence"
+        file_type = row.file_type or "application/octet-stream"
+
+    if not stored or not Path(stored).is_file():
+        add_audit(
+            case_id,
+            user["email"],
+            user["role"],
+            "EVIDENCE_DOWNLOAD",
+            f"evidence={evidence_id} {filename} blob missing",
+            client_ip=_client_ip(request),
+        )
+        raise HTTPException(status_code=409, detail="Stored evidence file is missing; cannot verify it")
+
+    raw = Path(stored).read_bytes()
+    actual = hashlib.sha256(raw).hexdigest()
+    matched = bool(recorded) and hmac.compare_digest(actual, recorded)
+    # Every attempt is on the record, refused or not: a failed check is itself a
+    # custody event.
+    add_audit(
+        case_id,
+        user["email"],
+        user["role"],
+        "EVIDENCE_DOWNLOAD",
+        f"evidence={evidence_id} {filename} sha256={actual} matched={'yes' if matched else 'no'}",
+        client_ip=_client_ip(request),
+    )
+    if not matched:
+        raise HTTPException(
+            status_code=409,
+            detail="Evidence hash does not match the digest recorded at capture; refusing to serve the file",
+        )
+    return Response(
+        content=raw,
+        media_type=file_type,
+        headers={"Content-Disposition": f'attachment; filename="{safe_filename(filename)}"'},
+    )
+
+
 @router.get("/cases/{case_id}/correlations")
 def correlations(case_id: str, user=Depends(get_current_user)):
     case = _assert_case_access(case_id, user)
@@ -173,23 +205,9 @@ def correlations(case_id: str, user=Depends(get_current_user)):
     return {"case_id": case_id, "correlations": shared}
 
 
-def _text(pdf, text, y, size=9, bold=False, indent=50, limit=105):
-    """Draw text with wrapping, so a 64-character hash is never cut off."""
-    for chunk in textwrap.wrap(str(text), width=limit) or [""]:
-        if y < 70:
-            pdf.showPage()
-            y = A4[1] - 50
-        pdf.setFont("Helvetica-Bold" if bold else "Helvetica", size)
-        pdf.drawString(indent, y, chunk)
-        y -= size + 3
-    return y
-
-
 @router.post("/cases/{case_id}/generate-notice")
 def generate_notice(case_id: str, request: Request, payload: dict | None = None, user=Depends(require_writer)):
-    case = CASES.get(case_id)
-    if not case:
-        raise HTTPException(status_code=404, detail="Case not found")
+    case = _assert_case_access(case_id, user)
     target = str((payload or {}).get("target", "VASP"))[:200]
     content = (
         f"NOTICE u/s 94 BNSS 2023 read with Section 168 BNSS 2023\n"
@@ -205,80 +223,3 @@ def generate_notice(case_id: str, request: Request, payload: dict | None = None,
         client_ip=_client_ip(request),
     )
     return {"status": "ok", "notice": content}
-
-
-@router.post("/cases/{case_id}/export-pdf")
-def export_pdf(case_id: str, request: Request, payload: dict | None = None, user=Depends(require_writer)):
-    case = CASES.get(case_id)
-    if not case:
-        raise HTTPException(status_code=404, detail="Case not found")
-    graph_png = (payload or {}).get("graph_png")
-
-    buf = io.BytesIO()
-    c = canvas.Canvas(buf, pagesize=A4)
-    width, height = A4
-    c.setFont("Helvetica-Bold", 15)
-    c.drawString(50, height - 50, "Cybernautics Q-Netra - Financial Forensic Dossier")
-    c.setFont("Helvetica", 9)
-    c.drawString(50, height - 66, "Section 94 BNSS 2023 production notice / Section 106 BNSS 2023 restoration")
-    c.setFont("Helvetica", 9)
-    c.drawString(50, height - 80, f"Case: {case_id}  |  Title: {case['title']}")
-    c.drawString(50, height - 94, "Section 63 BSA 2023 - Electronic Evidence Certificate")
-    c.drawString(50, height - 108, f"Generated by: {user['email']} ({user['role']})")
-
-    y = height - 130
-    y = _text(c, f"Total INR: {case['total_inr']:,}", y, size=9)
-    y = _text(c, f"Total USDT: {case.get('total_usdt', 0):,}", y, size=9)
-    y = _text(c, f"Nodes: {len(case['nodes'])}  Edges: {len(case['edges'])}", y, size=9)
-    y -= 12
-
-    if graph_png:
-        try:
-            raw = base64.b64decode(str(graph_png)[: MAX_GRAPH_PNG_BYTES * 2], validate=False)
-            if len(raw) > MAX_GRAPH_PNG_BYTES:
-                raise ValueError("graph snapshot too large")
-            pixels = _png_pixels(raw)
-            if pixels > MAX_GRAPH_PNG_PIXELS:
-                raise ValueError("graph snapshot dimensions too large")
-            img = ImageReader(io.BytesIO(raw))
-            c.drawImage(img, 50, y - 260, width=500, height=250, preserveAspectRatio=True)
-            y -= 270
-        except Exception:
-            y = _text(c, "Graph snapshot could not be embedded", y)
-
-    y = _text(c, "Flagged Entities", y, size=11, bold=True)
-    for n in case["nodes"][:20]:
-        y = _text(c, f"{n['id']} ({n['type']}) risk={n.get('risk_score')} {n.get('risk_tier')}", y, size=8)
-
-    y = _text(c, "Chronological Hop Ledger", y, size=11, bold=True)
-    for e in case["edges"][:25]:
-        y = _text(c, f"{e['source']} -> {e['target']} : {e['amount']} {e['asset']} ({e.get('evidence_type')})", y, size=8)
-
-    y = _text(c, "Chain-of-Custody Audit Hashes", y, size=11, bold=True)
-    for a in AUDIT_LOGS:
-        if a["case_id"] != case_id:
-            continue
-        y = _text(c, f"{a['timestamp_utc']} {a['action']} {a['payload_sha256']}", y, size=7)
-
-    y -= 8
-    y = _text(c, "MANDATORY DISCLAIMER", y, size=9, bold=True)
-    y = _text(c, DISCLAIMER, y, size=8)
-    c.save()
-
-    pdf_bytes = buf.getvalue()
-    # Audit after the artefact exists, and bind it: a ledger entry written before
-    # generation would claim an export that never happened.
-    pdf_hash = hashlib.sha256(pdf_bytes).hexdigest()
-    add_audit(
-        case_id,
-        user["email"],
-        user["role"],
-        "EXPORT_PDF",
-        f"sha256={pdf_hash}",
-        client_ip=_client_ip(request),
-    )
-    return StreamingResponse(
-        io.BytesIO(pdf_bytes),
-        media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="{safe_filename(case_id)}_dossier.pdf"'},
-    )

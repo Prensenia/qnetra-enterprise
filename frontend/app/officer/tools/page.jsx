@@ -1,13 +1,12 @@
 'use client'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Papa from 'papaparse'
-import { api, uploadForm, fetchWalletRisk } from '../../../lib/api'
+import { api, uploadForm, fetchWalletRisk, fetchWalletHops } from '../../../lib/api'
 import { computeSha256Hex } from '../../../hooks/useFileIngest'
 import DilutionCalculator from '../../../components/organs/DilutionCalculator'
+import ErrorBanner from '../../../components/ErrorBanner'
 import Narrator from '../../../components/Narrator'
 import { toast } from 'sonner'
-
-const INGEST_CASE_ID = 'CYB-2026-089'
 
 const SAMPLE_CSV = `utr,amount,timestamp,bank_name,upi_id
 420192830192,470000,2026-09-08T10:31:04+05:30,State Bank of India,victim@oksbi
@@ -89,65 +88,89 @@ function validateRow(row, index) {
 }
 
 function RiskScorer() {
-  const [wallet, setWallet] = useState('0xA7F367e92d11b890')
+  const [wallet, setWallet] = useState('')
   const [result, setResult] = useState(null)
+  const [hops, setHops] = useState(null)
+  const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
   async function run() {
     const target = wallet.trim()
     if (!target) return toast.error('Enter a wallet address first')
     setBusy(true)
+    setError('')
     try {
-      setResult(await fetchWalletRisk(target))
-    } catch {
-      toast.error('Risk engine rejected the request')
+      const scored = await fetchWalletRisk(target)
+      setResult(scored)
+      // The hop view carries the verification status, exhibit and depth the
+      // server computed, so this table is not a client guess.
+      setHops(await fetchWalletHops(target))
+    } catch (err) {
+      setResult(null)
+      setHops(null)
+      setError(String(err?.message || err).slice(0, 160))
     } finally {
       setBusy(false)
     }
   }
 
+  const scored = typeof result?.score === 'number'
   const breakdown = result?.score_breakdown || {}
+  const totals = result?.totals || {}
 
   return (
     <div className="space-y-3">
       <p className="text-xs text-slate-400">
-        Behavioral scoring across mixer exposure, scam-cluster proximity, bridge traversal and fan-out velocity.
+        The server scores the wallet from the stored trail. With no live chain feed it returns UNSCORED, and this screen shows that text, not a number.
       </p>
       <div className="flex gap-2">
         <input
           value={wallet}
           onChange={e => setWallet(e.target.value)}
-          placeholder="0x… wallet address"
+          placeholder="Wallet address"
           className="flex-1 bg-obsidian border border-edge rounded px-3 py-2 font-mono text-xs"
         />
         <button onClick={run} disabled={busy} className="px-4 py-2 bg-cyan text-black font-semibold rounded text-sm disabled:opacity-60">
           {busy ? 'Scoring…' : 'Score wallet'}
         </button>
       </div>
+      {error && <ErrorBanner title="Risk engine did not answer" message={error} onRetry={run} retrying={busy} />}
       {result && (
         <div className="space-y-3 pt-1">
-          <div className="flex items-end gap-3">
-            <span className="text-3xl font-bold text-cyan">{result.overall_score}<span className="text-base text-slate-400">/100</span></span>
-            <span className="px-2 py-0.5 rounded text-xs bg-critical/20 text-critical font-semibold">{result.risk_level}</span>
-            {result.exchange && <span className="text-xs text-slate-400">{result.exchange}</span>}
+          <div className="flex items-end gap-3 flex-wrap">
+            {scored
+              ? <span className="text-3xl font-bold text-cyan">{result.score}<span className="text-base text-slate-400">/100</span></span>
+              : <span className="text-sm font-bold text-amber-300 break-words">{result.score || 'UNSCORED — NO LIVE ON-CHAIN FEED'}</span>}
+            <span className="px-2 py-0.5 rounded text-xs bg-critical/20 text-critical font-semibold">{scored ? result.risk_level : 'UNSCORED'}</span>
+          </div>
+          {result.score_basis && <div className="text-xs text-slate-400">Basis: {result.score_basis}</div>}
+          <div className="text-xs text-slate-400">
+            Server taint totals — INR: {Number.isFinite(Number(totals.INR)) ? Number(totals.INR).toLocaleString('en-IN') : 'not reported'} ·
+            USDT: {Number.isFinite(Number(totals.USDT)) ? Number(totals.USDT).toLocaleString('en-IN') : 'not reported'}
           </div>
           <div className="space-y-1.5">
             {Object.entries(breakdown).map(([k, v]) => (
-              <div key={k} className="flex items-center gap-2 text-xs">
-                <span className="w-44 shrink-0 text-slate-400 capitalize">{k.replace(/_/g, ' ')}</span>
-                <span className="flex-1 h-1.5 bg-obsidian rounded overflow-hidden">
-                  <span className="block h-full bg-cyan" style={{ width: `${Math.min(100, (Number(v) / 20) * 100)}%` }} />
-                </span>
-                <span className="w-8 text-right font-mono text-cyan">+{v}</span>
-              </div>
+              <div key={k} className="text-xs text-slate-300 capitalize">{k.replace(/_/g, ' ')}: <span className="font-mono text-cyan">{typeof v === 'number' ? `+${v}` : String(v)}</span></div>
             ))}
           </div>
-          {(result.risk_reasons || []).slice(0, 4).map((r, i) => (
-            <div key={i} className="text-xs text-slate-300">
-              <span className="text-critical font-semibold">{r.rule}</span> — {r.description}
+          {hops?.edges?.length > 0 && (
+            <div className="text-xs">
+              <div className="font-bold text-slate-300 mb-1">Traced hops (server)</div>
+              <table className="w-full">
+                <thead><tr className="text-slate-400 text-left"><th className="py-1">Edge</th><th>Status</th><th>Exhibit</th><th>Hop</th></tr></thead>
+                <tbody className="[&>tr>td]:py-1 [&>tr]:border-t [&>tr]:border-edge">
+                  {hops.edges.slice(0, 10).map(edge => (
+                    <tr key={edge.id}>
+                      <td className="font-mono text-slate-300">{String(edge.id).slice(0, 10)}</td>
+                      <td className={edge.verification_status === 'confirmed' ? 'text-emerald-300' : 'text-amber-300'}>{edge.verification_status || 'alleged'}</td>
+                      <td className="font-mono text-slate-400">{edge.evidence_id || 'none'}</td>
+                      <td className="text-slate-300">{edge.hop ?? '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          ))}
-          {result.fiu_status && <div className="text-xs text-amber-300">{result.fiu_status}</div>}
+          )}
         </div>
       )}
     </div>
@@ -155,17 +178,32 @@ function RiskScorer() {
 }
 
 export default function OfficerTools() {
+  const [cases, setCases] = useState([])
+  const [caseId, setCaseId] = useState('')
+  const [manualCase, setManualCase] = useState('')
   const [uploading, setUploading] = useState(false)
   const [report, setReport] = useState(null)
+  const [uploadError, setUploadError] = useState('')
+  const lastFile = useRef(null)
+  const chosenCase = caseId || manualCase.trim()
 
-  // Parses, validates and hashes entirely in the browser: no API host, no upload
-  // of the victim's statement anywhere. Then seals an EVIDENCE_INGEST entry into
-  // this tab's chain, which the ledger verifies by recomputation.
-  async function upload(e) {
-    const file = e.target.files[0]
+  useEffect(() => {
+    let cancelled = false
+    api('/api/v1/citizen/cases')
+      .then(rows => { if (!cancelled) setCases(Array.isArray(rows) ? rows : []) })
+      .catch(() => { if (!cancelled) setCases([]) })
+    return () => { cancelled = true }
+  }, [])
+
+  async function uploadFile(file) {
     if (!file) return
+    if (!chosenCase) {
+      toast.error('Select or enter a case before uploading')
+      return
+    }
     setUploading(true)
     setReport(null)
+    setUploadError('')
     try {
       const text = await file.text()
       const sha256 = await computeSha256Hex(file)
@@ -174,7 +212,6 @@ export default function OfficerTools() {
 
       if (headerIndex < 0) {
         setReport({ file: file.name, sha256, accepted: [], rejected: [], error: 'No header row with UTR and Amount columns was found.' })
-        toast.error('No UTR + Amount header found in this file')
         return
       }
 
@@ -188,43 +225,44 @@ export default function OfficerTools() {
       const accepted = rows.filter(r => r.ok)
       const rejected = rows.filter(r => !r.ok)
 
-      setReport({
-        file: file.name,
-        sha256,
-        headerRow: headerIndex + 1,
-        accepted,
-        rejected,
-        total: rows.length,
-        error: '',
-      })
+      setReport({ file: file.name, sha256, headerRow: headerIndex + 1, accepted, rejected, total: rows.length, error: '' })
 
-      // The server hashes the same bytes and writes INGEST_BATCH into the hash
-      // chain, so the ledger entry is a real one instead of a browser-side copy.
+      // The server hashes the same bytes and writes the evidence row and the
+      // audit entry, so the values below are the server's own answer.
       const fd = new FormData()
       fd.append('file', file)
-      fd.append('case_id', INGEST_CASE_ID)
+      fd.append('case_id', chosenCase)
       fd.append('client_sha256', sha256)
       const recorded = await uploadForm('/api/v1/ingest/batch', fd)
-
-      toast.success(`${accepted.length} rows accepted, ${rejected.length} rejected — ${recorded.rows} hop(s) recorded in the server ledger`)
+      setReport(prev => prev && ({ ...prev, serverSha: recorded.sha256 || '', serverRows: recorded.rows }))
+      toast.success(`${accepted.length} rows accepted, ${rejected.length} rejected — ${recorded.rows} hop(s) stored`)
     } catch (err) {
-      toast.error(`Ingest failed — ${String(err?.message || err).slice(0, 100)}`)
+      setUploadError(String(err?.message || err).slice(0, 160))
     } finally {
       setUploading(false)
-      e.target.value = ''
     }
   }
 
+  async function upload(e) {
+    const file = e.target.files[0]
+    lastFile.current = file || null
+    await uploadFile(file)
+    e.target.value = ''
+  }
+
   async function webhook() {
-    // A simulated event still goes through the real endpoint, which audits it.
+    if (!chosenCase) {
+      toast.error('Select or enter a case before sending an event')
+      return
+    }
     try {
       const res = await api('/api/v1/ingest/webhook', {
         method: 'POST',
         body: JSON.stringify({
-          case_id: INGEST_CASE_ID,
+          case_id: chosenCase,
           source_id: 'WEBHOOK_SRC',
           target_id: `WEBHOOK_HOP_${Date.now()}`,
-          amount: 50000,
+          amount: 10000,
           asset: 'INR',
         }),
       })
@@ -247,10 +285,23 @@ export default function OfficerTools() {
     <div className="p-6 space-y-4">
       <div>
         <h1 className="text-2xl font-bold text-cyan">Forensic Tools &amp; Batch Ingest</h1>
-        <p className="text-xs text-slate-400 mt-1">Validation, hashing and dilution run in this browser; the same rules the case workspace applies.</p>
+        <p className="text-xs text-slate-400 mt-1">Validation and hashing run in this browser; the stored digest and row count come back from the server.</p>
       </div>
 
       <Narrator screen="tools" />
+
+      <div className="bg-panel border border-edge rounded p-4">
+        <h2 className="text-sm font-bold mb-1">Case for this action</h2>
+        <p className="text-xs text-slate-400 mb-2">No case is pre-selected. Choose one from the queue or enter its id before any upload or event.</p>
+        <div className="flex flex-wrap gap-2">
+          <select value={caseId} onChange={e => setCaseId(e.target.value)} className="bg-obsidian border border-edge rounded px-3 py-2 text-xs min-w-[16rem]" aria-label="Select a case">
+            <option value="">Select a case…</option>
+            {cases.map(c => <option key={c.case_id} value={c.case_id}>{c.case_id} — {c.title || c.scam_type || 'case'}</option>)}
+          </select>
+          <input value={manualCase} onChange={e => setManualCase(e.target.value)} placeholder="or enter a case id" className="bg-obsidian border border-edge rounded px-3 py-2 text-xs font-mono" aria-label="Case id" />
+        </div>
+        <div className="text-xs mt-2 text-slate-300">Chosen case: <span className="font-mono">{chosenCase || 'none'}</span></div>
+      </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
         <div className="bg-panel border border-edge rounded p-4">
@@ -260,22 +311,32 @@ export default function OfficerTools() {
 
         <div className="bg-panel border border-edge rounded p-4">
           <h2 className="text-sm font-bold mb-1">Layering &amp; Proportional Dilution</h2>
-          <p className="text-xs text-slate-400 mb-3">Only the tainted proportion of a downstream balance may be frozen — this is the calculation the court dossier cites.</p>
+          <p className="text-xs text-slate-400 mb-3">Only the tainted proportion of a downstream balance may be frozen. The server computes that proportion for the dossier.</p>
           <DilutionCalculator />
         </div>
 
         <div className="bg-panel border border-edge rounded p-4 xl:col-span-2">
           <h2 className="text-sm font-bold mb-1">Evidence Ingest</h2>
-          <p className="text-xs text-slate-400 mb-3">Bank statements are parsed, validated and SHA-256 hashed on this device, then sealed into case {INGEST_CASE_ID}&apos;s chain of custody.</p>
+          <p className="text-xs text-slate-400 mb-3">The statement is parsed here, then uploaded to {chosenCase || 'the chosen case'}; the server stores the bytes and returns the digest it recorded.</p>
           <div className="flex flex-wrap items-center gap-2">
-            <label className={`px-3 py-2 rounded text-sm cursor-pointer ${uploading ? 'bg-panel border border-edge text-slate-400' : 'bg-cyan text-black font-semibold'}`}>
-              {uploading ? 'Parsing…' : 'Upload CSV'}
-              <input type="file" accept=".csv" className="hidden" onChange={upload} disabled={uploading} />
+            <label className={`px-3 py-2 rounded text-sm cursor-pointer ${uploading || !chosenCase ? 'bg-panel border border-edge text-slate-400' : 'bg-cyan text-black font-semibold'}`}>
+              {uploading ? 'Uploading…' : 'Upload CSV'}
+              <input type="file" accept=".csv" className="hidden" onChange={upload} disabled={uploading || !chosenCase} />
             </label>
-            <button onClick={webhook} className="px-3 py-2 bg-panel border border-edge rounded text-sm">Simulate Live Webhook</button>
+            <button onClick={webhook} disabled={!chosenCase} className="px-3 py-2 bg-panel border border-edge rounded text-sm disabled:opacity-50">Simulate Live Webhook</button>
             <button onClick={downloadSample} className="px-3 py-2 text-cyan text-sm underline">Download sample statement</button>
-            <span className="text-xs text-slate-400 ml-auto font-mono">hashed on this device, then sealed on the server</span>
           </div>
+
+          {uploadError && (
+            <div className="mt-3">
+              <ErrorBanner
+                title="Upload failed"
+                message={uploadError}
+                retrying={uploading}
+                onRetry={async () => { if (lastFile.current) await uploadFile(lastFile.current) }}
+              />
+            </div>
+          )}
 
           {report && (
             <div className="mt-4 space-y-3">
@@ -285,9 +346,16 @@ export default function OfficerTools() {
                 <span className="text-emerald-300">{report.accepted.length} rows accepted</span>
                 <span className="text-slate-400"> / </span>
                 <span className={report.rejected.length ? 'text-red-300' : 'text-slate-400'}>{report.rejected.length} rows rejected</span>
-                {report.headerRow &&                 <span className="text-slate-400"> · header at line {report.headerRow}</span>}
+                {report.headerRow && <span className="text-slate-400"> · header at line {report.headerRow}</span>}
               </div>
-              <div className="text-xs font-mono text-slate-400 break-all">SHA-256 {report.sha256}</div>
+              <div className="text-xs font-mono text-slate-400 break-all">Client digest: {report.sha256}</div>
+              {report.serverSha && (
+                <div className="text-xs border border-edge rounded p-2 space-y-0.5">
+                  <div className="text-slate-400">Server digest</div>
+                  <div className="font-mono text-emerald-300 break-all">{report.serverSha}</div>
+                  <div className="text-slate-400">Hops stored: {report.serverRows}</div>
+                </div>
+              )}
               {report.error && <div className="text-xs text-red-300">{report.error}</div>}
               {report.accepted.length > 0 && (
                 <table className="w-full text-xs">
@@ -314,32 +382,15 @@ export default function OfficerTools() {
                   </tbody>
                 </table>
               )}
-              {report.accepted.length > 0 && (
-                <div className="text-xs text-emerald-300">
-                  [✓] {report.accepted.length} rows validated and sealed into the chain — open the Command Dashboard ledger to see the recomputed chain.
-                </div>
-              )}
             </div>
           )}
         </div>
 
         <div className="bg-panel border border-edge rounded p-4 xl:col-span-2">
-          <h2 className="text-sm font-bold mb-1">Scoring Model — How the Score Is Built</h2>
-          <p className="text-xs text-slate-400 mb-3">Each rule contributes only the evidence it can prove; the composite drives the freeze decision, not a black box.</p>
-          <table className="w-full text-xs">
-            <thead><tr className="text-slate-400 text-left"><th className="py-1">Rule</th><th>Signal</th><th className="w-20 text-right">Max points</th></tr></thead>
-            <tbody className="[&>tr>td]:py-1.5 [&>tr]:border-t [&>tr]:border-edge">
-              {[
-                ['Mixer exposure', 'Direct interaction with a known mixer / tumbler contract', '20'],
-                ['Scam-cluster proximity', 'Hops to a wallet already flagged in a scam cluster', '20'],
-                ['Cross-chain bridge traversal', 'Value routed through a bridge to break the trail', '15'],
-                ['Rapid fan-out', 'More than 5 downstream transfers within 60 seconds', '15'],
-              ].map(([rule, signal, pts]) => (
-                <tr key={rule}><td className="text-slate-200">{rule}</td><td className="text-slate-400">{signal}</td><td className="text-right font-mono text-cyan">{pts}</td></tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="text-xs text-slate-400 mt-2">70+ CRITICAL · 45–69 HIGH · 25–44 MEDIUM · below 25 LOW. Tier sets the escalation path and what the dossier may claim.</p>
+          <h2 className="text-sm font-bold mb-1">Scoring Basis</h2>
+          <p className="text-xs text-slate-400">
+            The server sends the score, the rule breakdown and the basis with every answer. With no live on-chain feed the answer is UNSCORED — NO LIVE ON-CHAIN FEED, and this screen does not replace it with a number.
+          </p>
         </div>
       </div>
     </div>

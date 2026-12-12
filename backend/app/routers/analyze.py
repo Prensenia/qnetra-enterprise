@@ -1,17 +1,16 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 
+from ..access import assert_case_access
 from ..auth import require_writer
 from ..models import AnalysisResult, RiskReason
-from ..store import CASES, add_audit
+from ..store import add_audit
 
 router = APIRouter(prefix="/api/v1", tags=["analyze"])
 
 
 @router.post("/analyze/{case_id}")
 def analyze(case_id: str, user=Depends(require_writer)):
-    case = CASES.get(case_id)
-    if not case:
-        raise HTTPException(status_code=404, detail="Case not found")
+    case = assert_case_access(case_id, user)
 
     # Every reason is measured on this case's graph. The old version returned the
     # same three rules with the same three scores for every case in the system.

@@ -11,6 +11,28 @@ TZ = os.getenv("TZ", "Asia/Kolkata")
 AWS_REGION = os.getenv("AWS_REGION", "ap-south-1")
 PORT = int(os.getenv("PORT", "8000"))
 MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "25"))
+# A real chain source. Until one is configured the tracer reports UNSCORED and
+# must not fill the gap with a number (D16).
+GRAPHSENSE_URL = os.getenv("GRAPHSENSE_URL", "").strip()
+
+# A fiat conversion needs a rate, its source and its date. Without all three the
+# amount is reported as unknown instead of divided by a guessed rate.
+USDT_INR_RATE = os.getenv("USDT_INR_RATE", "").strip()
+USDT_INR_RATE_SOURCE = os.getenv("USDT_INR_RATE_SOURCE", "").strip()
+USDT_INR_RATE_DATE = os.getenv("USDT_INR_RATE_DATE", "").strip()
+
+
+def usdt_inr_rate() -> float | None:
+    """Return the configured rate only when its source and date are present."""
+    if not (USDT_INR_RATE and USDT_INR_RATE_SOURCE and USDT_INR_RATE_DATE):
+        return None
+    try:
+        rate = float(USDT_INR_RATE)
+    except ValueError:
+        return None
+    return rate if rate > 0 else None
+
+
 # Neo4j is optional. When it is off (the deployed pilot) no request may wait on a
 # driver connection attempt.
 USE_NEO4J = os.getenv("QNETRA_USE_NEO4J", "").strip().lower() in {"1", "true", "yes"}
@@ -31,6 +53,15 @@ _DEFAULT_JWT_SECRET = "cybernautics-qnetra-super-secret-jwt-key-2026"
 JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY") or _DEFAULT_JWT_SECRET
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRE_MINUTES = 60 * 24
+
+# An outside model must be asked for, not reached by accident: with a provider
+# key present the old code posted victim text on every request. Off by default,
+# and the triage path labels its own output so a reader knows what produced it.
+LLM_ENABLED = os.getenv("LLM_ENABLED", "").strip().lower() in {"1", "true", "yes"}
+
+# Key for the audit HMAC chain. A digest without a key proves only that a row
+# did not change by accident, not that nobody could recompute the chain.
+AUDIT_HMAC_KEY = os.getenv("AUDIT_HMAC_KEY", "")
 
 POSTGRES_HOST = os.getenv("POSTGRES_HOST", "localhost")
 POSTGRES_PORT = int(os.getenv("POSTGRES_PORT", "5432"))
@@ -75,6 +106,8 @@ if IS_PRODUCTION:
         )
     if JWT_SECRET_KEY == _DEFAULT_JWT_SECRET:
         _problems.append("JWT_SECRET_KEY must be set to a unique secret")
+    if not AUDIT_HMAC_KEY:
+        _problems.append("AUDIT_HMAC_KEY must be set: an unchained audit row is not defensible")
     if not USING_EXPLICIT_DATABASE_URL and not POSTGRES_PASSWORD:
         _problems.append("POSTGRES_PASSWORD must be set (there is no default password)")
     if _problems:

@@ -151,7 +151,7 @@ export default function LoginPage() {
         <div className="space-y-6">
           <div>
             <div className="text-xs tracking-widest text-cyan mb-1">CYBERNAUTICS // Q-NETRA</div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-white">Hybrid Financial Forensics & 1930 Golden-Hour Triage Suite</h1>
+            <h1 className="text-2xl sm:text-3xl font-bold text-white">Fiat-to-Crypto Fund-Flow Tracing, Exhibit Custody &amp; Dossier Suite</h1>
             <div className="mt-2 inline-block px-3 py-1 text-xs border border-cyan/40 rounded text-cyan">I4C-CFCFRMS Companion • FIU-IND PMLA Ready • BNSS 2023 Compliant</div>
           </div>
           <div className="space-y-3">

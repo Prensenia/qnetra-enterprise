@@ -5,7 +5,7 @@ import { Toaster } from 'sonner'
 import { DemoModeProvider } from '../context/DemoModeContext'
 
 export const metadata = {
-  title: 'Q-Netra Enterprise',
+  title: 'Q-Netra — Fiat-to-Crypto Fund-Flow Tracing, Exhibit Custody & Dossier Suite',
   description: 'Cybercrime & Financial Forensics Suite',
 }
 

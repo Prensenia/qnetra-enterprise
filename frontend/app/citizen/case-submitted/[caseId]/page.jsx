@@ -8,7 +8,10 @@ import { t } from '../../../../lib/translations'
 export default function CaseSubmitted() {
   const params = useParams()
   const caseId = params.caseId
-  const [hash, setHash] = useState('')
+  // Digest of the file the helpdesk uploaded for this case, as the server
+  // recorded it. There is no case-metadata hash any more: a receipt that certifies
+  // something other than the file is not evidence.
+  const [fileReceipt, setFileReceipt] = useState(null)
   const [ts, setTs] = useState('')
   const [lang, setLang] = useState('en')
   const [record, setRecord] = useState(null)
@@ -32,19 +35,10 @@ export default function CaseSubmitted() {
         }
         const stamp = rec.created_at_ist || rec.created_at || new Date().toISOString()
         setTs(new Date(stamp).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }))
-        // Certify the complaint, not the clock: the same case data hashes to the
-        // same digest every time the receipt is opened.
-        const material = JSON.stringify({
-          case_id: caseId,
-          amount_inr: Number(rec.amount_inr) || 0,
-          utrs: rec.utrs || [],
-          evidence: rec.evidence || rec.evidence_hashes || [],
-        })
-        const buf = new TextEncoder().encode(material)
-        const digest = await window.crypto.subtle.digest('SHA-256', buf)
-        if (!cancelled) {
-          setHash(Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2, '0')).join(''))
-        }
+        try {
+          const saved = JSON.parse(sessionStorage.getItem(`qnetra_receipt_${caseId}`) || 'null')
+          if (!cancelled) setFileReceipt(saved?.sha256 ? saved : null)
+        } catch {}
       })
       .catch(err => { if (!cancelled) setError(String(err?.message || err).slice(0, 140)) })
       .finally(() => { if (!cancelled) setLoading(false) })
@@ -56,7 +50,7 @@ export default function CaseSubmitted() {
   const bankInfo = lookupBank(record?.victim_bank || record?.complainant?.bank)
 
   function downloadReceipt() {
-    const text = `Q-Netra Victim Acknowledgement Receipt\nCase ID: ${caseId}\nSHA-256: ${hash}\nIST Timestamp: ${ts}\n${bankInfo ? `Bank Fraud Desk: ${bankInfo.name} ${bankInfo.numbers.join(' / ')}\n` : ''}National Helpline: 1930\nStatutory Reference: Section 94 BNSS 2023\n`
+    const text = `Q-Netra Victim Acknowledgement Receipt\nCase ID: ${caseId}\nUploaded file SHA-256: ${fileReceipt?.sha256 || 'no file attached'}\nIST Timestamp: ${ts}\n${bankInfo ? `Bank Fraud Desk: ${bankInfo.name} ${bankInfo.numbers.join(' / ')}\n` : ''}National Helpline: 1930\nStatutory Reference: Section 94 BNSS 2023\n`
     const blob = new Blob([text], { type: 'text/plain' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
@@ -76,7 +70,10 @@ export default function CaseSubmitted() {
       )}
       <div className="bg-slate-800 border border-slate-700 rounded p-4">
         <div className="text-sm">{t(lang, 'ackId')}: <span className="font-mono text-emerald-300">{caseId}</span></div>
-        <div className="text-sm mt-1">{t(lang, 'shaHash')}: <span className="font-mono text-emerald-300 break-all">{hash || '—'}</span></div>
+        <div className="text-sm mt-1">Uploaded file SHA-256: {fileReceipt
+          ? <span className="font-mono text-emerald-300 break-all">{fileReceipt.sha256}</span>
+          : <span className="text-amber-300">no file attached</span>}</div>
+        {fileReceipt?.filename && <div className="text-sm mt-1">Attached file: <span className="font-mono break-all">{fileReceipt.filename}</span></div>}
         <div className="text-sm mt-1">{t(lang, 'istTs')}: {ts || '—'}</div>
         <div className="text-sm mt-1">{t(lang, 'unit')}: {t(lang, 'unitName')}</div>
       </div>

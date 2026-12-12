@@ -6,6 +6,8 @@ the role, the source IP or the time of an action breaks the chain.
 """
 
 import hashlib
+import hmac
+import json
 from typing import Mapping, Sequence, TypedDict
 
 GENESIS = "0" * 64
@@ -49,6 +51,17 @@ def audit_link(entry: Mapping[str, object]) -> str:
 
 def audit_digest(entry: Mapping[str, object]) -> str:
     return sha256(audit_link(entry))
+
+
+def canonical_row(entry: Mapping[str, object]) -> str:
+    """Canonical JSON of the hashed fields: same bytes on every machine."""
+    return json.dumps({key: str(entry.get(key, "")) for key in _FIELDS}, sort_keys=True, separators=(",", ":"))
+
+
+def audit_hmac(entry: Mapping[str, object], key: str) -> str:
+    """HMAC-SHA256(key, previous_hmac + canonical_row), as locked in D9."""
+    message = str(entry.get("prev_hash", "")) + canonical_row(entry)
+    return hmac.new(key.encode(), message.encode(), hashlib.sha256).hexdigest()
 
 
 def verify_chain(entries: Sequence[Mapping[str, object]]) -> tuple[bool, int | None]:

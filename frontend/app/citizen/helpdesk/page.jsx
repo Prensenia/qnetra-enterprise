@@ -11,6 +11,7 @@ import { sessionGet } from '../../../lib/session'
 import { Globe } from 'lucide-react'
 import { computeSha256Hex } from '../../../hooks/useFileIngest'
 import GoldenHourBanner from '../../../components/GoldenHourBanner'
+import ErrorBanner from '../../../components/ErrorBanner'
 import Narrator from '../../../components/Narrator'
 
 const DEMO_FORM = {
@@ -78,6 +79,7 @@ export default function CitizenHelpdesk() {
   const [messages, setMessages] = useState([])
   const [smsText, setSmsText] = useState('')
   const [ncrpId, setNcrpId] = useState('')
+  const [submitError, setSubmitError] = useState('')
   const [dragOver, setDragOver] = useState(false)
   const [ocrLoading, setOcrLoading] = useState(false)
   const [stateSel, setStateSel] = useState('')
@@ -195,6 +197,7 @@ export default function CitizenHelpdesk() {
   }
 
   async function submit() {
+    setSubmitError('')
     try {
       // Hash every attachment on the device first: the same digest then travels
       // with the complaint whether it reaches FastAPI or is kept offline.
@@ -227,6 +230,9 @@ export default function CitizenHelpdesk() {
 
       // Evidence upload only applies to a live case; an offline case already
       // carries its hashes in the local record above.
+      // Only a file the server accepted is recorded on the receipt. Its digest is
+      // the server's own answer, not a browser value presented as custody.
+      const receiptFiles = []
       if (!res.demo) {
         for (let i = 0; i < fileObjects.length; i++) {
           const fd = new FormData()
@@ -236,7 +242,8 @@ export default function CitizenHelpdesk() {
           // with the case id authorises exactly this one complaint's uploads.
           if (res.upload_token) fd.append('upload_token', res.upload_token)
           try {
-            await uploadForm(`/api/v1/citizen/cases/${res.case_id}/evidence`, fd)
+            const stored = await uploadForm(`/api/v1/citizen/cases/${res.case_id}/evidence`, fd)
+            receiptFiles.push({ filename: fileObjects[i].name, sha256: stored?.sha256 || evidence[i].sha256 })
           } catch (uploadErr) {
             // 400 TAMPER_DETECTED is the only case that is a tamper claim; every
             // other status is reported as itself.
@@ -248,6 +255,9 @@ export default function CitizenHelpdesk() {
         }
       }
 
+      if (receiptFiles.length) {
+        sessionStorage.setItem(`qnetra_receipt_${res.case_id}`, JSON.stringify(receiptFiles[0]))
+      }
       toast.success(`Case registered — ${res.case_id}. Receipt and freeze request generated.`)
       sessionStorage.removeItem(storageKey)
       router.push(`/citizen/case-submitted/${res.case_id}`)
@@ -255,7 +265,10 @@ export default function CitizenHelpdesk() {
       // Surface the server's reason (validation, auth) instead of a dead end.
       let detail = String(err?.message || '').trim()
       try { detail = JSON.parse(detail).detail || detail } catch {}
-      toast.error(detail && detail !== 'Submission failed' ? `Submission failed — ${String(detail).slice(0, 140)}` : 'Submission failed — backend unreachable, retry in a moment')
+      setSubmitError(detail && detail !== 'Submission failed'
+        ? String(detail).slice(0, 160)
+        : 'The server did not answer. Your draft is kept on this device. Check the connection and retry.')
+      toast.error('Submission failed — see the message above')
     }
   }
 
@@ -492,6 +505,9 @@ export default function CitizenHelpdesk() {
                 <label className="mt-2 inline-block px-3 py-1 bg-emerald-600 text-white rounded cursor-pointer">{t(lang,'addFile')}<input type="file" multiple className="hidden" onChange={e=>handleFiles(Array.from(e.target.files))} /></label>
               </div>
               {files.map((f,i) => <div key={i} className="text-xs text-slate-300">{f.name} ({Math.round(f.size/1024)}KB)</div>)}
+              {submitError && (
+                <ErrorBanner title="The complaint was not filed" message={submitError} onRetry={submit} />
+              )}
               <div className="flex gap-2">
                 <button onClick={()=>setStep(2)} className="px-3 py-2 bg-slate-700 text-white rounded">{t(lang,'back')}</button>
                 <button onClick={submit} className="px-3 py-2 bg-emerald-600 text-white rounded">{t(lang,'submit')}</button>

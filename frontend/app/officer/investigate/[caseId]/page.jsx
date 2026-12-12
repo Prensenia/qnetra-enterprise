@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { toast } from 'sonner'
 import { useFileIngest } from '../../../../hooks/useFileIngest'
-import { api, fetchWalletRisk, exportBsaPdf, fetchCaseAuditTrail } from '../../../../lib/api'
+import { api, fetchWalletRisk, exportBsaPdf, fetchCaseAuditTrail, uploadForm } from '../../../../lib/api'
 import GraphCanvas from '../../../../components/organs/GraphCanvas'
 import Narrator from '../../../../components/Narrator'
 import RiskInspectorDrawer from '../../../../components/organs/RiskInspectorDrawer'
@@ -13,8 +13,7 @@ import TimelineOrgan from '../../../../components/organs/TimelineOrgan'
 import AuditTrailTable from '../../../../components/organs/AuditTrailTable'
 import SearchFilterBar from '../../../../components/organs/SearchFilterBar'
 import AssistiveCoPilot from '../../../../components/organs/AssistiveCoPilot'
-import { taintedByAsset } from '../../../../lib/taint'
-import { verifyChain } from '../../../../lib/chain'
+import ErrorBanner from '../../../../components/ErrorBanner'
 
 // Canonical sample statement (mirrors docs/Demo_SBI_CyberFraud_Statement.csv).
 // Loaded as a real File object so it runs through the exact same ingest path as
@@ -53,6 +52,13 @@ export default function InvestigatePage() {
   const [dossierUrl, setDossierUrl] = useState('')
   const [filter, setFilter] = useState(null)
   const [ledgerTick, setLedgerTick] = useState(0)
+  // What the server stored for the last upload: its digest, its evidence id and
+  // whether the bytes match. The old screen printed a browser hash and called it
+  // the ledger entry. This holds the server's answer instead.
+  const [seal, setSeal] = useState(null)
+  const [sealError, setSealError] = useState('')
+  const [sealBusy, setSealBusy] = useState(false)
+  const lastFile = useRef(null)
   const { hash, mapped, ingest } = useFileIngest()
   const activeWallet = selected
 
@@ -87,9 +93,11 @@ export default function InvestigatePage() {
     const entries = d.entries || []
     setAudit(entries)
     setEvidence(d.evidence || [])
-    setChainOk(Boolean(entries.length) && (await verifyChain(entries)).ok)
+    // The server states the predecessor it computed for each row; the screen
+    // compares those two server values and never recomputes a digest itself.
+    setChainOk(entries.length > 0 && entries.every(e => !e.expected_prev_hash || e.prev_hash === e.expected_prev_hash))
     setLedgerTick(t => t + 1)
-    return entries
+    return d
   }
 
   useEffect(() => {
@@ -149,18 +157,35 @@ export default function InvestigatePage() {
   // The server records EVIDENCE_UPLOAD in the hash chain when the file lands, so
   // the browser only has to re-read the chain instead of sealing its own entry.
   async function ingestAndSeal(file) {
+    setSealError('')
     const result = await ingest(file)
-    await refreshChain()
+    const fd = new FormData()
+    fd.append('file', file)
+    fd.append('case_id', caseId)
+    fd.append('client_sha256', result.hash)
+    const stored = await uploadForm('/api/v1/ingest/batch', fd)
+    const chain = await refreshChain()
+    const row = (chain.evidence || []).find(e => e.filename === file.name)
+    setSeal({
+      filename: file.name,
+      sha256: stored.sha256 || result.hash,
+      evidenceId: row?.id || null,
+      verified: Boolean(row && row.sha256 === (stored.sha256 || result.hash)),
+    })
     return result
   }
 
   async function loadSampleCsv() {
     const file = new File([SAMPLE_SBI_CSV], 'Demo_SBI_CyberFraud_Statement.csv', { type: 'text/csv' })
+    lastFile.current = file
+    setSealBusy(true)
     try {
       const result = await ingestAndSeal(file)
-      toast.success(`Sample loaded: ${result.mapped.length} rows • SHA-256 ${result.hash.slice(0, 12)}… • in the server ledger`)
+      toast.success(`Sample uploaded to case ${caseId}: ${result.mapped.length} rows read`)
     } catch (err) {
-      toast.error(`Sample load failed — ${String(err?.message || err).slice(0, 100)}`)
+      setSealError(String(err?.message || err).slice(0, 160))
+    } finally {
+      setSealBusy(false)
     }
   }
 
@@ -173,9 +198,13 @@ export default function InvestigatePage() {
     const kept = nodes.filter(n => {
       const text = `${n.id} ${n.label || ''} ${n.type || ''}`.toLowerCase()
       if (q && !text.includes(q)) return false
-      const score = Number(n.risk_score || 0)
-      if (tier === 'CRITICAL' && score < 70) return false
-      if (tier === 'HIGH' && score < 45) return false
+      // A tier filter only applies to nodes the server actually scored; an
+      // unscored node is not treated as zero and is not given a tier.
+      if (tier !== 'ALL') {
+        if (typeof n.risk_score !== 'number') return false
+        if (tier === 'CRITICAL' && n.risk_score < 70) return false
+        if (tier === 'HIGH' && n.risk_score < 45) return false
+      }
       return true
     })
     const ids = new Set(kept.map(n => n.id))
@@ -200,10 +229,6 @@ export default function InvestigatePage() {
     return { nodes: keptNodes, edges: keptEdges, active: true }
   }, [nodes, edges, filter])
 
-  // Tainted INR still crossing the trail, from the same recurrence the edge
-  // labels use — the inspector never quotes a number the graph does not compute.
-  const taintedInr = useMemo(() => Math.round(taintedByAsset(view.nodes, view.edges, 'INR')), [view.nodes, view.edges])
-
   if (status === 'loading') {
     return <div className="p-6 text-sm text-slate-400">Loading case {caseId}…</div>
   }
@@ -222,11 +247,8 @@ export default function InvestigatePage() {
     return (
       <div className="p-6 space-y-3">
         <h1 className="text-lg font-bold text-cyan">Case {caseId} could not be loaded</h1>
-        <p className="text-sm text-red-400">{loadError}</p>
-        <div className="flex gap-2">
-          <button onClick={loadCase} className="px-3 py-1.5 bg-cyan text-black rounded text-sm font-semibold">Retry</button>
-          <Link href="/officer/dashboard" className="px-3 py-1.5 border border-edge rounded text-sm">Back to case queue</Link>
-        </div>
+        <ErrorBanner title="The server did not return this case" message={loadError} onRetry={loadCase} />
+        <Link href="/officer/dashboard" className="inline-block px-3 py-1.5 border border-edge rounded text-sm">Back to case queue</Link>
       </div>
     )
   }
@@ -250,16 +272,36 @@ export default function InvestigatePage() {
           <div>
             <label className="flex items-center justify-center gap-2 w-full px-2 py-1.5 text-xs border border-dashed border-edge rounded cursor-pointer text-slate-300 hover:border-cyan hover:text-cyan">
               Attach bank statement (CSV)
-              <input type="file" accept=".csv" onChange={async e => { const f = e.target.files?.[0]; if (!f) return; try { await ingestAndSeal(f); toast.success('Statement hashed and recorded in the server ledger') } catch (err) { toast.error(`Ingest failed — ${String(err?.message || err).slice(0, 90)}`) } }} className="hidden" />
+              <input type="file" accept=".csv" onChange={async e => { const f = e.target.files?.[0]; if (!f) return; lastFile.current = f; setSealBusy(true); setSealError(''); try { await ingestAndSeal(f); toast.success(`Statement uploaded to case ${caseId}`) } catch (err) { setSealError(String(err?.message || err).slice(0, 160)) } finally { setSealBusy(false) } }} className="hidden" />
             </label>
             <button
               onClick={loadSampleCsv}
-              className="mt-2 w-full px-2 py-1 text-xs border border-cyan/50 text-cyan rounded hover:bg-cyan/10"
-              title="Hash a realistic SBI cyber-fraud statement with Web Crypto and load it into the graph"
+              disabled={sealBusy}
+              className="mt-2 w-full px-2 py-1 text-xs border border-cyan/50 text-cyan rounded hover:bg-cyan/10 disabled:opacity-60"
+              title="Upload a sample SBI cyber-fraud statement to this case"
             >
-              Load Sample SBI Fraud CSV (Demo)
+              {sealBusy ? 'Uploading…' : 'Load Sample SBI Fraud CSV (Demo)'}
             </button>
-            {hash && <div className="text-xs text-emerald-400 mt-1">[✓] SHA-256 {hash.slice(0,12)}…</div>}
+            {seal && (
+              <div className="mt-2 text-xs border border-edge rounded p-2 space-y-0.5">
+                <div className="text-slate-400">Server digest</div>
+                <div className="font-mono text-emerald-300 break-all">{seal.sha256}</div>
+                <div className="text-slate-400">Evidence id: <span className="font-mono text-slate-200">{seal.evidenceId || 'not returned by the server'}</span></div>
+                <div className={seal.verified ? 'text-emerald-400' : 'text-amber-300'}>
+                  {seal.verified ? 'Stored bytes match the recorded digest' : 'Stored bytes could not be matched to the chain row'}
+                </div>
+              </div>
+            )}
+            {sealError && (
+              <div className="mt-2">
+                <ErrorBanner
+                  title="Upload failed"
+                  message={sealError}
+                  retrying={sealBusy}
+                  onRetry={async () => { if (!lastFile.current) return; setSealBusy(true); try { await ingestAndSeal(lastFile.current) } catch (err) { setSealError(String(err?.message || err).slice(0, 160)) } finally { setSealBusy(false) } }}
+                />
+              </div>
+            )}
             {mapped.length > 0 && (
               <div className="mt-2 max-h-32 overflow-auto text-xs [&_td]:whitespace-nowrap [&_td]:pr-2">
                 <table className="w-full">
@@ -281,9 +323,8 @@ export default function InvestigatePage() {
             <h2 className="text-sm font-bold text-cyan mb-1">Risk Inspector</h2>
             <RiskInspectorDrawer
               walletId={selected}
-              nodeType={nodes.find(n => n.id === selected)?.type}
+              node={nodes.find(n => n.id === selected) || null}
               caseId={caseId}
-              taintedExposure={taintedInr}
               evidenceCount={evidence.length}
               chainOk={chainOk}
             />

@@ -11,16 +11,29 @@ Rules for people and AI agents. Read this file before every turn. Read `docs/PRO
 
 ## Working rules
 
-- Check before commit. Read the code and the docs first; do not guess.
-- No unnecessary code and no "AI bloat". Smallest change that solves the named problem.
+- Check before commit. Read the imports, callers and contract of a file before you edit it.
+- Change only what the task needs. No drive-by refactor, rename or reformat.
+- No TODO, stub, mock data or empty function unless the task asks for it. No unnecessary code and no "AI bloat".
+- Use an existing dependency before you add a package. Say why for any new one.
 - Strict types, no `any`. The frontend is JavaScript today: keep JSDoc types, do not add `any`, do not weaken `tsconfig`.
 - Every function gets a short comment that says why it exists, not what the syntax does.
-- No secrets or keys in code, tests, docs or the repo. `.env` stays local and out of git.
-- No scope creep. Only the asked change. Other findings go in the reply, not in the diff.
-- Run typecheck, lint and tests before you say the work is done, and paste the output.
+- No secrets or machine paths in code, tests, docs or the repo. `.env` stays local and out of git.
+- Run the checks after every batch and fix errors before you finish. Paste the output.
+- Stop and ask before a migration, a destructive command, or a change to deploy config.
 - Never touch the `demo` branch or push to `main` without approval.
 - Do not push, force-push or deploy unless you were asked.
 - Never open or commit `.env`. Never delete evidence, audit rows or a migration that ran. Never rewrite git history.
+
+## Agent team
+
+- Three roles: frontend worker (`docs/agents/frontend.md`), backend worker (`docs/agents/backend.md`), auditor (`docs/agents/auditor.md`).
+- A worker stays inside its own area. If a change needs the other side, it writes the needed API shape in its report and stops there.
+- Each worker runs its checks before it calls the work done: frontend `npm run typecheck` and `npm run lint`, backend `pytest`.
+- The auditor is read-only. It checks the change against the request, runs the checks, and reports findings with file and line.
+- No commit and no push until the auditor has reported. The auditor report decides whether the work is done.
+- The overseer (`overseer/overseer.py`) is read-only. Run it and read its report before any demo or live release.
+- Freebuff reads skills from `.agents/skills/<name>/SKILL.md` and shows them as `/skill:<name>`. The files in `.opencode/agents/` are for opencode only; `docs/agents/` holds the long briefs.
+- The roles are callable as `/skill:<name>` from `.agents/skills/`: overseer, go-live, designer, frontend-worker, backend-worker, auditor, security, accessibility, qa, docs, performance, website-audit.
 
 ## Where things live
 

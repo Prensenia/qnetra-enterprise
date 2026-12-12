@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from ..auth import require_staff
 from ..config import NEO4J_PASSWORD, NEO4J_URI, NEO4J_USER, USE_NEO4J
 from ..graph_store import dilution, get_hops, risk
-from ..store import CASES, add_audit
+from ..store import add_audit
 
 router = APIRouter(tags=["forensics"])
 
@@ -85,38 +85,9 @@ def calc_dilution(req: DilutionRequest, user=Depends(require_staff)):
     return dilution(req.initial_taint_ratio, hops_list)
 
 
-def _risk_from_case(wallet_id: str):
-    """Score the wallet from the case graph, so the inspector and the graph agree."""
-    for case in CASES.values():
-        for node in case.get("nodes", []):
-            if node.get("id") != wallet_id:
-                continue
-            score = int(node.get("risk_score") or 0)
-            tier = node.get("risk_tier") or ("CRITICAL" if score >= 80 else "HIGH" if score >= 60 else "ELEVATED" if score >= 40 else "LOW")
-            breakdown = {}
-            if any(n.get("type") == "Mixer" for n in case["nodes"]):
-                breakdown["case_has_mixer"] = True
-            if any(n.get("type") == "Bridge" for n in case["nodes"]):
-                breakdown["case_has_bridge"] = True
-            return {
-                "wallet_address": wallet_id,
-                "overall_score": score,
-                "risk_level": tier,
-                "score_breakdown": breakdown,
-                "case_id": case["case_id"],
-                "label": node.get("label"),
-                "source": "case_graph",
-                "legal_disclaimer": "This is an analytical lead, not a final finding of guilt.",
-            }
-    return None
-
-
 @router.get("/api/risk/{wallet_id}")
 def risk_endpoint(wallet_id: str, user=Depends(require_staff)):
-    found = _risk_from_case(wallet_id)
-    if found:
-        add_audit("*", user["email"], user["role"], "READ_RISK", wallet_id)
-        return found
+    """Risk from the stored trace; UNSCORED when no chain source is configured."""
     result = risk(wallet_id)
-    result["source"] = "fallback_rules"
+    add_audit("*", user["email"], user["role"], "READ_RISK", wallet_id)
     return result

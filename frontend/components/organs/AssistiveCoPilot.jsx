@@ -16,7 +16,7 @@ function summarise(nodes = [], edges = []) {
   })
   const inr = edges.filter(e => e.asset === 'INR').reduce((sum, e) => sum + (Number(e.amount) || 0), 0)
   const usdt = edges.filter(e => e.asset !== 'INR').reduce((sum, e) => sum + (Number(e.amount) || 0), 0)
-  const peak = nodes.reduce((best, n) => (Number(n.risk_score) || 0) > (Number(best?.risk_score) || 0) ? n : best, nodes[0])
+  const confirmed = nodes.filter(n => n.verification_status === 'confirmed').length
   const parts = [
     `${nodes.length} entities and ${edges.length} hops are loaded.`,
     inr > 0 ? `INR moved: ₹${Math.round(inr).toLocaleString('en-IN')}.` : '',
@@ -24,7 +24,7 @@ function summarise(nodes = [], edges = []) {
     byType.mixer ? `${byType.mixer} mixer node(s) present.` : 'No mixer node in this trail.',
     byType.bridge ? `${byType.bridge} bridge node(s) present.` : 'No cross-chain bridge in this trail.',
     byType.exchange ? `${byType.exchange} exchange/VASP node(s) present.` : 'No exchange node in this trail.',
-    peak ? `Highest scored entity: ${peak.label || peak.id} at ${peak.risk_score || 0}/100.` : '',
+    `${confirmed} of ${nodes.length} entities are confirmed by a stored exhibit; the rest are alleged.`,
   ]
   return { en: parts.filter(Boolean).join(' ') }
 }

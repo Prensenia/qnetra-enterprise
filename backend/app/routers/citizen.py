@@ -13,12 +13,14 @@ from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Reque
 from pydantic import BaseModel, Field
 
 from .. import ratelimit
+from ..access import assert_case_access
 from ..auth import get_current_user
-from ..config import MAX_UPLOAD_MB
-from ..db import EVIDENCE_DIR, SessionLocal, next_case_sequence
+from ..config import LLM_ENABLED, MAX_UPLOAD_MB, usdt_inr_rate
+from ..onchain import score_from_trace, trace_taint
+from ..db import EVIDENCE_DIR, commit_case_event, next_case_sequence
 from ..models import EvidenceFile
 from ..net import client_ip as resolve_client_ip
-from ..store import CASES, add_audit, locked_case, save_case, utc_now
+from ..store import CASES, add_audit, locked_case, utc_now
 
 router = APIRouter(prefix="/api/v1/citizen", tags=["citizen"])
 
@@ -43,13 +45,19 @@ class AIHelperRequest(BaseModel):
 
 @router.post("/ai-helper")
 def ai_helper(req: AIHelperRequest):
+    """Triage a complaint message, and say which engine produced the reply.
+
+    D7: the provider keys used to be enough on their own, so victim text left the
+    server without anyone asking for it. Without an explicit LLM_ENABLED the
+    rules below answer and the response is labelled as rule output.
+    """
     msg = req.message.strip()
     msg_lower = msg.lower()
     cf = req.current_form or {}
-    gemini = os.getenv("GEMINI_API_KEY")
-    groq = os.getenv("GROQ_API_KEY")
-    openai = os.getenv("OPENAI_API_KEY")
-    if gemini or groq or openai:
+    gemini = os.getenv("GEMINI_API_KEY") if LLM_ENABLED else None
+    groq = os.getenv("GROQ_API_KEY") if LLM_ENABLED else None
+    openai = os.getenv("OPENAI_API_KEY") if LLM_ENABLED else None
+    if LLM_ENABLED and (gemini or groq or openai):
         try:
             system = "You are Cyber Sahayak, a compassionate Indian cybercrime assistant. Calm the victim first. Ask one missing detail at a time. Support English, Hindi, Hinglish. Return JSON with reply, extracted_fields, suggested_quick_replies."
             if groq:
@@ -78,6 +86,7 @@ def ai_helper(req: AIHelperRequest):
                     data = json.loads(content)
                 except Exception:
                     data = {"reply": content, "extracted_fields": {}, "suggested_quick_replies": []}
+                data["source"] = "llm"
                 return data
         except Exception:
             pass
@@ -129,7 +138,12 @@ def ai_helper(req: AIHelperRequest):
         )
 
     quick = ["I don't know the UTR", "I don't have the suspect ID", "I already called 1930", "Help me fill the form"]
-    return {"reply": reply, "extracted_fields": extracted, "suggested_quick_replies": quick}
+    return {
+        "reply": reply,
+        "extracted_fields": extracted,
+        "suggested_quick_replies": quick,
+        "source": "deterministic_rules",
+    }
 
 
 class CitizenCaseRequest(BaseModel):
@@ -183,6 +197,10 @@ def create_citizen_case(req: CitizenCaseRequest, request: Request):
         raise HTTPException(status_code=413, detail="Too many evidence blocks")
     if sum(len(c) for c in req.evidence_contents) > 2_000_000:
         raise HTTPException(status_code=413, detail="Evidence blocks exceed the size limit")
+    # A conversion needs a configured rate with a source and a date; without one
+    # the crypto amount is unknown, not divided by a guessed number.
+    rate = usdt_inr_rate()
+    usdt_amount = round(req.amount_inr / rate, 2) if rate and req.amount_inr else None
     nodes = [
         {
             "id": "VICTIM",
@@ -218,7 +236,12 @@ def create_citizen_case(req: CitizenCaseRequest, request: Request):
                 "amount": req.amount_inr,
                 "asset": "INR",
                 "timestamp": req.incident_time,
-                "evidence_type": "confirmed",
+                # A typed UPI id is a victim's statement, not a stored exhibit:
+                # it stays alleged until a file and a UTR back it.
+                "evidence_type": "alleged",
+                "verification_status": "alleged",
+                "confidence": 0.5,
+                "evidence_reference": None,
             }
         )
     if req.suspect_wallet and req.suspect_wallet != "UNKNOWN_SUSPECT_IDENTIFIER":
@@ -227,11 +250,18 @@ def create_citizen_case(req: CitizenCaseRequest, request: Request):
                 "id": "SUSPECT_WALLET",
                 "type": "CryptoWallet",
                 "label": req.suspect_wallet,
-                "risk_score": 85,
-                "risk_tier": "CRITICAL",
-                "amount_usdt": (req.amount_inr or 0) / 90,
+                # The score is filled from the tracer below; a typed address is
+                # no basis for a number or a tier.
+                "risk_score": None,
+                "risk_tier": "UNSCORED",
+                "amount_usdt": usdt_amount,
                 "timestamp": req.incident_time,
-                "metadata": {"exchange": req.exchange},
+                "metadata": {
+                    "exchange": req.exchange,
+                    "usdt_amount_status": "unknown - no USDT_INR_RATE configured"
+                    if usdt_amount is None
+                    else "converted at the configured rate",
+                },
             }
         )
         edges.append(
@@ -240,7 +270,7 @@ def create_citizen_case(req: CitizenCaseRequest, request: Request):
                 "source": "SUSPECT_UPI" if req.suspect_upi and req.suspect_upi != "UNKNOWN_SUSPECT_IDENTIFIER" else "VICTIM",
                 "target": "SUSPECT_WALLET",
                 "type": "Crypto",
-                "amount": (req.amount_inr or 0) / 90,
+                "amount": usdt_amount,
                 "asset": "USDT",
                 "timestamp": req.incident_time,
                 "evidence_type": "inferred",
@@ -254,7 +284,7 @@ def create_citizen_case(req: CitizenCaseRequest, request: Request):
                 "label": req.exchange,
                 "risk_score": 60,
                 "risk_tier": "HIGH",
-                "amount_usdt": (req.amount_inr or 0) / 90,
+                "amount_usdt": usdt_amount,
                 "timestamp": req.incident_time,
                 "metadata": {},
             }
@@ -265,7 +295,7 @@ def create_citizen_case(req: CitizenCaseRequest, request: Request):
                 "source": "SUSPECT_WALLET",
                 "target": "VASP",
                 "type": "Exchange",
-                "amount": (req.amount_inr or 0) / 90,
+                "amount": usdt_amount,
                 "asset": "USDT",
                 "timestamp": req.incident_time,
                 "evidence_type": "inferred",
@@ -290,7 +320,7 @@ def create_citizen_case(req: CitizenCaseRequest, request: Request):
         "nodes": nodes,
         "edges": edges,
         "total_inr": req.amount_inr or 0,
-        "total_usdt": (req.amount_inr or 0) / 90,
+        "total_usdt": usdt_amount,
     }
     for content in req.evidence_contents or []:
         try:
@@ -338,11 +368,25 @@ def create_citizen_case(req: CitizenCaseRequest, request: Request):
                         "amount": amt,
                         "asset": asset,
                         "timestamp": ts,
-                        "evidence_type": "confirmed",
+                        # Inline text is not yet a stored exhibit, so the row makes
+                        # no confirmation; ingest confirms only with a UTR.
+                        "evidence_type": "alleged",
+                        "verification_status": "alleged",
+                        "confidence": 0.5,
+                        "evidence_reference": None,
                     }
                 )
         except Exception:
             pass
+    # The wallet score comes from the tracer over the stored edges, and the
+    # tracer says UNSCORED when it has no basis; no number is put in its place.
+    scored = score_from_trace(trace_taint(edges, "VICTIM", hop_limit=6))
+    for node in nodes:
+        if node["id"] != "SUSPECT_WALLET":
+            continue
+        node["risk_score"] = scored["score"]
+        node["risk_tier"] = "UNSCORED" if isinstance(scored["score"], str) else node["risk_tier"]
+        node["metadata"]["score_basis"] = scored["basis"]
     case["triage_summary"] = (
         f"Q-Sahayak triage: {req.victim_bank}, amount {req.amount_inr}, UTRs {req.utrs}. Downstream platforms: {req.victim_bank}, ICICI/Paytm Mule Nodal Desk, {req.exchange or 'VASP'}."
     )
@@ -352,14 +396,16 @@ def create_citizen_case(req: CitizenCaseRequest, request: Request):
     upload_token = secrets.token_urlsafe(24)
     case["upload_token_sha256"] = hashlib.sha256(upload_token.encode()).hexdigest()
     case["upload_token_expires_at"] = (datetime.now(timezone.utc) + timedelta(hours=24)).isoformat().replace("+00:00", "Z")
-    save_case(case)
-    add_audit(
-        case_id,
-        req.email,
-        "Citizen",
-        "CASE_SUBMITTED",
-        f"{req.scam_type} amount {req.amount_inr}",
-        client_ip=ip,
+    commit_case_event(
+        case=case,
+        audit={
+            "case_id": case_id,
+            "user_email": req.email,
+            "role": "Citizen",
+            "action": "CASE_SUBMITTED",
+            "details": f"{req.scam_type} amount {req.amount_inr}",
+            "client_ip": ip,
+        },
     )
     return CitizenCaseCreated(case_id=case_id, status="registered", upload_token=upload_token)
 
@@ -388,13 +434,7 @@ def get_citizen_case(case_id: str, user=Depends(get_current_user)) -> Dict[str, 
     The receipt page used to read only on-device records, so a complaint filed
     against the live API opened a blank receipt.
     """
-    case = CASES.get(case_id)
-    if not case:
-        raise HTTPException(status_code=404, detail="Case not found")
-    if (user["role"] or "").strip().lower() == "citizen":
-        owner = (case.get("complainant", {}).get("email") or "").lower()
-        if owner != user["email"].lower():
-            raise HTTPException(status_code=403, detail="Not your case")
+    case = assert_case_access(case_id, user)
     hidden = {"upload_token", "upload_token_sha256", "upload_token_expires_at"}
     return {k: v for k, v in case.items() if k not in hidden}
 
@@ -432,10 +472,9 @@ async def upload_evidence(
         user = {"email": (case.get("complainant", {}).get("email") or "citizen"), "role": "Citizen"}
     else:
         user = get_current_user(authorization)
-        if (user["role"] or "").strip().lower() == "citizen":
-            owner = (case.get("complainant", {}).get("email") or "").lower()
-            if owner != user["email"].lower():
-                raise HTTPException(status_code=403, detail="Not your case")
+        # The token branch above is the designed anonymous path and names its own
+        # case; every other caller goes through the same scope rule as the rest.
+        assert_case_access(case_id, user)
 
     content = await file.read(MAX_UPLOAD_MB * 1024 * 1024 + 1)
     if len(content) > MAX_UPLOAD_MB * 1024 * 1024:
@@ -463,37 +502,34 @@ async def upload_evidence(
         os.replace(tmp, blob)
 
     stamp = utc_now()
-    with SessionLocal() as db:
-        db.add(
-            EvidenceFile(
-                id=str(uuid.uuid4()),
-                case_id=case_id,
-                filename=filename,
-                file_type=file.content_type,
-                client_sha256=client_sha256,
-                server_sha256=server_hash,
-                storage_path=str(blob),
-                size_bytes=len(content),
-                uploaded_by=user["email"],
-                uploaded_at_ist=stamp,
-            )
-        )
-        db.commit()
-
+    evidence = EvidenceFile(
+        id=str(uuid.uuid4()),
+        case_id=case_id,
+        filename=filename,
+        file_type=file.content_type,
+        client_sha256=client_sha256,
+        server_sha256=server_hash,
+        storage_path=str(blob),
+        size_bytes=len(content),
+        uploaded_by=user["email"],
+        uploaded_at_ist=stamp,
+    )
+    audit = {
+        "case_id": case_id,
+        "user_email": user["email"],
+        "role": user["role"],
+        "action": "EVIDENCE_UPLOAD",
+        "details": f"{filename} sha256={server_hash} bytes={len(content)}",
+        "client_ip": ip,
+    }
+    # The row, the token burn and the custody entry land together, or not at all.
     if upload_token:
         with locked_case(case_id) as locked:
             locked.pop("upload_token_sha256", None)
             locked.pop("upload_token_expires_at", None)
-            save_case(locked)
-
-    add_audit(
-        case_id,
-        user["email"],
-        user["role"],
-        "EVIDENCE_UPLOAD",
-        f"{filename} sha256={server_hash} bytes={len(content)}",
-        client_ip=ip,
-    )
+            commit_case_event(case=locked, evidence=evidence, audit=audit)
+    else:
+        commit_case_event(evidence=evidence, audit=audit)
     return EvidenceReceipt(
         status="ok",
         server_sha256=server_hash,

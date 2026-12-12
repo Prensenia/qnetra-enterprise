@@ -11,23 +11,29 @@ freshly provisioned database comes up with the right tables and a rolling
 deploy cannot race itself.
 """
 
+import json
 import os
 import time
 import uuid
 from pathlib import Path
+from datetime import datetime, timezone
 from typing import Any, Iterable
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.orm import sessionmaker
 
-from .config import DATABASE_URL
-from .models import Base, UserRow
+from .audit import GENESIS, audit_hmac
+from .config import APP_ENV, AUDIT_HMAC_KEY, DATABASE_URL
+from .models import AuditLogRow, Base, CaseRow, ChainAnchor, UserRow
 from .security import hash_password
 
 BASE_DIR = Path(__file__).resolve().parents[1]  # backend/
 MIGRATION_LOCK_KEY = 732405112
+# One writer at a time recomputes the audit chain; a second writer waits for
+# the first transaction to end instead of forking the chain.
+AUDIT_CHAIN_LOCK_KEY = 732405113
 EVIDENCE_DIR = Path(os.getenv("EVIDENCE_DIR", str(BASE_DIR / "evidence_store")))
 
 engine = create_engine(
@@ -131,6 +137,15 @@ def upsert(session, model, values: dict[str, Any], key: str = "id") -> None:
 
 
 def seed_users() -> None:
+    """Create the demo accounts only where a demo account is allowed."""
+    demo_allowed = APP_ENV.strip().lower() in {"development", "dev", "test"} or os.getenv("SEED_DEMO_USERS", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+    }
+    if not demo_allowed:
+        # Production asks for its first admin; it does not ship one.
+        return
     seed = [
         ("admin@cybernautics.in", hash_password("Admin@123"), "Lead Investigator", "Admin User", "BADGE-001", "Cyber Cell Chandigarh"),
         ("auditor@cybernautics.in", hash_password("Auditor@123"), "Auditor", "Auditor User", "BADGE-002", "FIU-IND Sandbox"),
@@ -144,6 +159,113 @@ def seed_users() -> None:
             for email, hashed, role, name, badge, agency in seed
         )
         session.commit()
+
+
+def append_audit_row(session, case_id: str, user_email: str, role: str, action: str, details: str, client_ip: str = "") -> dict[str, Any]:
+    """Insert the chained audit row and its anchor on this transaction.
+
+    The key is required: an unkeyed digest can be recomputed by anyone who edits
+    a row, so it proves nothing in court.
+    """
+    if not AUDIT_HMAC_KEY:
+        raise RuntimeError("AUDIT_HMAC_KEY is not set: refusing to write an unchained audit row")
+    if session.bind is not None and session.bind.dialect.name == "postgresql":
+        session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": AUDIT_CHAIN_LOCK_KEY})
+    last = session.scalars(select(AuditLogRow).order_by(AuditLogRow.timestamp_utc.desc(), AuditLogRow.id.desc()).limit(1)).first()
+    previous = str(last.payload_sha256) if last is not None else GENESIS
+    entry = {
+        "id": str(uuid.uuid4()),
+        "case_id": case_id,
+        "user_email": user_email,
+        "role": role,
+        "client_ip": client_ip or "",
+        "action": action,
+        "details": details,
+        "timestamp_utc": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "prev_hash": previous,
+    }
+    entry["payload_sha256"] = audit_hmac(entry, AUDIT_HMAC_KEY)
+    sequence = int(session.scalar(select(func.max(ChainAnchor.sequence))) or 0) + 1
+    session.add(
+        AuditLogRow(
+            id=entry["id"],
+            case_id=entry["case_id"],
+            user_email=entry["user_email"],
+            role=entry["role"],
+            client_ip=entry["client_ip"],
+            action=entry["action"],
+            details=entry["details"],
+            timestamp_utc=entry["timestamp_utc"],
+            payload_sha256=entry["payload_sha256"],
+            prev_hash=entry["prev_hash"],
+        )
+    )
+    session.add(
+        ChainAnchor(
+            sequence=sequence,
+            case_id=case_id,
+            hmac=entry["payload_sha256"],
+            previous_hmac=previous,
+            timestamp_utc=entry["timestamp_utc"],
+            audit_id=entry["id"],
+        )
+    )
+    return entry
+
+
+def commit_case_event(
+    case: dict[str, Any] | None = None, evidence: Any = None, audit: dict[str, Any] | None = None
+) -> dict[str, Any] | None:
+    """Write a case change, its evidence row and its audit row in one transaction.
+
+    A caller either gets all three rows or none. The exception is re-raised after
+    the rollback, so a route can turn it into a 5xx instead of a half-written case.
+    """
+    entry: dict[str, Any] | None = None
+    with SessionLocal() as session:
+        try:
+            if case is not None:
+                upsert(session, CaseRow, {"case_id": case["case_id"], "data": json.dumps(case)}, key="case_id")
+            if evidence is not None:
+                session.add(evidence)
+            if audit is not None:
+                entry = append_audit_row(session, **audit)
+            session.commit()
+        except Exception:
+            session.rollback()
+            raise
+    # The in-memory copy is a cache, filled only after the commit lands.
+    from .store import AUDIT_LOGS, CASES
+
+    if case is not None:
+        CASES[case["case_id"]] = case
+    if entry is not None:
+        AUDIT_LOGS.append(entry)
+    return entry
+
+
+def commit_report_event(report: Any, audit: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    """Write a generated report row and its audit row in one transaction.
+
+    Mirrors ``commit_case_event``: a report that exists without its ledger entry,
+    or an entry that names a report that never landed, is not allowed.
+    """
+    entry: dict[str, Any] | None = None
+    with SessionLocal() as session:
+        try:
+            session.add(report)
+            if audit is not None:
+                entry = append_audit_row(session, **audit)
+            session.commit()
+        except Exception:
+            session.rollback()
+            raise
+    # The in-memory ledger is a cache, filled only after the commit lands.
+    if entry is not None:
+        from .store import AUDIT_LOGS
+
+        AUDIT_LOGS.append(entry)
+    return entry
 
 
 def new_id() -> str:
@@ -163,4 +285,7 @@ __all__: Iterable[str] = (
     "next_case_sequence",
     "EVIDENCE_DIR",
     "Base",
+    "commit_case_event",
+    "commit_report_event",
+    "append_audit_row",
 )

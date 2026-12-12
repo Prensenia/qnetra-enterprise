@@ -6,8 +6,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Any
 from sqlalchemy import func, select
-from .audit import audit_digest
-from .db import SessionLocal, init_db, seed_users, upsert
+from .db import SessionLocal, commit_case_event, init_db, seed_users
 from .models import CaseRow, AuditLogRow, ApiKeyRow
 from .vasp_intel import enrich_node
 
@@ -546,13 +545,9 @@ for n in nodes_094:
 
 
 def save_case(case):
-    payload = json.dumps(case)
+    """Write one case document through the single audit-aware entry point."""
     with CASE_LOCK:
-        with SessionLocal() as session:
-            upsert(session, CaseRow, {"case_id": case["case_id"], "data": payload}, key="case_id")
-            session.commit()
-        # Keep the in-memory index in step, so one definition serves seeding and routes.
-        CASES[case["case_id"]] = case
+        commit_case_event(case=case)
 
 
 def load_cases():
@@ -884,55 +879,23 @@ def bootstrap() -> None:
             )
 
 
-_AUDIT_LOCK = threading.Lock()
-
-
 def utc_now() -> str:
     """One timestamp format for every stored event."""
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
 def add_audit(case_id, user_email, role, action, details, client_ip: str = ""):
-    # One writer at a time: two concurrent requests must not fork the chain by
-    # reading the same previous digest.
-    with _AUDIT_LOCK:
-        return _append_audit(case_id, user_email, role, action, details, client_ip)
-
-
-def _append_audit(case_id, user_email, role, action, details, client_ip):
-    prev = AUDIT_LOGS[-1]["payload_sha256"] if AUDIT_LOGS else "0" * 64
-    entry = {
-        "id": str(uuid.uuid4()),
-        "case_id": case_id,
-        "user_email": user_email,
-        "role": role,
-        "client_ip": client_ip or "",
-        "action": action,
-        "details": details,
-        "timestamp_utc": utc_now(),
-        "prev_hash": prev,
-    }
-    # The digest commits to every stored field, so re-timing an action or
-    # rewriting the actor breaks the chain.
-    entry["payload_sha256"] = audit_digest(entry)
-    with SessionLocal() as session:
-        session.add(
-            AuditLogRow(
-                id=entry["id"],
-                case_id=entry["case_id"],
-                user_email=entry["user_email"],
-                role=entry["role"],
-                client_ip=entry["client_ip"],
-                action=entry["action"],
-                details=entry["details"],
-                timestamp_utc=entry["timestamp_utc"],
-                payload_sha256=entry["payload_sha256"],
-                prev_hash=entry["prev_hash"],
-            )
-        )
-        session.commit()
-    AUDIT_LOGS.append(entry)
-    return entry
+    """Append one audit-only event through the chained, transactional writer."""
+    return commit_case_event(
+        audit={
+            "case_id": case_id,
+            "user_email": user_email,
+            "role": role,
+            "action": action,
+            "details": details,
+            "client_ip": client_ip,
+        }
+    )
 
 
 def add_api_key(name):

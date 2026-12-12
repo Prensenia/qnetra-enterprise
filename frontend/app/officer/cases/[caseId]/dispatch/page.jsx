@@ -195,7 +195,7 @@ This is an analytical lead, not a final finding of guilt. Output generated requi
       </div>
 
       <button onClick={guard(dispatchAll)} aria-disabled={isAuditor || !canDispatch} className={`px-4 py-2 bg-cyan text-black rounded font-semibold ${isAuditor || !canDispatch ? 'opacity-40 cursor-not-allowed' : ''}`}>
-        Dispatch All Notices Simultaneously
+        Draft Legal Notice (Preview Only)
       </button>
       <button onClick={downloadPacket} aria-disabled={isAuditor} className={`px-4 py-2 bg-panel border border-edge rounded ${isAuditor ? 'opacity-40 cursor-not-allowed' : ''}`}>
         Generate BNSS Sec 106 / Sec 503 Fund Restoration Packet

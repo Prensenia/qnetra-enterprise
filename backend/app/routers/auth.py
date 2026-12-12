@@ -1,3 +1,4 @@
+import hashlib
 from time import time
 
 from fastapi import APIRouter, HTTPException, Request
@@ -28,8 +29,13 @@ ELEVATED_ROLES = {
 
 # Simple in-process throttle: 5 failed attempts per email+host in 5 minutes.
 _FAILS: dict[str, list[float]] = {}
+# The login page retries the same attempt on /api/auth/login and then on
+# /api/v1/auth/login. A repeat of the same password within this window is that
+# retry, so it must not spend a second chance (F-07).
+_LAST_FAIL: dict[str, tuple[float, str]] = {}
 _WINDOW = 300
 _MAX_FAILS = 5
+_DEDUPE_SECONDS = 2.0
 
 
 def _throttle_key(email: str, request: Request) -> str:
@@ -40,15 +46,33 @@ def _throttle_key(email: str, request: Request) -> str:
 
 
 def _check_throttle(key: str):
+    """Refuse a locked key and say how long the caller must wait."""
     now = time()
     recent = [t for t in _FAILS.get(key, []) if now - t < _WINDOW]
     _FAILS[key] = recent
     if len(recent) >= _MAX_FAILS:
-        raise HTTPException(status_code=429, detail="Too many failed attempts. Try again in 5 minutes.")
+        retry = max(1, int(_WINDOW - (now - recent[0])) + 1)
+        raise HTTPException(
+            status_code=429,
+            detail=f"Too many failed attempts. Try again in {retry} seconds.",
+            headers={"Retry-After": str(retry)},
+        )
 
 
-def _record_fail(key: str):
-    _FAILS.setdefault(key, []).append(time())
+def _record_fail(key: str, password: str):
+    """Count one failed login, not one HTTP call.
+
+    The attacker-controlled value never lands in the map: only its digest is
+    kept, so a repeat of the same attempt can be recognised without storing a
+    password in process memory.
+    """
+    now = time()
+    digest = hashlib.sha256(password.encode()).hexdigest()
+    last = _LAST_FAIL.get(key)
+    if last and now - last[0] < _DEDUPE_SECONDS and last[1] == digest:
+        return
+    _LAST_FAIL[key] = (now, digest)
+    _FAILS.setdefault(key, []).append(now)
 
 
 class LoginRequest(BaseModel):
@@ -104,8 +128,9 @@ def login(req: LoginRequest, request: Request):
     _check_throttle(key)
     user = get_user(email)
     if not user or not verify_password(user["password"], req.password):
-        _record_fail(key)
+        _record_fail(key, req.password)
         raise HTTPException(status_code=401, detail="Invalid credentials")
     _FAILS.pop(key, None)
+    _LAST_FAIL.pop(key, None)
     token = create_token(email, user["role"])
     return {"access_token": token, "token_type": "bearer", "role": user["role"], "email": email}

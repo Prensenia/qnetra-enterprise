@@ -30,6 +30,16 @@ class Node(BaseModel):
     amount_usdt: Optional[float] = None
     timestamp: Optional[str] = None
     metadata: Dict[str, Any] = Field(default_factory=dict)
+    # Provenance: the row this claim came from. Nullable until the import path
+    # stores the source file, so older case documents still load.
+    evidence_id: Optional[str] = None
+    source_locator: Optional[str] = None
+    confidence: Optional[float] = None
+    # "confirmed" is only allowed when a stored exhibit backs it. Anything the
+    # system inferred stays "alleged" and says so on the screen and in the PDF.
+    verification_status: str = Field(default="alleged", description="confirmed only when a stored exhibit backs it")
+    # The transaction reference that allowed "confirmed"; empty otherwise.
+    evidence_reference: Optional[str] = None
 
 
 class Edge(BaseModel):
@@ -40,7 +50,13 @@ class Edge(BaseModel):
     amount: float
     asset: str
     timestamp: Optional[str] = None
-    evidence_type: str = "confirmed"
+    evidence_type: str = "alleged"
+    # Same provenance rule as Node: no exhibit, no "confirmed".
+    evidence_id: Optional[str] = None
+    source_locator: Optional[str] = None
+    confidence: Optional[float] = None
+    verification_status: str = Field(default="alleged", description="confirmed only when a stored exhibit backs it")
+    evidence_reference: Optional[str] = None
 
 
 class GraphResponse(BaseModel):
@@ -99,8 +115,12 @@ class EvidenceFile(Base):
     case_id = Column(String, index=True)
     filename = Column(String)
     file_type = Column(String)
-    client_sha256 = Column(String)
-    server_sha256 = Column(String)
+    # Not nullable: an evidence row without the client digest cannot be checked
+    # against the bytes on export.
+    client_sha256 = Column(String, nullable=False)
+    # Also not nullable: without the server digest there is nothing to compare
+    # the stored bytes with, so the row could not be verified at all.
+    server_sha256 = Column(String, nullable=False)
     # Content-addressed blob on disk: the bytes are kept so the digest can be
     # re-computed at export instead of trusted from the same row.
     storage_path = Column(String)
@@ -166,3 +186,19 @@ class CaseNote(Base):
     __tablename__ = "notes"
     case_id = Column(String, primary_key=True)
     notes = Column(Text)
+
+
+class ChainAnchor(Base):
+    """One anchor per audit row: its sequence, HMAC and the HMAC before it.
+
+    The anchor table is the independent witness for the audit chain: rewriting a
+    row in ``audit_logs`` without rewriting its anchor leaves a mismatch.
+    """
+
+    __tablename__ = "chain_anchors"
+    sequence = Column(Integer, primary_key=True, autoincrement=False)
+    case_id = Column(String, index=True, nullable=False)
+    hmac = Column(String, nullable=False)
+    previous_hmac = Column(String, nullable=False)
+    timestamp_utc = Column(String, nullable=False)
+    audit_id = Column(String, nullable=False, unique=True)

@@ -1,20 +1,27 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { api, listDemoCases, isBackendUnreachable } from '../../../lib/api'
+import { api } from '../../../lib/api'
+import ErrorBanner from '../../../components/ErrorBanner'
 import { toast } from 'sonner'
 
 export default function MyCases() {
   const [cases, setCases] = useState([])
-  useEffect(() => {
-    // Offline demo: complaints filed without the API live on this device and
-    // must still show up here, otherwise the submit flow dead-ends.
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
+
+  function load() {
+    setLoading(true)
+    setError('')
     api('/api/v1/citizen/cases')
-      .then(rows => setCases([...(Array.isArray(rows) ? rows : []), ...listDemoCases()]))
+      .then(rows => setCases(Array.isArray(rows) ? rows : []))
       .catch(err => {
-        if (!isBackendUnreachable(err)) toast.error('Could not load cases')
-        setCases(listDemoCases())
+        setCases([])
+        setError(String(err?.message || err).slice(0, 160))
       })
-  }, [])
+      .finally(() => setLoading(false))
+  }
+
+  useEffect(() => { load() }, [])
 
   function copyEmail() {
     const text = 'Subject: Cyber Fraud Dispute - Lien Request\nI am reporting cyber fraud. Please place lien on disputed amount and escalate to Principal Nodal Officer.'
@@ -58,7 +65,8 @@ This is an analytical lead, not a final finding of guilt. Output generated requi
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-bold text-emerald-400">My Cases</h1>
-      {cases.length === 0 && (
+      {error && <ErrorBanner title="Your cases could not be loaded" message={error} onRetry={load} retrying={loading} />}
+      {!loading && !error && cases.length === 0 && (
         <div className="bg-slate-800 border border-slate-700 rounded p-4 text-sm text-slate-300 space-y-2">
           <div>You have not filed a complaint yet.</div>
           <a href="/citizen/helpdesk" className="inline-block px-3 py-1.5 bg-emerald-600 text-white rounded text-xs">Start a complaint</a>
@@ -69,9 +77,6 @@ This is an analytical lead, not a final finding of guilt. Output generated requi
           <div className="font-mono text-emerald-300">{c.case_id}</div>
           <div className="text-sm">{c.scam_type} - ₹{c.amount_inr}</div>
           <div className="text-xs text-slate-400">{c.description}</div>
-          {c.source === 'demo_fallback' && (
-            <div className="text-xs text-amber-300">Offline demo record — stored on this device, submitted {c.created_at_ist} IST</div>
-          )}
           {c.ncrp_id && <div className="text-xs text-slate-400">NCRP ID: {c.ncrp_id}</div>}
           <div className="text-xs font-bold text-emerald-300">RBI Zero-Liability Timeline</div>
           <ol className="list-decimal pl-5 text-xs text-slate-300 space-y-1">

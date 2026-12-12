@@ -40,7 +40,9 @@ def get_current_user(authorization: str = Header(None)):
     user = get_user(email)
     if not user:
         raise HTTPException(status_code=401, detail="User not found")
-    return {"email": user["email"], "role": user["role"]}
+    # agency travels with the caller: case scope is decided per unit, so the
+    # claim has to arrive with the request and not be looked up again.
+    return {"email": user["email"], "role": user["role"], "agency": user.get("agency", "")}
 
 
 def is_read_only(role: str) -> bool:

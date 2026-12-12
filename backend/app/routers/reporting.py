@@ -15,11 +15,12 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
+from ..access import assert_case_access
 from ..auth import require_writer
 from ..config import HOSTING_LOCATION
-from ..db import SessionLocal
+from ..db import SessionLocal, commit_report_event
 from ..models import EvidenceFile, GeneratedReport
-from ..store import CASES, add_audit, utc_now
+from ..store import utc_now
 
 router = APIRouter(tags=["reporting"])
 
@@ -110,9 +111,7 @@ def sec63_pdf(req: Sec63Request, request: Request, user=Depends(require_writer))
     a 404, missing evidence is a 409, and a hash that the stored bytes do not
     reproduce is a 409.
     """
-    case = CASES.get(req.case_id)
-    if not case:
-        raise HTTPException(status_code=404, detail="Case not found")
+    case = assert_case_access(req.case_id, user)
     files = verified_evidence(req.case_id)
     if not files:
         raise HTTPException(
@@ -262,34 +261,25 @@ def sec63_pdf(req: Sec63Request, request: Request, user=Depends(require_writer))
     # document that was filed earlier.
     report_id = f"RPT-{req.case_id}-{uuid.uuid4().hex[:12]}"
 
-    db = SessionLocal()
-    try:
-        db.add(
-            GeneratedReport(
-                report_id=report_id,
-                case_id=req.case_id,
-                pdf_sha256=pdf_hash,
-                generated_by=user["email"],
-                is_demo=False,
-                generated_at_ist=generated_utc,
-            )
-        )
-        db.commit()
-    except Exception:
-        db.rollback()
-        raise
-    finally:
-        db.close()
-
-    # The ledger entry binds the served bytes to the trail. Written after the
-    # document exists; if the export failed, nothing is claimed.
-    add_audit(
-        req.case_id,
-        user["email"],
-        user["role"],
-        "EXPORT_PDF",
-        f"report={report_id} sha256={pdf_hash} evidence={len(files)}",
-        client_ip=request.client.host if request.client else "",
+    # The report row and its ledger entry land together: an export must never be
+    # recorded in one place and missing in the other.
+    commit_report_event(
+        GeneratedReport(
+            report_id=report_id,
+            case_id=req.case_id,
+            pdf_sha256=pdf_hash,
+            generated_by=user["email"],
+            is_demo=False,
+            generated_at_ist=generated_utc,
+        ),
+        audit={
+            "case_id": req.case_id,
+            "user_email": user["email"],
+            "role": user["role"],
+            "action": "EXPORT_PDF",
+            "details": f"report={report_id} sha256={pdf_hash} evidence={len(files)}",
+            "client_ip": request.client.host if request.client else "",
+        },
     )
 
     filename = _SAFE_ID.sub("_", req.case_id)[:80]

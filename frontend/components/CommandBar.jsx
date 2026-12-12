@@ -65,7 +65,7 @@ export default function CommandBar() {
     setLookup({ id: q, risk: '…', type: looksLikeWallet ? 'CryptoWallet' : 'UPI', status: 'Scoring' })
     try {
       const res = await fetchWalletRisk(q)
-      setLookup({ id: q, risk: res.overall_score, type: looksLikeWallet ? 'CryptoWallet' : 'UPI', status: res.risk_level })
+      setLookup({ id: q, risk: res.score, type: looksLikeWallet ? 'CryptoWallet' : 'UPI', status: res.risk_level })
     } catch {
       setLookup({ id: q, risk: '—', type: looksLikeWallet ? 'CryptoWallet' : 'UPI', status: 'Scorer unavailable' })
     }
@@ -110,7 +110,7 @@ export default function CommandBar() {
           <div className="text-xs font-bold text-cyan mb-1">Quick Lookup</div>
           <div className="text-xs text-slate-300">Identifier: {lookup.id}</div>
           <div className="text-xs text-slate-300">Type: {lookup.type}</div>
-          <div className="text-xs text-critical">Risk: {lookup.risk}/100 ({lookup.status})</div>
+          <div className="text-xs text-critical">Risk: {typeof lookup.risk === 'number' ? `${lookup.risk}/100` : lookup.risk}{lookup.status ? ` (${lookup.status})` : ''}</div>
           <button onClick={() => setLookup(null)} className="mt-2 text-xs text-slate-400 underline">Close</button>
         </div>
       )}
