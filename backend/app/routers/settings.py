@@ -33,6 +33,8 @@ def list_keys(user=Depends(require_admin)):
 @router.post("/api-keys", response_model=ApiKeyCreated)
 def create_key(payload: ApiKeyCreateRequest, user=Depends(require_admin)):
     name = payload.name.strip() or "New Key"
-    key = add_api_key(name)
+    # The key works inside the issuing officer's unit, so the unit is stored with
+    # it instead of the key skipping every case check.
+    key = add_api_key(name, user.get("agency", ""))
     add_audit("*", user["email"], user["role"], "API_KEY_CREATED", name)
     return key

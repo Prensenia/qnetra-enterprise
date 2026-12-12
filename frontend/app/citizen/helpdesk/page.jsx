@@ -272,6 +272,9 @@ export default function CitizenHelpdesk() {
         return
       }
       const res = await createCitizenCase(payload)
+      // The receipt page reads the complaint with this token; it is kept for the
+      // one tab that filed it and is not a login.
+      if (res.receipt_token) sessionStorage.setItem(`qnetra_receipt_token_${res.case_id}`, res.receipt_token)
 
       // Evidence upload only applies to a live case; an offline case already
       // carries its hashes in the local record above.

@@ -187,6 +187,76 @@ def test_no_case_route_is_missing_from_the_guard_table(client):
             assert (method, path) in guarded, f"{method} {path} is not in the guard table"
 
 
+def _file_complaint(client, email: str, name: str = "Scope Complaint") -> str:
+    created = client.post(
+        "/api/v1/citizen/cases",
+        json={
+            "complainant_name": name,
+            "mobile": "9000000009",
+            "email": email,
+            "city": "Chandigarh",
+            "scam_type": "UPI fraud",
+            "narrative": "the victim was told to pay a fake customs fee",
+            "incident_time": "2026-12-10T10:00:00+05:30",
+            "victim_bank": "SBI",
+            "victim_upi": "victim@upi",
+            "amount_inr": 2500,
+        },
+    )
+    assert created.status_code == 200, created.text
+    return created.json()["case_id"]
+
+
+def test_cross_unit_staff_blocked_from_unclaimed_complaint(client, admin_token, other_token):
+    """A newly filed complaint belongs to one desk, from the moment it is filed.
+
+    Before this, owner_agency was empty until someone wrote to the case, and the
+    scope check only ran when it was set, so any staff account read any new
+    complaint with the victim's name, mobile, email and narrative.
+    """
+    case_id = _file_complaint(client, "cross.unit@example.in")
+    foreign = client.get(f"/api/v1/citizen/cases/{case_id}", headers={"Authorization": f"Bearer {other_token}"})
+    assert foreign.status_code == 403, foreign.text
+    assert "another unit" in foreign.json()["detail"].lower()
+    own = client.get(f"/api/v1/citizen/cases/{case_id}", headers={"Authorization": f"Bearer {admin_token}"})
+    assert own.status_code == 200, own.text
+    assert own.json()["owner_agency"] == OWNING_AGENCY
+    assert own.json()["complainant"]["mobile"] == "9000000009"
+
+
+def test_unverified_email_registration_cannot_read_complaint(client):
+    """Sharing a complainant's address is not proof of owning it.
+
+    Before this, anyone could register the complainant's mailbox and read the
+    complaint that names it.
+    """
+    email = f"takeover.{uuid.uuid4().hex[:8]}@example.in"
+    case_id = _file_complaint(client, email, name="Takeover Target")
+    registered = client.post(
+        "/api/v1/auth/register",
+        json={"name": "Attacker", "email": email, "password": "Attacker@123", "role": "Citizen"},
+    )
+    assert registered.status_code == 200, registered.text
+    token = registered.json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    res = client.get(f"/api/v1/citizen/cases/{case_id}", headers=headers)
+    assert res.status_code in (403, 404), res.text
+    listed = client.get("/api/v1/citizen/cases", headers=headers)
+    assert listed.status_code == 200, listed.text
+    assert listed.json() == []
+
+
+def test_the_citizen_queue_is_ordered_newest_first_and_paged(client, admin_token):
+    first = _file_complaint(client, "queue.one@example.in", name="Queue One")
+    second = _file_complaint(client, "queue.two@example.in", name="Queue Two")
+    headers = {"Authorization": f"Bearer {admin_token}"}
+    page = client.get("/api/v1/citizen/cases?limit=1&offset=0", headers=headers)
+    assert page.status_code == 200, page.text
+    body = page.json()
+    assert len(body) == 1
+    assert body[0]["case_id"] == second, (first, second, body[0]["case_id"])
+
+
 def test_the_legacy_export_route_is_gone(client):
     from app.main import app
 

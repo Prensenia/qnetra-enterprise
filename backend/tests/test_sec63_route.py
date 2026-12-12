@@ -29,6 +29,17 @@ def client():
         yield test_client
 
 
+@pytest.fixture(autouse=True)
+def _fresh_limits():
+    # This module files complaints of its own; the shared per-IP window must not
+    # decide whether the export tests run.
+    from app import ratelimit
+
+    ratelimit.reset()
+    yield
+    ratelimit.reset()
+
+
 @pytest.fixture(scope="module")
 def officer_token(client):
     res = client.post(
@@ -120,6 +131,82 @@ def test_certificate_states_that_no_signature_is_embedded(client, officer_token)
     assert b"not applied to this electronic copy" in res.content
     assert b"signed by hand on the printed copy" in res.content
     assert b"____________________________" not in res.content
+
+
+def test_a_tampered_audit_row_blocks_the_sec63_export(client, officer_token):
+    """Custody is only as good as the ledger the certificate cites.
+
+    The row is edited in the table, not in the process cache, so this proves the
+    export reads the stored chain and recomputes the keyed digest.
+    """
+    from sqlalchemy import text
+
+    from app.db import SessionLocal
+
+    case_id = _filed_case_with_evidence(client)
+    with SessionLocal() as db:
+        row = db.execute(
+            text("SELECT id, details FROM audit_logs WHERE case_id = :cid ORDER BY timestamp_utc LIMIT 1"),
+            {"cid": case_id},
+        ).first()
+        assert row is not None, "a filed case must leave an audit row"
+        audit_id, original = row[0], row[1]
+        db.execute(text("UPDATE audit_logs SET details = 'rewritten after the fact' WHERE id = :id"), {"id": audit_id})
+        db.commit()
+    try:
+        res = client.post(
+            "/api/report/sec63-pdf",
+            json={"case_id": case_id},
+            headers={"Authorization": f"Bearer {officer_token}"},
+        )
+        assert res.status_code == 409, res.text
+        assert "does not verify" in res.json()["detail"].lower()
+    finally:
+        with SessionLocal() as db:
+            db.execute(text("UPDATE audit_logs SET details = :details WHERE id = :id"), {"details": original, "id": audit_id})
+            db.commit()
+    ok = client.post(
+        "/api/report/sec63-pdf",
+        json={"case_id": case_id},
+        headers={"Authorization": f"Bearer {officer_token}"},
+    )
+    assert ok.status_code == 200, ok.text
+
+
+def test_an_unscored_node_is_printed_as_unscored(client, officer_token):
+    created = client.post(
+        "/api/v1/citizen/cases",
+        json={
+            "complainant_name": "Unscored Node",
+            "mobile": "9000000002",
+            "email": "unscored@citizen.in",
+            "city": "Chandigarh",
+            "scam_type": "UPI fraud",
+            "narrative": "unscored fixture",
+            "incident_time": "2026-12-10T10:00:00+05:30",
+            "victim_bank": "SBI",
+            "victim_upi": "unscored@upi",
+            "suspect_wallet": "TUNSCOREDWALLET000000000000000000",
+            "amount_inr": 1000,
+        },
+    )
+    assert created.status_code == 200, created.text
+    body = created.json()
+    case_id = body["case_id"]
+    uploaded = client.post(
+        f"/api/v1/citizen/cases/{case_id}/evidence",
+        files={"file": ("statement.csv", io.BytesIO(EVIDENCE), "text/csv")},
+        data={"client_sha256": hashlib.sha256(EVIDENCE).hexdigest(), "upload_token": body["upload_token"]},
+    )
+    assert uploaded.status_code == 200, uploaded.text
+    res = client.post(
+        "/api/report/sec63-pdf",
+        json={"case_id": case_id, "target_wallet": "SUSPECT_WALLET"},
+        headers={"Authorization": f"Bearer {officer_token}"},
+    )
+    assert res.status_code == 200, res.text
+    assert b"UNSCORED" in res.content
+    assert b"0/100 (LOW)" not in res.content
 
 
 def test_sec63_refuses_unknown_case(client, officer_token):

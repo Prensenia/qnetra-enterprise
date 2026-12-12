@@ -42,7 +42,12 @@ def get_current_user(authorization: str = Header(None)):
         raise HTTPException(status_code=401, detail="User not found")
     # agency travels with the caller: case scope is decided per unit, so the
     # claim has to arrive with the request and not be looked up again.
-    return {"email": user["email"], "role": user["role"], "agency": user.get("agency", "")}
+    return {
+        "email": user["email"],
+        "role": user["role"],
+        "agency": user.get("agency", ""),
+        "email_verified": user.get("email_verified", False),
+    }
 
 
 def is_read_only(role: str) -> bool:
@@ -78,7 +83,8 @@ def _check_api_key(raw_key: str):
         row = session.query(ApiKeyRow).filter(ApiKeyRow.key_sha256 == digest).first()
         if row is None or cast(bool, row.revoked):
             raise HTTPException(status_code=401, detail="Invalid API key")
-        return {"email": f"api-key:{row.name}", "role": "Service"}
+        # The key is scoped to the unit that issued it; it is not a master key.
+        return {"email": f"api-key:{row.name}", "role": "Service", "agency": str(row.agency or "")}
 
 
 def machine_or_staff(

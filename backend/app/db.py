@@ -25,7 +25,7 @@ from alembic.config import Config
 from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.orm import sessionmaker
 
-from .audit import GENESIS, audit_hmac
+from .audit import GENESIS, audit_hmac, chain_order
 from .config import APP_ENV, AUDIT_HMAC_KEY, DATABASE_URL
 from .models import AuditLogRow, Base, CaseRow, ChainAnchor, UserRow
 from .security import hash_password
@@ -99,7 +99,7 @@ def ping() -> tuple[bool, str | None]:
         return False, f"{type(exc).__name__}: {exc}"[:200]
 
 
-def get_user(email: str | None) -> dict[str, str] | None:
+def get_user(email: str | None) -> dict[str, Any] | None:
     """Read the account row on every call: a role change or a deletion has to
     take effect on the next request, not on the next restart."""
     if not email:
@@ -115,6 +115,7 @@ def get_user(email: str | None) -> dict[str, str] | None:
             "name": str(row.name or ""),
             "badge": str(row.badge or ""),
             "agency": str(row.agency or ""),
+            "email_verified": bool(row.email_verified),
         }
 
 
@@ -192,8 +193,10 @@ def seed_users() -> None:
     with SessionLocal() as session:
         if session.scalar(select(UserRow.email).limit(1)):
             return
+        # The seeded accounts are created by the operator, so their addresses are
+        # treated as proved; a public registration is not.
         session.add_all(
-            UserRow(email=email, password=hashed, role=role, name=name, badge=badge, agency=agency)
+            UserRow(email=email, password=hashed, role=role, name=name, badge=badge, agency=agency, email_verified=True)
             for email, hashed, role, name, badge, agency in seed
         )
         session.commit()
@@ -236,6 +239,7 @@ def append_audit_row(session, case_id: str, user_email: str, role: str, action: 
             timestamp_utc=entry["timestamp_utc"],
             payload_sha256=entry["payload_sha256"],
             prev_hash=entry["prev_hash"],
+            digest_scheme="hmac",
         )
     )
     session.add(
@@ -306,6 +310,33 @@ def commit_report_event(report: Any, audit: dict[str, Any] | None = None) -> dic
     return entry
 
 
+def load_audit_rows() -> list[dict[str, Any]]:
+    """The whole ledger as stored, in chain order, for a verifier.
+
+    Read from the table rather than the process cache: a row edited in the
+    database has to fail the check, and a cached copy would hide it.
+    """
+    with SessionLocal() as session:
+        rows = session.scalars(select(AuditLogRow).order_by(AuditLogRow.timestamp_utc, AuditLogRow.id)).all()
+        loaded = [
+            {
+                "id": row.id,
+                "case_id": row.case_id,
+                "user_email": row.user_email or "",
+                "role": row.role or "",
+                "client_ip": row.client_ip or "",
+                "action": row.action or "",
+                "details": row.details or "",
+                "timestamp_utc": row.timestamp_utc or "",
+                "payload_sha256": row.payload_sha256 or "",
+                "prev_hash": row.prev_hash or "",
+                "digest_scheme": row.digest_scheme or "hmac",
+            }
+            for row in rows
+        ]
+        return [dict(row) for row in chain_order(loaded)]
+
+
 def new_id() -> str:
     return str(uuid.uuid4())
 
@@ -326,4 +357,5 @@ __all__: Iterable[str] = (
     "commit_case_event",
     "commit_report_event",
     "append_audit_row",
+    "load_audit_rows",
 )

@@ -150,6 +150,9 @@ class UserRow(Base):
     name = Column(String)
     badge = Column(String)
     agency = Column(String)
+    # Registration proves control of a mailbox to nobody, so a self-registered
+    # account starts unverified and cannot read a complaint by email match.
+    email_verified = Column(Boolean, nullable=False, default=False)
 
 
 class CaseRow(Base):
@@ -170,6 +173,9 @@ class AuditLogRow(Base):
     timestamp_utc = Column(String, index=True)
     payload_sha256 = Column(String)
     prev_hash = Column(String)
+    # "hmac" for the keyed digest this writer produces, "sha256" for a row from
+    # before the key existed. The verifier reads this instead of guessing.
+    digest_scheme = Column(String, nullable=False, default="hmac", server_default="hmac")
 
 
 class ApiKeyRow(Base):
@@ -180,6 +186,8 @@ class ApiKeyRow(Base):
     key_sha256 = Column(String, unique=True, index=True)
     created_at = Column(String)
     revoked = Column(Boolean, nullable=False, default=False)
+    # The unit that issued the key. A machine key works inside one unit's cases.
+    agency = Column(String)
 
 
 class ProviderCredentialRow(Base):

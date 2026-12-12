@@ -213,6 +213,14 @@ def test_a_citizen_and_an_auditor_cannot_touch_provider_keys(client, citizen_tok
         assert client.get("/api/v1/settings/providers", headers=_headers(token)).status_code == 403
 
 
+def test_saving_a_key_without_the_cipher_key_is_a_clean_503(client, admin_token, monkeypatch):
+    """An unset encryption key is a configuration fault, not an unhandled 500."""
+    monkeypatch.delenv("CREDENTIAL_ENCRYPTION_KEY", raising=False)
+    res = _save(client, admin_token)
+    assert res.status_code == 503, res.text
+    assert "CREDENTIAL_ENCRYPTION_KEY" in res.json()["detail"]
+
+
 def test_the_list_never_contains_a_key_field(client, admin_token):
     res = client.get("/api/v1/settings/providers", headers=_headers(admin_token))
     assert res.status_code == 200, res.text

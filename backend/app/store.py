@@ -898,7 +898,8 @@ def add_audit(case_id, user_email, role, action, details, client_ip: str = ""):
     )
 
 
-def add_api_key(name):
+def add_api_key(name, agency: str = ""):
+    """Issue a machine key for one unit, shown once and stored as a digest."""
     raw = "qnetra_" + uuid.uuid4().hex
     key = {
         "id": str(uuid.uuid4()),
@@ -915,6 +916,7 @@ def add_api_key(name):
                 key_sha256=sha256(raw),
                 created_at=key["created_at"],
                 revoked=False,
+                agency=agency,
             )
         )
         session.commit()

@@ -72,6 +72,21 @@ def test_fiat_and_crypto_totals_stay_apart():
     assert trace["totals"] == pytest.approx({"INR": 500, "USDT": 50})
 
 
+def test_trace_taint_preserves_unforwarded_mixed_assets():
+    # The node receives INR and USDT, but pays out only USDT. The INR that did not
+    # move has to stay as a holding, not disappear because another asset split.
+    edges = [
+        {"id": "m1", "source": "S", "target": "A", "amount": 100, "asset": "INR", "evidence_id": "ev-m1"},
+        {"id": "m2", "source": "S", "target": "A", "amount": 50, "asset": "USDT", "evidence_id": "ev-m2"},
+        {"id": "m3", "source": "A", "target": "B", "amount": 50, "asset": "USDT", "evidence_id": "ev-m3"},
+    ]
+    trace = trace_taint(edges, "S", hop_limit=6)
+    assert trace["totals"] == pytest.approx({"INR": 100.0, "USDT": 50.0})
+    held = {t["node"]: t["amount"] for t in trace["terminals"]}
+    assert held["A"]["INR"] == pytest.approx(100.0)
+    assert held["B"]["USDT"] == pytest.approx(50.0)
+
+
 def test_a_node_with_no_stored_outflow_is_reported_with_a_reason():
     trace = trace_taint([], "S", hop_limit=3)
     assert trace["totals"] == {}

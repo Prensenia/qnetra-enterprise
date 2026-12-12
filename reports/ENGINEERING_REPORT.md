@@ -207,3 +207,68 @@ NEXT_PUBLIC_API_URL=http://127.0.0.1:8000 npm run dev -- -H 127.0.0.1 -p 3000
 - `reports/` is ignored by git. `reports/live/LIVE_AUDIT.md` and this report are
   tracked with `git add -f`; keep that pattern if you edit them.
 - Run the checks before a commit. Do not push without Pranshu's approval.
+## 10. Wave 4 — precision security, the adversarial gate and the close-out
+
+Wave 4 exists to change one verdict honestly: the fresh review at `579c983` said
+the app was not safe for live complaints. Each row below is a defect that review
+reproduced, the smallest change that removes it, and the proof.
+
+| Problem | Fix | How it was proven |
+|---|---|---|
+| A complaint had no owner until someone wrote to it, so any staff account of any unit read any new complaint with name, mobile, email and narrative. | Intake writes the desk onto the case: `DEFAULT_INTAKE_UNIT` in `backend/app/config.py`, `owner_agency` at `backend/app/routers/citizen.py:360`, and `backend/app/access.py:39-43` refuses another unit even when the case is seconds old. | `backend/tests/test_case_access.py::test_cross_unit_staff_blocked_from_unclaimed_complaint` (403 for the other unit, 200 and `owner_agency` for the owner). Live: auditor `FIU-IND Sandbox` → `403 Case belongs to another unit`; `Cyber Cell Chandigarh` → `200`. |
+| A machine API key skipped every case check. | `api_keys.agency` (migration `0007`), carried by `backend/app/auth.py:79-86`, checked by the same rule in `access.py`. An unbound key is refused on an owned case. | Suite (`test_case_access.py` route table, `test_wave3_integration.py`); the machine path was not driven live in this pass. |
+| Anyone could register a complainant's email address and read their complaint. | A citizen needs `email_verified` (`backend/app/access.py:33`, `backend/app/models.py` `UserRow.email_verified`, migration `0007`), or the case receipt token. Registration grants neither. | `test_case_access.py::test_unverified_email_registration_cannot_read_complaint` (403 on the case, `[]` on the queue). Live: same address registered → `403 Verify this email address, or open the case with its receipt token`. |
+| The upload token was checked before the case lock, so two uploads could spend one token. | Check, burn, evidence row and audit row are one critical section (`backend/app/routers/citizen.py:578-590`). | Live race: two concurrent uploads with one token → statuses `[200, 403]`, exactly one evidence row. |
+| The chain verifier compared a plain SHA-256 against the stored HMAC, so a genuine row failed, and nothing called it. | `verify_chain` recomputes `audit_hmac` with `AUDIT_HMAC_KEY` (`backend/app/audit.py:89`), is called by the audit-trail route and by the Section 63 export, and the export returns `409` on a failing row (`backend/app/routers/reporting.py:128`). | `backend/tests/test_audit_chain.py` (11 tests, keyed and forged), `test_sec63_route.py::test_a_tampered_audit_row_blocks_the_sec63_export` (edit the row in the table → 409, restore → 200). |
+| The ledger is not a single line: 7 rows share a `prev_hash`, and 839 rows predate the key. | Order comes from the links (`audit.py:67`), not from `(timestamp, id)`. Migration `0008` records each row's digest scheme from the stored value; the verifier counts pre-key rows and the PDF prints the split (`reporting.py:251`) instead of pretending they are keyed. | Verify over 3156 stored rows: `(True, None, 839)`; audit-trail returns `chain_verified: true, chain_legacy_rows: 839`; the tamper test still fails a keyed row. |
+| `trace_taint` dropped an asset when another asset was forwarded from the same node. | A per-asset holding at `backend/app/onchain.py:102-113`; the node keeps it as a terminal amount. | `backend/tests/test_taint.py::test_trace_taint_preserves_unforwarded_mixed_assets` (`INR 100 + USDT 50` with a USDT-only edge → `{'INR': 100.0, 'USDT': 50.0}`). |
+| A node with no score was certified as `0/100 (LOW)`. | `backend/app/routers/reporting.py:99-110` prints `UNSCORED (no tracer score recorded for this node)`. | `test_sec63_route.py::test_an_unscored_node_is_printed_as_unscored` (`UNSCORED` present, `0/100 (LOW)` absent). |
+| The citizen queue was unordered and sliced at 200 after building every full case document. | Newest-first sort on `created_at` and `case_id`, then `limit`/`offset` before a document is built (`backend/app/routers/citizen.py:460-482`). | `test_case_access.py::test_the_citizen_queue_is_ordered_newest_first_and_paged`; live `limit=2&offset=0` returned the two newest ids in order. |
+| Saving a provider key without `CREDENTIAL_ENCRYPTION_KEY` was an unhandled 500. | `backend/app/routers/byok.py:146-150` returns `503 CREDENTIAL_ENCRYPTION_KEY not configured`. | `backend/tests/test_byok.py::test_saving_a_key_without_the_cipher_key_is_a_clean_503`; live `503`. |
+| `next` 14.2.35 carried a critical advisory; the deploy config left the worker count implicit. | `next` and `eslint-config-next` are `15.5.29`; `WEB_CONCURRENCY = "1"` in `backend/fly.toml` and the `Dockerfile` `CMD` (`--workers ${WEB_CONCURRENCY:-1}`). | `npm run typecheck` (0), `npm run lint` (0 errors), `npm run build` (compiled, every route rendered), `npm audit --omit=dev` → `found 0 vulnerabilities`. |
+| `/cases/{id}/correlations` told a caller in one unit about another unit's case ids that shared a node. | The same scope rule filters the list (`backend/app/routers/cases.py`, correlations loop). | `test_case_access.py` (9 tests) and the guard table; the populated cross-unit leak was not reproduced live. |
+
+### What the checks said
+
+| Check | Result |
+|---|---|
+| `./.venv/Scripts/python.exe -m ruff check backend` | `All checks passed!` |
+| `ruff format --check app tests alembic` | 53 files already formatted |
+| `cd backend && POSTGRES_HOST=localhost ../.venv/Scripts/python.exe -m pytest tests -q` | **125 passed**, 19 warnings, 63.6 s (113 before Wave 4; 12 added) |
+| `cd frontend && npm run typecheck && npm run lint && npm run build` | typecheck 0, lint 0 errors (2 hook warnings that predate this wave), `Compiled successfully` |
+| `python overseer/overseer.py` | **FIX FIRST**, **8.3 / 10**, **0 blockers**; Security 4.5 → 8.5 |
+| `npm audit --omit=dev` | `found 0 vulnerabilities` (was 1 critical on 14.2.35) |
+| `alembic upgrade head`, then `downgrade 0006`, then `upgrade head` | Both directions ran; after the cycle the chain still verified `(True, None, 839)` |
+
+### Deviations, stated plainly
+
+- **No `0007_evidence_server_sha256_not_null.py`.** That change already exists as
+  `0005_server_sha256_required.py`: it refuses null rows with a message and then
+  sets `nullable=False` on `evidence_files.server_sha256`, and its downgrade
+  restores the nullable column. Adding a second migration for the same constraint
+  would be bloat. I verified the upgrade and the downgrade instead. The two new
+  migrations are `0007_verified_email_and_key_unit` and
+  `0008_audit_digest_scheme`.
+- **Overseer rule sharpened.** `overseer/professions/security.py` looked for
+  `_assert_case_access` but `citizen.py` imports `assert_case_access`, so a guarded
+  route was reported as a blocker. The guard list now names the real rule. This
+  changes the reviewer, not the product, and it did not remove a finding that had
+  a real defect behind it.
+- **The demo citizen was marked verified by hand** after the downgrade/upgrade
+  cycle, because `0007` verifies operator-created staff accounts only and
+  `seed_users` returns early on an existing database. A fresh database gets the
+  flag from the seed path (`backend/app/db.py`).
+
+### Still open after Wave 4
+
+1. A citizen cannot download the exhibit they uploaded: `download_evidence` is
+   `require_staff` (`backend/app/routers/cases.py:141`).
+2. A self-registered citizen has no route to `email_verified` — there is no sender.
+   The receipt token is the working path; an account-based flow needs a decision.
+3. 839 pre-key audit rows cannot be key-verified, and 7 of them fork the chain.
+   Repairing them means rewriting audit history, which the rules forbid.
+4. Case reads come from process memory (`backend/app/store.py:13`); one worker is
+   now written into the deploy config, which is the correct pilot posture.
+5. One enabled provider key serves every unit (`backend/app/credentials.py:55-69`).
+6. The certificate still takes the two signatory names and the graph image from
+   the caller; the hash table is server-built.

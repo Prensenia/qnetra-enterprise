@@ -25,7 +25,7 @@ export default function CaseSubmitted() {
     setError('')
     // The receipt must describe the case the server actually holds; reading only
     // on-device records left every live complaint with a blank receipt.
-    fetchCitizenCase(caseId)
+    fetchCitizenCase(caseId, sessionStorage.getItem(`qnetra_receipt_token_${caseId}`) || '')
       .then(async rec => {
         if (cancelled) return
         setRecord(rec)

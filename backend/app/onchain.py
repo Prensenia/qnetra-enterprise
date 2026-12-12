@@ -94,11 +94,16 @@ def trace_taint(edges: list[dict], source_id: str, hop_limit: int = 6) -> dict:
             terminals.append({"node": node, "hop": depth[node], "path": path_of[node], "amount": entry["received"]})
             continue
 
-        split = False
+        held: dict[str, float] = {}
         for asset, received_amount in received.items():
             candidates = [edge for edge in outgoing_now if _asset(edge) == asset]
             outflow = sum(_amount(edge) for edge in candidates)
-            if received_amount <= 0 or outflow <= 0:
+            if received_amount <= 0:
+                continue
+            if outflow <= 0:
+                # Another asset paid out of this node, but this one did not move:
+                # the taint stays here instead of vanishing from the total.
+                held[asset] = held.get(asset, 0.0) + received_amount
                 continue
             for edge in candidates:
                 edge_id = str(edge.get("id"))
@@ -116,7 +121,6 @@ def trace_taint(edges: list[dict], source_id: str, hop_limit: int = 6) -> dict:
                         "evidence_id": edge.get("evidence_id"),
                     }
                 )
-                split = True
                 if child in depth:
                     if child in queue:
                         # A second parent adds its share before the child is
@@ -140,8 +144,16 @@ def trace_taint(edges: list[dict], source_id: str, hop_limit: int = 6) -> dict:
                 inflow[child] = {asset: share}
                 queue.append(child)
                 continue
-        if not split:
-            terminals.append({"node": node, "hop": depth[node], "path": path_of[node], "amount": entry["received"]})
+        if held:
+            terminals.append(
+                {
+                    "node": node,
+                    "hop": depth[node],
+                    "path": path_of[node],
+                    "amount": {asset: round(value, 6) for asset, value in held.items()},
+                    "reason": "no outgoing transaction of this asset at this node",
+                }
+            )
 
     totals: dict[str, float] = {}
     for holding in terminals:

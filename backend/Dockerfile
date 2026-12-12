@@ -26,4 +26,7 @@ EXPOSE 8000
 # Only the platform proxy may set X-Forwarded-For. A wildcard let any client pick
 # the IP that lands in the audit trail and in the login throttle key.
 ENV FORWARDED_ALLOW_IPS=127.0.0.1
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips=${FORWARDED_ALLOW_IPS}"]
+# One worker: the case cache in app/store.py is per process, so a second one would
+# serve a stale case and fork the audit chain.
+ENV WEB_CONCURRENCY=1
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers ${WEB_CONCURRENCY:-1} --proxy-headers --forwarded-allow-ips=${FORWARDED_ALLOW_IPS}"]

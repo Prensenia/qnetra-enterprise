@@ -142,7 +142,12 @@ def save_provider_key(provider: str, payload: ProviderKeyRequest, request: Reque
                 created_at=stamp,
             )
             session.add(row)
-        row.encrypted_key = encrypt_key(raw)
+        try:
+            row.encrypted_key = encrypt_key(raw)
+        except RuntimeError as exc:
+            # An unset cipher key is a configuration fault, not a bad request, and
+            # a 500 here would hide the cause from the operator.
+            raise HTTPException(status_code=503, detail="CREDENTIAL_ENCRYPTION_KEY not configured") from exc
         row.masked_hint = mask_key(raw)
         row.key_fingerprint = fingerprint(raw)
         row.created_by = user["email"]

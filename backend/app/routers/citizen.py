@@ -10,13 +10,13 @@ from typing import Any, Dict, List, Literal, Optional
 
 import httpx
 import pandas as pd
-from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile
 from pydantic import BaseModel, Field
 
 from .. import ratelimit
 from ..access import assert_case_access
 from ..auth import get_current_user
-from ..config import LLM_ENABLED, MAX_UPLOAD_MB, usdt_inr_rate
+from ..config import DEFAULT_INTAKE_UNIT, LLM_ENABLED, MAX_UPLOAD_MB, usdt_inr_rate
 from ..credentials import enabled_provider_key
 from ..onchain import score_from_trace, trace_taint
 from ..db import EVIDENCE_DIR, commit_case_event, next_case_sequence
@@ -189,6 +189,26 @@ class CitizenCaseCreated(BaseModel):
     case_id: str
     status: str
     upload_token: str
+    # Kept for the life of the case: the receipt page reads the complaint with it
+    # after the single-use upload token has been spent.
+    receipt_token: str
+
+
+HIDDEN_CASE_KEYS = {"upload_token", "upload_token_sha256", "upload_token_expires_at", "receipt_token_sha256"}
+
+
+def _token_digest(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _token_matches(case: dict, token: str) -> bool:
+    """True when the presented token is this case's receipt or unused upload token."""
+    supplied = _token_digest(token)
+    for key in ("receipt_token_sha256", "upload_token_sha256"):
+        expected = case.get(key) or ""
+        if expected and hmac.compare_digest(supplied, expected):
+            return True
+    return False
 
 
 class EvidenceReceipt(BaseModel):
@@ -335,6 +355,9 @@ def create_citizen_case(req: CitizenCaseRequest, request: Request):
         "utrs": req.utrs,
         "ncrp_id": req.ncrp_id,
         "status": "NEW_CITIZEN_REPORT",
+        # Intake assigns the desk that owns the complaint. An unowned complaint
+        # would be readable by every unit, which is the hole this closes.
+        "owner_agency": DEFAULT_INTAKE_UNIT,
         "created_at": utc_now(),
         "nodes": nodes,
         "edges": edges,
@@ -413,8 +436,12 @@ def create_citizen_case(req: CitizenCaseRequest, request: Request):
     # just filed with, without opening evidence upload to the whole internet.
     # Only its digest is stored.
     upload_token = secrets.token_urlsafe(24)
-    case["upload_token_sha256"] = hashlib.sha256(upload_token.encode()).hexdigest()
+    receipt_token = secrets.token_urlsafe(24)
+    case["upload_token_sha256"] = _token_digest(upload_token)
     case["upload_token_expires_at"] = (datetime.now(timezone.utc) + timedelta(hours=24)).isoformat().replace("+00:00", "Z")
+    # The receipt token does not burn: it is the anonymous filer's only way back
+    # into the complaint once the upload token is spent.
+    case["receipt_token_sha256"] = _token_digest(receipt_token)
     commit_case_event(
         case=case,
         audit={
@@ -426,38 +453,52 @@ def create_citizen_case(req: CitizenCaseRequest, request: Request):
             "client_ip": ip,
         },
     )
-    return CitizenCaseCreated(case_id=case_id, status="registered", upload_token=upload_token)
+    return CitizenCaseCreated(case_id=case_id, status="registered", upload_token=upload_token, receipt_token=receipt_token)
 
 
 @router.get("/cases")
-def list_citizen_cases(user=Depends(get_current_user)):
+def list_citizen_cases(
+    limit: int = Query(200, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+    user=Depends(get_current_user),
+):
     """A citizen sees only their own complaints; staff see the queue.
 
-    This used to return every complainant's name and email to an anonymous caller.
+    The queue is ordered newest first and paged before a case document is built,
+    so a complaint past the first page is never hidden by an unordered slice.
     """
     role = (user["role"] or "").strip().lower()
-    hidden = {"upload_token", "upload_token_sha256", "upload_token_expires_at"}
-    rows = [{k: v for k, v in c.items() if k not in hidden} for c in CASES.values() if c.get("complainant")]
+    rows = [c for c in CASES.values() if c.get("complainant")]
     if role == "citizen":
-        mine = [c for c in rows if (c.get("complainant", {}).get("email") or "").lower() == user["email"].lower()]
-        add_audit("*", user["email"], user["role"], "READ_OWN_CASES", f"{len(mine)} case(s)")
-        return mine
-    # The queue grows with the case load, so a staff read stops at one page.
-    page = rows[:200]
-    add_audit("*", user["email"], user["role"], "READ_CASE_QUEUE", f"{len(page)} of {len(rows)} case(s)")
-    return page
+        if not user.get("email_verified"):
+            add_audit("*", user["email"], user["role"], "READ_OWN_CASES", "0 case(s) - email not verified")
+            return []
+        rows = [c for c in rows if (c.get("complainant", {}).get("email") or "").lower() == user["email"].lower()]
+    rows.sort(key=lambda c: (str(c.get("created_at") or ""), str(c.get("case_id") or "")), reverse=True)
+    page = rows[offset : offset + limit]
+    body = [{k: v for k, v in c.items() if k not in HIDDEN_CASE_KEYS} for c in page]
+    action = "READ_OWN_CASES" if role == "citizen" else "READ_CASE_QUEUE"
+    add_audit("*", user["email"], user["role"], action, f"{len(page)} of {len(rows)} case(s) from offset {offset}")
+    return body
 
 
 @router.get("/cases/{case_id}")
-def get_citizen_case(case_id: str, user=Depends(get_current_user)) -> Dict[str, Any]:
+def get_citizen_case(
+    case_id: str,
+    receipt_token: str | None = Query(default=None),
+    authorization: str = Header(None),
+) -> Dict[str, Any]:
     """One complaint, for the acknowledgement receipt.
 
-    The receipt page used to read only on-device records, so a complaint filed
-    against the live API opened a blank receipt.
+    The anonymous filer holds a receipt token issued with the case id; anyone
+    else must be an authenticated caller that the scope rule admits.
     """
-    case = assert_case_access(case_id, user)
-    hidden = {"upload_token", "upload_token_sha256", "upload_token_expires_at"}
-    return {k: v for k, v in case.items() if k not in hidden}
+    case = CASES.get(case_id)
+    if not case:
+        raise HTTPException(status_code=404, detail="Case not found")
+    if not (receipt_token and _token_matches(case, receipt_token)):
+        case = assert_case_access(case_id, get_current_user(authorization))
+    return {k: v for k, v in case.items() if k not in HIDDEN_CASE_KEYS}
 
 
 @router.post("/cases/{case_id}/evidence", response_model=EvidenceReceipt)
@@ -483,13 +524,6 @@ async def upload_evidence(
         )
 
     if upload_token:
-        # The token is single-use and expires, so a leaked receipt cannot add
-        # evidence to the case later.
-        expected = case.get("upload_token_sha256") or ""
-        expires = case.get("upload_token_expires_at") or ""
-        supplied = hashlib.sha256(upload_token.encode()).hexdigest()
-        if not expected or not expires or utc_now() > expires or not hmac.compare_digest(supplied, expected):
-            raise HTTPException(status_code=403, detail="Invalid or expired upload token")
         user = {"email": (case.get("complainant", {}).get("email") or "citizen"), "role": "Citizen"}
     else:
         user = get_current_user(authorization)
@@ -543,9 +577,14 @@ async def upload_evidence(
         "details": f"{filename} sha256={server_hash} bytes={len(content)}",
         "client_ip": ip,
     }
-    # The row, the token burn and the custody entry land together, or not at all.
+    # The check, the burn, the row and the custody entry are one critical section:
+    # two uploads racing on one token must not both see it unspent.
     if upload_token:
         with locked_case(case_id) as locked:
+            expected = locked.get("upload_token_sha256") or ""
+            expires = locked.get("upload_token_expires_at") or ""
+            if not expected or not expires or utc_now() > expires or not hmac.compare_digest(_token_digest(upload_token), expected):
+                raise HTTPException(status_code=403, detail="Invalid or expired upload token")
             locked.pop("upload_token_sha256", None)
             locked.pop("upload_token_expires_at", None)
             commit_case_event(case=locked, evidence=evidence, audit=audit)

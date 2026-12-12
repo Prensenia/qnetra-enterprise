@@ -16,9 +16,10 @@ from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
 from ..access import assert_case_access
+from ..audit import verify_chain
 from ..auth import require_writer
-from ..config import HOSTING_LOCATION
-from ..db import SessionLocal, commit_report_event
+from ..config import AUDIT_HMAC_KEY, HOSTING_LOCATION
+from ..db import SessionLocal, commit_report_event, load_audit_rows
 from ..models import EvidenceFile, GeneratedReport
 from ..store import utc_now
 
@@ -89,14 +90,25 @@ def verified_evidence(case_id: str) -> list[dict]:
 
 
 def case_risk(case: dict, target_wallet: str | None) -> dict:
-    """The score recorded on the case graph for the named wallet."""
+    """The score recorded on the case graph for the named wallet.
+
+    A node with no computed score is printed as UNSCORED. A missing number is not
+    zero, and a court document must not turn an absence into a low score.
+    """
     nodes = case.get("nodes", [])
     node = next((n for n in nodes if n.get("id") == target_wallet), None)
     if node is None:
         return {}
+    score = node.get("risk_score")
+    if score is None or isinstance(score, str):
+        return {
+            "Target entity": node.get("label") or node.get("id"),
+            "Composite risk score": "UNSCORED (no tracer score recorded for this node)",
+            "Basis": "No score has been computed for this entity",
+        }
     return {
         "Target entity": node.get("label") or node.get("id"),
-        "Composite risk score": f"{node.get('risk_score', 0)}/100 ({node.get('risk_tier', 'LOW')})",
+        "Composite risk score": f"{score}/100 ({node.get('risk_tier', 'LOW')})",
         "Basis": "Score recorded on the case graph at analysis time",
     }
 
@@ -112,6 +124,15 @@ def sec63_pdf(req: Sec63Request, request: Request, user=Depends(require_writer))
     reproduce is a 409.
     """
     case = assert_case_access(req.case_id, user)
+    ledger = load_audit_rows()
+    verified, first_bad, legacy_rows = verify_chain(ledger, AUDIT_HMAC_KEY)
+    if not verified:
+        # A dossier that certifies custody over a ledger that does not verify
+        # would mislead a court, so the export stops here.
+        raise HTTPException(
+            status_code=409,
+            detail=f"Audit chain does not verify at row {first_bad}; refusing to certify",
+        )
     files = verified_evidence(req.case_id)
     if not files:
         raise HTTPException(
@@ -224,6 +245,14 @@ def sec63_pdf(req: Sec63Request, request: Request, user=Depends(require_writer))
             line(f"{key}: {value}", size=8.5, gap=12)
     else:
         line("No scored entity was named for this export; this certificate asserts no risk score.", size=8.5, gap=12)
+    # The reader is told exactly what was checked, including the rows written
+    # before the keyed chain existed.
+    line(
+        f"Audit chain: verified with the server key over {len(ledger) - legacy_rows} row(s); "
+        f"{legacy_rows} earlier row(s) predate the keyed chain and were checked by link and digest only.",
+        size=8,
+        gap=12,
+    )
     line("Statutory route: Section 94 BNSS 2023 production notice; Section 168 read with Section 94", size=8.5, gap=12)
     line("BNSS 2023 for immediate lien / hold; Section 106(1) BNSS 2023 for restoration of property.", size=8.5, gap=12)
     line("Proportional dilution safeguard: only the tainted proportion of any balance may be frozen;", size=8.5, gap=12)

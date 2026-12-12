@@ -7,9 +7,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 
 from ..access import assert_case_access as _assert_case_access
-from ..audit import GENESIS
+from ..audit import GENESIS, verify_chain
 from ..auth import get_current_user, require_staff, require_writer
-from ..db import SessionLocal
+from ..config import AUDIT_HMAC_KEY
+from ..db import SessionLocal, load_audit_rows
 from ..models import EvidenceFile
 from ..net import client_ip as resolve_client_ip
 from ..store import AUDIT_LOGS, CASES, add_audit
@@ -78,9 +79,10 @@ def get_audit_trail(
     # A case view is not a contiguous slice of the ledger: rows of other cases
     # sit between two rows of this one. So each row gets the predecessor the
     # server computed for it, and the browser checks the row against that.
-    # The ledger's order is (timestamp_utc, id), the same order the chain was
-    # built in; the in-memory list is not guaranteed to be in it.
-    ledger = sorted(AUDIT_LOGS, key=lambda row: (row["timestamp_utc"], row["id"]))
+    # The ledger comes from the table, in chain order, so a row edited in the
+    # database fails the check instead of hiding behind a cached copy.
+    ledger = load_audit_rows()
+    verified, first_bad, legacy_rows = verify_chain(ledger, AUDIT_HMAC_KEY)
     expected_prev: dict[str, str] = {}
     chain_prev = GENESIS
     for a in ledger:
@@ -129,6 +131,9 @@ def get_audit_trail(
         "entries": entries[-limit:],
         "evidence": evidence,
         "chain": "server",
+        "chain_verified": verified,
+        "chain_first_bad_index": first_bad,
+        "chain_legacy_rows": legacy_rows,
     }
 
 
@@ -198,6 +203,12 @@ def correlations(case_id: str, user=Depends(get_current_user)):
     shared = []
     for other_id, other in CASES.items():
         if other_id == case_id:
+            continue
+        try:
+            # A shared node is useful intelligence, but another unit's case id is
+            # not this caller's to learn; the same scope rule decides.
+            _assert_case_access(other_id, user)
+        except HTTPException:
             continue
         overlap = ids & {n["id"] for n in other["nodes"]}
         if overlap:

@@ -15,9 +15,10 @@ CITIZEN_ROLE = "citizen"
 def assert_case_access(case_id: str, user: dict) -> dict:
     """Return the case only if this caller may see it, else 404 or 403.
 
-    A citizen sees only their own complaint. A staff case is scoped to the unit
-    that first worked it. A case with no unit on record stays visible to staff:
-    seeded and legacy rows carry no owner, and hiding them would hide evidence.
+    A citizen sees only their own complaint, and only once they have proved they
+    own that mailbox. Staff and machine keys are scoped to the unit that holds the
+    case. A case with no unit on record stays visible to staff: seeded and legacy
+    rows carry no owner, and hiding them would hide evidence.
     """
     case = CASES.get(case_id)
     if not case:
@@ -27,12 +28,17 @@ def assert_case_access(case_id: str, user: dict) -> dict:
         owner = (case.get("complainant", {}).get("email") or "").lower()
         if owner != (user.get("email") or "").lower():
             raise HTTPException(status_code=403, detail="Not your case")
-        return case
-    if role == SERVICE_ROLE:
-        # A machine key acts for the ingest contract, not for a posted unit.
+        # An unverified address is a claim, not an identity: anyone could register
+        # a complainant's mailbox and read the complaint that names it.
+        if not user.get("email_verified"):
+            raise HTTPException(
+                status_code=403,
+                detail="Verify this email address, or open the case with its receipt token",
+            )
         return case
     owner_agency = (case.get("owner_agency") or "").strip()
     agency = (user.get("agency") or "").strip()
+    # A machine key carries the unit that issued it, so the same scope applies.
     if owner_agency and agency != owner_agency:
         raise HTTPException(status_code=403, detail="Case belongs to another unit")
     return case

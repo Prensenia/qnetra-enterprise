@@ -146,8 +146,11 @@ export async function uploadForm(path, formData) {
   }
 }
 
-export async function fetchCitizenCase(caseId) {
-  return api(`/api/v1/citizen/cases/${encodeURIComponent(caseId)}`)
+export async function fetchCitizenCase(caseId, receiptToken = '') {
+  // A visitor who filed without an account has no token to present, so the case
+  // is opened with the receipt token issued with the case id.
+  const query = receiptToken ? `?receipt_token=${encodeURIComponent(receiptToken)}` : ''
+  return api(`/api/v1/citizen/cases/${encodeURIComponent(caseId)}${query}`)
 }
 
 export async function createCitizenCase(payload = {}) {
