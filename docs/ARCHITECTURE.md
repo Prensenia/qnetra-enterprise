@@ -1,0 +1,126 @@
+# Q-Netra — Architecture
+
+How a request moves through the system, as the code at commit `72c9b61` shows it. Read
+`docs/SPEC.md` for the screens and routes. Anything not confirmed in the code is marked
+"(unconfirmed)".
+
+## 1. Deployment shape
+
+```
+Browser (Next.js 14 on Vercel, region bom1)
+  │  fetch, JSON or multipart, Bearer JWT
+  ▼
+FastAPI (one machine, Fly.io region bom)  ──►  Postgres 16 (cases, users, audit, evidence rows)
+  │                                        └─►  disk volume: evidence blobs
+  └──►  Neo4j 5.15 (optional, off in the pilot)
+```
+
+Local dev: `docker compose up -d postgres neo4j`, then uvicorn on `127.0.0.1:8000` and
+`next dev` on `127.0.0.1:3000`. Compose binds data ports to loopback only.
+
+`vercel.json` pins `regions: ["bom1"]` for RBI localisation. The API runs in `bom` because a
+case write holds a process lock and audit state is mirrored in memory; two API machines
+would fork the chain. `backend/fly.toml` therefore keeps one always-on machine.
+
+## 2. Request flow
+
+1. A page in `frontend/app/` calls a function in `frontend/lib/api.js`. That file is the one
+   API client: it adds the base URL (`NEXT_PUBLIC_API_URL`), the token from `lib/session.js`,
+   the timeout (10 s, or 30 s for report and upload) and the 401 handling.
+2. `api()` sends `fetch` to FastAPI. A 401 clears the session and redirects to `/login`.
+3. FastAPI matches the route in `backend/app/routers/`. `backend/app/main.py` registers every
+   router and one legacy `/api/auth/*` alias.
+4. The route resolves the caller. `get_current_user` decodes the JWT and then reads the
+   `users` row from Postgres on every request, so a role change or a deletion applies at once.
+   Guards: `require_staff` (no citizen), `require_writer` (no auditor or citizen),
+   `require_admin` (admin roles only), `machine_or_staff` (Bearer token or `X-API-Key`).
+5. The route reads or writes the case through `backend/app/store.py`. A write takes
+   `locked_case(case_id)`, changes the dict, then `save_case` writes the whole JSON to
+   `cases` in one transaction and updates the in-memory index.
+6. Every action appends one row to `audit_logs` through `add_audit`, under one lock. The
+   digest covers every stored field and links to the previous row.
+7. The route returns Pydantic models from `backend/app/models.py`. The page shows loading,
+   error and empty states; the backend wins on any disagreement.
+
+Graph reads (`GET /api/hops/{wallet}`) go to Neo4j only if `QNETRA_USE_NEO4J` is on and the
+driver answers within 3 s. Otherwise `forensics.py` falls back to the case document (and to
+`graph_store.FALLBACK` when the case has no such wallet). Neo4j is a convenience path, not the
+source of truth.
+
+## 3. Auth
+
+- Login (`POST /api/v1/auth/login`) checks the PBKDF2 hash with `hmac.compare_digest` and
+  returns an HS256 JWT: `sub` = email, `role`, `exp` = 24 h. The secret is `JWT_SECRET_KEY`;
+  production refuses to boot with the demo secret.
+- Passwords live only in `users.password` as a PBKDF2-SHA256 hash (`app/security.py`).
+- Self-registration always creates a Citizen. Staff accounts are created by an administrator.
+- Roles are strings compared case-insensitively. Read-only: auditor, compliance auditor,
+  citizen. Admin: lead investigator, admin, administrator, agency admin, super admin.
+- Machine clients use `X-API-Key`. Only `sha256(key)` is stored; the raw key is shown once at
+  creation. Ingest accepts a key or a writer token.
+- The login throttle and the intake limits (`app/ratelimit.py`) are in-process. They are
+  correct only while one API process runs.
+- CORS is an allow-list (`CORS_ORIGINS`), credentials off, because the token travels in the
+  `Authorization` header.
+- The client IP comes from `app/net.py`, which trusts only the proxy CIDRs in
+  `TRUSTED_PROXY_CIDRS`. The raw `X-Forwarded-For` is never trusted.
+
+## 4. Evidence handling
+
+1. A citizen files a complaint. `POST /api/v1/citizen/cases` mints the case id from the
+   Postgres sequence, stores the case, and returns a random `upload_token`. Only its SHA-256
+   and a 24 h expiry are stored on the case.
+2. The browser hashes the file with Web Crypto before upload (`hooks/useFileIngest.js`).
+3. `POST /api/v1/citizen/cases/{id}/evidence` accepts a multipart file plus `client_sha256`
+   and the token. The route:
+   - checks the token (hash match, not expired) or a signed-in owner/staff session;
+   - caps the size at `MAX_UPLOAD_MB` and returns 413 over the cap;
+   - hashes the bytes on the server and returns 400 `TAMPER_DETECTED` on a mismatch, with an
+     `EVIDENCE_REJECTED` audit row;
+   - writes the blob once at `EVIDENCE_DIR/<sha256>` and inserts an `evidence_files` row;
+   - rotates the upload token and appends `EVIDENCE_UPLOAD` with the real client IP.
+4. Evidence is write-once. No route edits a blob or its hash.
+5. `POST /api/report/sec63-pdf` (writer only) loads the rows, re-hashes each blob, refuses with
+   409 on a missing or altered file, builds the PDF from stored rows, inserts one immutable
+   `generated_reports` row, and only then appends `EXPORT_PDF` with the PDF digest.
+6. The browser never builds a court document. On a failed export it shows the server message
+   and downloads nothing.
+
+The audit chain format, the digest and the ordering rule are in `docs/PROJECT_STATE.md`
+section 3 and in `backend/app/audit.py`. `frontend/lib/chain.js` rebuilds the string only to
+check the server chain; it never writes one.
+
+## 5. Frontend and backend boundary
+
+- The frontend owns presentation and the on-device helper: speech, the golden-hour timer,
+  CSV parsing, Web Crypto hashing, per-tab session. It does not own a case id, a risk score,
+  an audit digest or a PDF.
+- The backend owns identity, roles, case state, numbering, evidence bytes, hashes, the audit
+  chain and every document.
+- The offline demo path in `lib/api.js` exists for the hosted prototype when the API host is
+  unreachable. It is a display fallback, marked `source: 'demo_fallback'`, and it must never
+  run for a real 4xx/5xx answer.
+- `app/api/q-sahayak/route.js` is a Next route handler kept for the on-device helper. It does
+  not proxy to FastAPI (unconfirmed whether any page still calls it).
+
+## 6. Runtime start
+
+`backend/app/main.py` uses a lifespan handler: `bootstrap()` runs Alembic migrations under
+`pg_advisory_lock(732405112)`, seeds the three accounts, seeds the demo cases when the table
+is empty, loads the cases and the audit chain into memory. Neo4j seeding happens only with
+`QNETRA_SEED_NEO4J=1` and never blocks boot.
+
+Production config checks in `backend/app/config.py` fail the boot when the database points at
+localhost, when the JWT secret is the demo value, or when no database password is set.
+
+## 7. Where to change what
+
+| change | file |
+|---|---|
+| a new API route | `backend/app/routers/`, then register it in `main.py` |
+| a new table or column | a new Alembic revision; never edit a migration that ran |
+| a new screen | `frontend/app/.../page.jsx`; call `lib/api.js`, not `fetch` |
+| a new API call | add one function to `lib/api.js` |
+| a role rule | `backend/app/auth.py` only |
+| the audit digest or chain | `backend/app/audit.py`; add a test in `backend/tests/` |
+| a deployment value | `docs/DEPLOY.md` and the platform settings, never the repo |

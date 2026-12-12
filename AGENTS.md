@@ -1,71 +1,79 @@
-# AGENTS.md — Q-Netra Enterprise Suite (Cybernautics)
+# AGENTS.md — Q-Netra
 
-Rules for people and AI agents. Read `docs/PROJECT_STATE.md` before you change code.
+Rules for people and AI agents. Read this file before every turn. Read `docs/PROJECT_STATE.md` before you change the audit chain, the evidence store or the Section 63 export.
 
-## Project identity
+## What this project is
 
-- **Product:** Q-Netra (Environment 1 — Core Cybercrime & Financial Intelligence Suite)
-- **Organization:** Cybernautics
-- **Stack:** Next.js (App Router), React, Tailwind, Cytoscape.js, FastAPI, PostgreSQL,
-  Neo4j, Docker Compose.
+- Q-Netra: cybercrime and financial intelligence suite for police and bank fraud desks.
+- Frontend: Next.js 14 App Router, React, Tailwind, Cytoscape.js. Files are `.js`/`.jsx`; `tsconfig.json` has `checkJs: false`.
+- Backend: FastAPI (Python 3.12), Postgres 16, Neo4j 5.15 (optional).
+- Local dev: Docker Desktop for Postgres and Neo4j, then uvicorn and `next dev`.
 
-## Specialist subagents (`.opencode/agents/`)
+## Working rules
 
-1. `@ui-architect` — tactical command-center UI, dashboard, 3-pane workspace, inspector.
-2. `@forensics-backend` — FastAPI ingest, RPC enrichment with offline fallback, Cypher scoring.
-3. `@compliance-security` — JWT RBAC, SHA-256 audit chain, court PDF dossier.
-4. `@devops-qa` — compose + healthchecks, `.env.example`, seed, build and lint checks.
+- Check before commit. Read the code and the docs first; do not guess.
+- No unnecessary code and no "AI bloat". Smallest change that solves the named problem.
+- Strict types, no `any`. The frontend is JavaScript today: keep JSDoc types, do not add `any`, do not weaken `tsconfig`.
+- Every function gets a short comment that says why it exists, not what the syntax does.
+- No secrets or keys in code, tests, docs or the repo. `.env` stays local and out of git.
+- No scope creep. Only the asked change. Other findings go in the reply, not in the diff.
+- Run typecheck, lint and tests before you say the work is done, and paste the output.
+- Never touch the `demo` branch or push to `main` without approval.
+- Do not push, force-push or deploy unless you were asked.
+- Never open or commit `.env`. Never delete evidence, audit rows or a migration that ran. Never rewrite git history.
 
-## Guardrails
+## Where things live
 
-- **Extend, do not replace.** Inspect the folders first; keep existing routes and schemas.
-- **No hardcoded demo locks.** Every graph and KPI is driven by the API, seeded data or
-  live ingest.
-- **Offline resilience.** An external lookup that is down returns "unavailable", never
-  invented numbers presented as real.
-- **Environment 1 only.** No federation or mempool-surveillance features in this UI.
+- `docs/SPEC.md` — what the product does: screens, API routes, data.
+- `docs/ARCHITECTURE.md` — how a request flows, auth, evidence handling.
+- Source of truth for design: `docs/SPEC.md` and `docs/ARCHITECTURE.md`. If code and docs disagree, fix the docs in the same change.
+- `docs/AUDIT_BACKEND_GPT62.md` — backend audit, ids `F-xx`.
+- `docs/AUDIT_DEVILS_ADVOCATE.md` — adversarial review.
+- `docs/AUDIT_FRONTEND_OPUS.md` — frontend audit, ids `Cx`/`Hx`/`Mx`/`Lx`.
+- `docs/FIX_PLAN.md` — merged finding list with status.
+- `docs/PROJECT_STATE.md` — what is done on date, known limits, open rows.
+- `docs/DEPLOY.md` — Fly.io (API, Mumbai) and Vercel (frontend) checklist.
+- `docs/AUDIT_2026-12-10.md` — audit pass of 2026-12-10.
+- `backend/app/main.py` — app, lifespan, routers. `backend/app/store.py` — cases, audit chain. `backend/app/routers/` — HTTP routes.
+- `frontend/app/` — routes. `frontend/components/` — shells and organs. `frontend/lib/api.js` — the one API client. `frontend/lib/session.js` — per-tab session.
 
-## Before you change code
+## Key rules for this product
 
-1. Name the one problem in one sentence. Other findings go in the summary, not the diff.
-2. Search first. If a helper, route or component exists, use it.
-3. Never open or commit `.env`. Never delete evidence, audit rows or a migration that ran.
-   Never rewrite git history.
+- The backend owns truth. The browser renders, it does not decide a case id, a hash or a score.
+- Hash evidence on first write. Evidence is write-once; re-hash it at export and refuse on a mismatch.
+- Append to the audit chain. Never update or delete an audit row.
+- Store UTC; the UI shows IST with the zone written next to it.
+- The Section 63(4) PDF is built on the server from stored rows only. A failed export shows an error, never a stand-in document.
+- Environment 1 only. No federation or mempool-surveillance features in this UI.
+- Every officer output carries: "This is an analytical lead, not a final finding of guilt. Output generated requires independent verification under Section 94 BNSS 2023."
 
-## While you write
+## How to run checks
 
-4. Smallest change that solves it. No drive-by refactor, rename or reformat.
-5. No unused import, export, file or dependency. No commented-out code. No TODO body in
-   code that is meant to run.
-6. One source of truth per thing: one fetch helper, one API client, one type, one schema.
-7. Real types: no `any`, no `# type: ignore`, no `as unknown as`.
-8. Handle errors where they happen. No silent `except: pass`, no empty `catch`. A failed
-   user action shows a real message.
-9. Every backend route: request model, response model, auth, ownership check, right status
-   codes. Every frontend call: loading, error and empty state.
-10. Parameterised SQL and Cypher only. No secret in client code. No new dependency without
-    saying why.
+Frontend (from `frontend/`):
 
-## Evidence, audit and the court document
+```bash
+npm run typecheck     # tsc --noEmit
+npm run lint          # next lint
+npm run build         # next build, run before a deploy
+```
 
-11. Hash on first write; evidence is write-once. No route, script or migration edits a blob
-    or its hash.
-12. Append to the audit chain. Never update or delete an audit row. Re-hash evidence on
-    export and refuse on a mismatch.
-13. Store UTC; the UI shows IST with the zone written next to it.
-14. The Section 63(4) PDF is built on the server from stored rows only. A failed export shows
-    an error, never a stand-in document.
+There is no frontend test runner configured, so there is no `npm run test`.
+
+Backend (from the repo root; the venv is `.venv`):
+
+```bash
+./.venv/Scripts/python.exe -m ruff check backend
+./.venv/Scripts/python.exe -m ruff format --check backend/app backend/tests
+cd backend && ../.venv/Scripts/python.exe -m pyright
+cd backend && ../.venv/Scripts/python.exe -m pyright -p pyright-strict.json
+cd backend && POSTGRES_HOST=localhost ../.venv/Scripts/python.exe -m pytest tests -q
+```
+
+`pytest` needs Postgres on `localhost`. Without it the DB tests skip, so a green run with skips does not prove the export path.
 
 ## Before you say it is done
 
-15. Run and paste: `ruff check`, `ruff format --check`, `pyright`, `pyright -p
-    pyright-strict.json`, `vulture`, `pytest`; `tsc --noEmit`, `knip`, `next build`;
-    `gitleaks`, `semgrep`.
-16. Run the path you touched, or write UNVERIFIED and say what you could not run.
-17. Report in numbers: files, checks passed, what is open.
-
-## Git
-
-18. Conventional Commits (`fix(backend): …`). One logical change per commit. The
-    `commit-msg` hook enforces it (`git config core.hooksPath .githooks`).
-19. Do not push, force-push or deploy unless you were asked.
+1. Run the checks for the part you touched. Paste the output.
+2. Run the path you touched, or write UNVERIFIED and say what you could not run.
+3. Report in numbers: files changed, checks passed, what is still open.
+4. Conventional Commits (`fix(backend): …`). One logical change per commit.

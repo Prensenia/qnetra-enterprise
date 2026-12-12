@@ -1,0 +1,154 @@
+# Q-Netra — Specification
+
+What the product does, as the code at commit `72c9b61` shows it. Design source of truth
+together with `docs/ARCHITECTURE.md`. Anything not confirmed in the code is marked
+"(unconfirmed)".
+
+## 1. Purpose
+
+Q-Netra is an assistive cyber-fraud triage and fiat-to-crypto tracing suite for Indian
+police cyber cells and bank fraud desks. It has two halves:
+
+- **Citizen side (Q-Sahayak):** a victim files a complaint in minutes, gets a case id and a
+  hashed receipt, and attaches evidence.
+- **Officer side:** a triage queue, a fund-flow graph, a risk panel, a proportional
+  dilution calculator, a Section 94 BNSS freeze notice and a Section 63(4) BSA dossier.
+
+Every officer output carries the disclaimer: "This is an analytical lead, not a final
+finding of guilt. Output generated requires independent verification under Section 94
+BNSS 2023."
+
+## 2. Frontend modules
+
+| route | file | what it does |
+|---|---|---|
+| `/` | `app/page.jsx` | entry screen; routes to login or the citizen flow |
+| `/login` | `app/login/page.jsx` | staff and citizen sign-in; role decides the landing screen |
+| `/register` | `app/register/page.jsx` | citizen self-registration only; staff accounts are made by an admin |
+| `/citizen/helpdesk` | `app/citizen/helpdesk/page.jsx` | Q-Sahayak triage: narrative, form, AI helper, file attach, submit |
+| `/citizen/case-submitted/[caseId]` | same folder | acknowledgement receipt: case id, hashes, next steps |
+| `/citizen/my-cases` | `app/citizen/my-cases/page.jsx` | the signed-in citizen's own complaints |
+| `/officer/dashboard` | `app/officer/dashboard/page.jsx` | KPI cards, case queue, audit ledger, ingest actions |
+| `/officer/investigate/[caseId]` | `app/officer/investigate/[caseId]/page.jsx` | 3-pane workspace: case rail, graph, inspector |
+| `/officer/cases/[caseId]/dispatch` | `app/officer/cases/[caseId]/dispatch/page.jsx` | build and send the Section 94 notice to the case addressees |
+| `/officer/tools` | `app/officer/tools/page.jsx` | multi-bank CSV normaliser and dilution calculator |
+| `/officer/vasp-directory` | `app/officer/vasp-directory/page.jsx` | VASP directory and nodal desk details |
+| `/officer/settings/api-keys` | `app/officer/settings/api-keys/page.jsx` | admin-only: create and revoke API keys |
+| `/dashboard`, `/settings/api-keys`, `/vasp-directory`, `/investigate/[caseId]` | `app/...` | older paths, kept as redirects or aliases |
+| `/api/q-sahayak` | `app/api/q-sahayak/route.js` | Next route handler for the on-device helper (unconfirmed: it is not called by the citizen page) |
+
+Shared shell and parts: `components/AppShell.jsx`, `CitizenShell.jsx`, `CommandBar.jsx`,
+`NavRail.jsx`, `GoldenHourBanner.jsx`, `QSahayakBot.jsx`, `Narrator.jsx`, and
+`components/organs/` (graph canvas, risk drawer, audit table, timeline, dilution calculator,
+search bar, co-pilot).
+
+The frontend is JavaScript with `checkJs: false`. The API client is `lib/api.js`; session
+storage is `lib/session.js` (per tab, so two roles can be open at once).
+
+## 3. Backend API
+
+Prefixes come from the routers in `backend/app/routers/`. All private routes need
+`Authorization: Bearer <jwt>`; ingest also accepts `X-API-Key`.
+
+| method and path | router | access | purpose |
+|---|---|---|---|
+| `POST /api/v1/auth/register` | `auth.py` | public | citizen sign-up |
+| `POST /api/v1/auth/login` | `auth.py` | public, throttled | JWT + role |
+| `POST /api/auth/login`, `/api/auth/register` | `main.py` | public | legacy aliases |
+| `GET /health` | `health.py` | public | Postgres state, graph state; no raw driver error |
+| `GET /api/v1/dashboard/summary` | `dashboard.py` | staff | KPIs, cluster count, bridge queue |
+| `GET /api/v1/dashboard/access-report` | `dashboard.py` | staff | access and audit report |
+| `GET /api/v1/cases/{case_id}/graph` | `cases.py` | staff or case owner | nodes and edges of one case |
+| `GET /api/v1/cases/{case_id}/audit` | `cases.py` | staff | audit rows, capped page |
+| `GET /api/v1/cases/{case_id}/audit-trail` | `cases.py` | staff | server chain + evidence rows |
+| `GET /api/v1/cases/{case_id}/correlations` | `cases.py` | staff | cross-case links |
+| `POST /api/v1/cases/{case_id}/generate-notice` | `cases.py` | writer | Section 94 notice text |
+| `POST /api/v1/cases/{case_id}/export-pdf` | `cases.py` | writer | case PDF |
+| `POST /api/report/sec63-pdf` | `reporting.py` | writer | Section 63(4) dossier PDF |
+| `POST /api/v1/report/sec63-pdf` | `reporting.py` | writer | same route, hidden alias |
+| `POST /api/v1/citizen/cases` | `citizen.py` | public, 5/hour per IP | file a complaint; returns `upload_token` |
+| `GET /api/v1/citizen/cases` | `citizen.py` | signed in | citizen sees own; staff see the queue |
+| `GET /api/v1/citizen/cases/{case_id}` | `citizen.py` | owner or staff | one complaint for the receipt |
+| `POST /api/v1/citizen/cases/{case_id}/evidence` | `citizen.py` | upload token or signed in | multipart evidence, SHA-256 checked |
+| `POST /api/v1/citizen/ai-helper` | `citizen.py` | public | helper reply; LLM if a key is set, else rules |
+| `POST /api/v1/ingest/batch` | `ingest.py` | writer or API key | CSV batch into a case |
+| `POST /api/v1/ingest/webhook` | `ingest.py` | writer or API key | one hop from a bank or exchange system |
+| `GET /api/hops/{wallet_id}` | `forensics.py` | staff | graph hops; Neo4j if enabled, else case/fallback data |
+| `GET /api/risk/{wallet_id}` | `forensics.py` | staff | deterministic risk score and reasons |
+| `POST /api/dilution/calculate` | `forensics.py` | staff | proportional dilution over hops |
+| `GET /api/v1/onchain/enrich/{address}` | `onchain.py` | staff | on-chain lookup; "unavailable" without a key |
+| `POST /api/v1/analyze/{case_id}` | `analyze.py` | staff | case analysis |
+| `POST /api/v1/officer/ai-agent/{case_id}` | `officer.py` | staff | officer co-pilot |
+| `GET /api/v1/vasp/directory` | `vasp.py` | staff | VASP list |
+| `GET /api/v1/settings/api-keys` | `settings.py` | admin | key list (prefix only) |
+| `POST /api/v1/settings/api-keys` | `settings.py` | admin | create a key, shown once |
+
+## 4. Data
+
+### Postgres 16
+
+Schema is owned by Alembic (`backend/alembic/versions`), applied on boot under
+`pg_advisory_lock(732405112)`.
+
+| table | key | content |
+|---|---|---|
+| `users` | `email` | PBKDF2 password hash, role, name, badge, agency |
+| `cases` | `case_id` | the whole case document as JSON text: title, complainant, amounts, `nodes`, `edges`, status |
+| `audit_logs` | `id` | one hash-chained row: case, actor, role, client IP, action, details, UTC time, `payload_sha256`, `prev_hash` |
+| `evidence_files` | `id` | case, filename, type, `client_sha256`, `server_sha256`, blob path, size, uploader, time |
+| `generated_reports` | `report_id` | one immutable row per export, with the PDF digest |
+| `api_keys` | `id` | name, `sha256(key)`, created, revoked. The raw key is never stored |
+| `notes` | `case_id` | analyst notes |
+| sequence `qnetra_case_seq` | — | case numbers, start 102 |
+
+Case documents live in memory (`store.CASES`) and are mirrored to `cases`. One writer at a
+time per case (`locked_case`), and the app runs as one machine for that reason.
+
+### Neo4j 5.15 (optional)
+
+`docker-compose.yml` runs Neo4j 5.15-community. The backend uses it only for graph hops in
+`forensics.py` (`GET /api/hops/{wallet_id}`) and only when `QNETRA_USE_NEO4J` is on. It is
+off in the deployed pilot. `backend/seed_neo4j.py` loads the demo graph when
+`QNETRA_SEED_NEO4J=1`. There is no `backend/app/neo4j_client.py` at `72c9b61`, although
+`docs/PROJECT_STATE.md` names one: stale doc line, not code.
+
+### Evidence store
+
+Blobs go to `EVIDENCE_DIR` (default `backend/evidence_store`, `/data/evidence` on Fly),
+named by the SHA-256 of the bytes. The row keeps both the client hash and the server hash.
+The blob is re-hashed at export.
+
+## 5. Seeded screens and demo data
+
+Seeded cases: `CYB-2026-089` (UPI-to-USDT mule syndicate), `CYB-2026-094` (cross-border
+peel chain), `CYB-2026-101` (HDFC-to-CoinDCX citizen packet), `CP-CYBER-2026-001` (SBI to
+WazirX jury demo case).
+
+Seeded accounts: `admin@cybernautics.in` (Lead Investigator), `auditor@cybernautics.in`
+(Auditor), `victim.demo@citizen.in` (Citizen). Passwords are in `README.md`; rotate them
+before any real deploy.
+
+The browser has an offline demo path in `lib/api.js`. It runs only when the backend cannot
+be reached at all (network error or timeout), never for a 4xx or 5xx answer. `NEXT_PUBLIC_DEMO_MODE`
+gates the explicit demo mode.
+
+## 6. Demo and live split
+
+- `D:\Q-Netra` — the working copy, branch `main`, the demo and pilot build. Vercel deploys
+  `frontend/` from this repository.
+- Branches `live/backend`, `live/frontend` and `live/auditor` exist locally. They are the
+  split for a live deployment. They are not merged into `main` and their exact contents were
+  not checked.
+- `D:\Q-Netra-Live` — a separate folder with `backend/`, `frontend/`, `auditor/`, `docs/`
+  and `README.md`. The folder has no `.git` of its own. Its contents were not checked
+  (unconfirmed).
+- `D:\Q-Netra-Base` — an older copy, no `.git` (unconfirmed).
+
+Do not mix the two: a change for the demo goes on `main`; a live change goes on its `live/*`
+branch and is deployed separately.
+
+## 7. Known gaps in the code (confirmed at `72c9b61`)
+
+- No frontend test runner. No `npm test`.
+- Neo4j is optional, so graph screens read the case document by default.
+- The login throttle is per process, so it holds only while one API machine runs.
