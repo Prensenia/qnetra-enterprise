@@ -62,8 +62,8 @@ def summary(user=Depends(require_staff)):
                 "case_id": c["case_id"],
                 "title": c["title"],
                 "risk_tier": "CRITICAL" if any(n.get("risk_tier") == "CRITICAL" for n in nodes) else "HIGH",
-                "total_inr": c.get("total_inr", 0),
-                "total_usdt": c.get("total_usdt", 0),
+                "total_inr": c.get("total_inr") or 0,
+                "total_usdt": c.get("total_usdt") or 0,
                 "mule_clusters": len({n["id"] for n in nodes if n.get("type") in {"Mixer", "SanctionedCluster"}}),
                 "created_at": c.get("created_at"),
                 "status": c.get("status", "SEEDED"),
@@ -71,8 +71,8 @@ def summary(user=Depends(require_staff)):
         )
     return {
         "active_investigations": len(CASES),
-        "total_traced_inr": sum(c.get("total_inr", 0) for c in cases),
-        "total_traced_usdt": sum(c.get("total_usdt", 0) for c in cases),
+        "total_traced_inr": sum((c.get("total_inr") or 0) for c in cases),
+        "total_traced_usdt": sum((c.get("total_usdt") or 0) for c in cases),
         "flagged_mule_clusters": _mule_clusters(cases),
         "median_triage_time_hours": _triage_hours(),
         "bridge_queue": bridge_queue,

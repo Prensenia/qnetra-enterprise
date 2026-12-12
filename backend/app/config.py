@@ -1,4 +1,5 @@
 import os
+import secrets
 from urllib.parse import quote_plus
 
 from dotenv import load_dotenv
@@ -46,11 +47,16 @@ CORS_ORIGINS = [
     if origin.strip()
 ]
 
-# The demo shipped a hardcoded fallback signing key. On a public deploy that is
-# an authentication bypass (anyone can mint an officer token), so production
-# refuses to boot unless a unique secret is supplied.
-_DEFAULT_JWT_SECRET = "cybernautics-qnetra-super-secret-jwt-key-2026"
-JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY") or _DEFAULT_JWT_SECRET
+# There is no fallback signing key. A committed default is a published
+# credential: anyone who reads the repo could mint an officer token. Production
+# refuses to boot without JWT_SECRET_KEY; development gets a random per-process
+# secret and is told, once, that sessions end at restart.
+JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "").strip()
+if not JWT_SECRET_KEY:
+    if IS_PRODUCTION:
+        raise RuntimeError("Q-Netra production configuration invalid: JWT_SECRET_KEY must be set to a unique secret")
+    JWT_SECRET_KEY = secrets.token_urlsafe(48)
+    print("[config] JWT_SECRET_KEY is not set: generated a temporary secret for this process. Sessions will not survive a restart.")
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRE_MINUTES = 60 * 24
 
@@ -109,8 +115,6 @@ if IS_PRODUCTION:
         _problems.append(
             "DATABASE_URL (or POSTGRES_HOST) must point at a real Postgres server; the localhost default would silently write to nowhere"
         )
-    if JWT_SECRET_KEY == _DEFAULT_JWT_SECRET:
-        _problems.append("JWT_SECRET_KEY must be set to a unique secret")
     if not AUDIT_HMAC_KEY:
         _problems.append("AUDIT_HMAC_KEY must be set: an unchained audit row is not defensible")
     if not CREDENTIAL_ENCRYPTION_KEY:

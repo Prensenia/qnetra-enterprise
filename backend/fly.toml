@@ -43,6 +43,17 @@ primary_region = "bom"
 
 # Evidence is write-once case data. Without a volume it would not survive a
 # deploy, and the Section 63 export re-hashes those bytes from disk.
+#
+# Mount: /data is the only persistent path on the machine; EVIDENCE_DIR points
+# at /data/evidence under it. Ownership: the image runs as the non-root `app`
+# user (uid 1000), so /data must be chowned to 1000:1000 once per new volume
+# (`fly ssh console -C "chown -R 1000:1000 /data"`), otherwise the first upload
+# fails with EACCES.
+#
+# Backup path: this volume is NOT a backup. Postgres is dumped and the evidence
+# volume archived by scripts/backup.sh into BACKUP_ROOT (default
+# ../qnetra-backups on the operator machine, outside the repo); copy that folder
+# to object storage kept in India. A restore is scripts/restore.sh --yes.
 [[mounts]]
   source = "qnetra_data"
   destination = "/data"

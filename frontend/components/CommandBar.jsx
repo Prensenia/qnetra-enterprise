@@ -94,7 +94,7 @@ export default function CommandBar() {
       <form onSubmit={search} className="flex-1 max-w-md">
         <div className="relative">
           <Search className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-500" size={14} />
-          <input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search FIR ID, wallet, UPI..." className="w-full bg-obsidian border border-edge rounded pl-8 pr-3 py-1.5 text-xs" />
+          <input value={query} onChange={e=>setQuery(e.target.value)} aria-label="Search FIR ID, wallet or UPI" placeholder="Search FIR ID, wallet, UPI..." className="w-full bg-obsidian border border-edge rounded pl-8 pr-3 py-1.5 text-xs" />
         </div>
       </form>
 

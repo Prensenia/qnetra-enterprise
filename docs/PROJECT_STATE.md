@@ -23,7 +23,7 @@ commit on their `trial/*` branches. Nothing is deployed.
 |---|---|---|
 | backend | FastAPI + SQLAlchemy + Alembic, Python 3.12 | `backend/app/main.py` |
 | database | Postgres 16 (Docker compose, service `postgres`) | `docker compose up -d postgres` |
-| graph | Neo4j — **optional** | `backend/app/neo4j_client.py` |
+| graph | Neo4j — **optional** | `backend/app/graph_store.py`, seeded by `backend/seed_neo4j.py` |
 | frontend | Next.js 14 app router, JavaScript + `checkJs` | `frontend/app` |
 
 The backend boots without Neo4j. `/health` reports `graph.enabled=false` and the
@@ -83,7 +83,7 @@ each row with `expected_prev_hash`, the predecessor the server computed for it
 from the whole ledger in `(timestamp_utc, id)` order. The browser checks the
 row's digest and that link.
 
-`app/audit.py` is the single implementation. The browser (`frontend/lib/chain.js`)
+`app/audit.py` is the single implementation. The browser (`frontend/components/organs/AuditTrailTable.jsx`)
 rebuilds the same string only to **check** the server chain. It never writes one.
 A mismatch is shown as a broken chain, not repaired.
 

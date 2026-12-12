@@ -1,3 +1,4 @@
+import logging
 from typing import List
 
 from fastapi import APIRouter, Depends
@@ -8,6 +9,8 @@ from ..auth import require_staff
 from ..config import NEO4J_PASSWORD, NEO4J_URI, NEO4J_USER, USE_NEO4J
 from ..graph_store import dilution, get_hops, risk
 from ..store import add_audit
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["forensics"])
 
@@ -64,7 +67,8 @@ def hops(wallet_id: str, user=Depends(require_staff)):
                         )
                 return {"nodes": list(nodes.values()), "edges": edges, "source": "neo4j"}
         except Exception:
-            pass
+            # Neo4j is optional here; the fallback is correct, a silent one is not.
+            logger.warning("Neo4j hop read failed; answered from the stored case", exc_info=True)
     return get_hops(wallet_id)
 
 

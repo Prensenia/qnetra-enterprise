@@ -1,6 +1,8 @@
 import { clearSession, sessionGet } from './session'
 
-const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
+// The local host is a development default only: a production bundle must name
+// its API, or it fails instead of quietly calling a laptop.
+const API = process.env.NEXT_PUBLIC_API_URL || (process.env.NODE_ENV === 'development' ? 'http://localhost:8000' : '')
 
 // A PDF build, a large CSV parse or a cold start legitimately takes longer than a
 // dashboard read. One 2.5s budget for every call aborted valid work and then

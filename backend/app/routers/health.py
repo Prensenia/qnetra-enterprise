@@ -1,27 +1,86 @@
+"""Deep health check: the checks a deploy and an on-call officer both need."""
+
+import logging
+import tempfile
+from pathlib import Path
+
+from alembic.script import ScriptDirectory
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
-import logging
 
-from ..config import APP_ENV
-from ..db import engine, ping
+from ..config import APP_ENV, LLM_ENABLED
+from ..db import EVIDENCE_DIR, alembic_config, engine, ping
 
 router = APIRouter(tags=["health"])
 log = logging.getLogger("qnetra.health")
 
 
+def _database_check() -> dict:
+    """A real query, not a socket probe: SELECT 1 proves the session works."""
+    ok, error = ping()
+    if error:
+        log.warning("database ping failed: %s", error)
+    return {"status": "ok" if ok else "fail", "engine": engine.dialect.name, "connected": ok}
+
+
+def _evidence_check() -> dict:
+    """Write and remove a probe file: read-only storage fails the Section 63 export."""
+    try:
+        EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=EVIDENCE_DIR, prefix=".health-", delete=False) as probe:
+            probe.write(b"ok")
+            name = Path(probe.name)
+        name.unlink(missing_ok=True)
+        return {"status": "ok", "writable": True}
+    except OSError as exc:
+        log.warning("evidence volume check failed: %s", exc)
+        return {"status": "fail", "writable": False}
+
+
+def _migration_check() -> dict:
+    """Compare the recorded revision with the head in this image."""
+    head = ScriptDirectory.from_config(alembic_config()).get_current_head()
+    try:
+        with engine.connect() as conn:
+            current = conn.exec_driver_sql("SELECT version_num FROM alembic_version").scalar()
+    except Exception as exc:  # table missing on a fresh database
+        log.warning("migration head read failed: %s", exc)
+        return {"status": "fail", "expected": head, "current": None}
+    return {"status": "ok" if current == head else "fail", "expected": head, "current": current}
+
+
+def _llm_check() -> dict:
+    """Report the switch and the enabled provider name only, never a key."""
+    provider = ""
+    if LLM_ENABLED:
+        from ..db import SessionLocal
+        from ..models import ProviderCredentialRow
+
+        try:
+            with SessionLocal() as session:
+                row = session.query(ProviderCredentialRow).filter(ProviderCredentialRow.enabled.is_(True)).first()
+                provider = str(row.provider) if row else ""
+        except Exception as exc:
+            log.warning("llm state read failed: %s", exc)
+    return {"status": "ok", "enabled": LLM_ENABLED, "provider": provider}
+
+
 @router.get("/health")
 def health():
-    db_ok, db_error = ping()
-    if db_error:
-        # The driver message can name the host, the port and the role, so it goes
-        # to the log and not into a public response.
-        log.warning("database ping failed: %s", db_error)
+    checks = {
+        "database": _database_check(),
+        "evidence": _evidence_check(),
+        "migrations": _migration_check(),
+        "llm": _llm_check(),
+    }
+    ok = all(check["status"] == "ok" for check in checks.values())
     body = {
-        "status": "ok" if db_ok else "degraded",
+        "status": "ok" if ok else "degraded",
         "env": APP_ENV,
-        "database": {"engine": engine.dialect.name, "connected": db_ok},
-        # No host names, ports or credentials on a public health check.
+        "checks": checks,
+        # Kept for the dashboard and the Fly probe that read the old flat fields.
+        "database_connected": checks["database"]["connected"],
         "graph": {"enabled": False, "status": "optional"},
         "rpc_adapter": "fallback_simulator",
     }
-    return body if db_ok else JSONResponse(status_code=503, content=body)
+    return body if ok else JSONResponse(status_code=503, content=body)

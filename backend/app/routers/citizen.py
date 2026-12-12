@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import io
+import logging
 import os
 import secrets
 import uuid
@@ -22,6 +23,8 @@ from ..db import EVIDENCE_DIR, commit_case_event, next_case_sequence
 from ..models import EvidenceFile
 from ..net import client_ip as resolve_client_ip
 from ..store import CASES, add_audit, locked_case, utc_now
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/citizen", tags=["citizen"])
 
@@ -104,7 +107,8 @@ def ai_helper(req: AIHelperRequest):
                 data["source"] = "llm"
                 return data
         except Exception:
-            pass
+            # The scripted answer is a real fallback, but a silent one hid a broken provider.
+            logger.warning("Q-Sahayak model call failed; answered from the scripted path", exc_info=True)
     extracted = {}
     import re
 
@@ -113,7 +117,7 @@ def ai_helper(req: AIHelperRequest):
         try:
             extracted["amount_inr"] = float(m.group(1).replace(",", ""))
         except Exception:
-            pass
+            logger.warning("amount in the message could not be parsed", exc_info=True)
     for bank in ["sbi", "hdfc", "icici", "axis", "pnb", "kotak", "bob", "canara", "union", "indusind", "yes", "idfc", "paytm"]:
         if bank in msg_lower and not cf.get("victim_bank"):
             extracted["bank_name"] = bank.upper()
@@ -392,7 +396,7 @@ def create_citizen_case(req: CitizenCaseRequest, request: Request):
                     }
                 )
         except Exception:
-            pass
+            logger.warning("wallet risk read failed; the node stays unscored", exc_info=True)
     # The wallet score comes from the tracer over the stored edges, and the
     # tracer says UNSCORED when it has no basis; no number is put in its place.
     scored = score_from_trace(trace_taint(edges, "VICTIM", hop_limit=6))
@@ -438,8 +442,10 @@ def list_citizen_cases(user=Depends(get_current_user)):
         mine = [c for c in rows if (c.get("complainant", {}).get("email") or "").lower() == user["email"].lower()]
         add_audit("*", user["email"], user["role"], "READ_OWN_CASES", f"{len(mine)} case(s)")
         return mine
-    add_audit("*", user["email"], user["role"], "READ_CASE_QUEUE", f"{len(rows)} case(s)")
-    return rows
+    # The queue grows with the case load, so a staff read stops at one page.
+    page = rows[:200]
+    add_audit("*", user["email"], user["role"], "READ_CASE_QUEUE", f"{len(page)} of {len(rows)} case(s)")
+    return page
 
 
 @router.get("/cases/{case_id}")

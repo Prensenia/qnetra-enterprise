@@ -18,7 +18,7 @@ const MODEL_TTL_MS = 5 * 60 * 1000
 let modelState = { checkedAt: 0, models: [], dead: false }
 
 async function listUsableModels(apiKey) {
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`)
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`, { signal: AbortSignal.timeout(15000) })
   if (!r.ok) throw new Error(`HTTP ${r.status}`)
   const data = await r.json()
   const names = (data.models || [])
@@ -57,6 +57,7 @@ async function callGemini(apiKey, prompt) {
   for (const model of await modelCandidates(apiKey)) {
     try {
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`, {
+        signal: AbortSignal.timeout(30000),
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }] }),

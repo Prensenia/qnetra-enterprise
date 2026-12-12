@@ -250,6 +250,16 @@ export default function InvestigatePage() {
     )
   }
 
+  if (status === 'empty') {
+    return (
+      <div className="p-6 space-y-3">
+        <h1 className="text-lg font-bold text-cyan">Case {caseId} has no graph</h1>
+        <p className="text-sm text-slate-400">The case is on the server but holds no entities or hops yet. Attach a statement or open another case.</p>
+        <Link href="/officer/dashboard" className="inline-block px-3 py-1.5 border border-edge rounded text-sm">Back to case queue</Link>
+      </div>
+    )
+  }
+
   if (status === 'error') {
     return (
       <div className="p-6 space-y-3">
@@ -261,7 +271,7 @@ export default function InvestigatePage() {
   }
 
   return (
-    <div className="h-full min-h-0 flex flex-col">
+    <div className="h-full min-h-0 w-full flex flex-col overflow-x-hidden">
       <div className="p-3 border-b border-edge flex gap-2 items-center flex-wrap min-w-0">
         <h1 className="text-lg font-bold text-cyan truncate min-w-0">Investigation: {caseId}</h1>
         <button onClick={exportPdf} className="px-3 py-1 bg-panel border border-edge rounded text-sm">Sec 63(4) BSA Dossier — Issue from server</button>
@@ -282,8 +292,7 @@ export default function InvestigatePage() {
             <Button variant="secondary" className="w-full" disabled={sealBusy} onClick={() => csvInputRef.current?.click()}>
               Attach bank statement (CSV)
             </Button>
-            <input
-              ref={csvInputRef}
+            <input ref={csvInputRef} id="evidence-csv-input" aria-label="Attach bank statement CSV"
               type="file"
               accept=".csv"
               tabIndex={-1}

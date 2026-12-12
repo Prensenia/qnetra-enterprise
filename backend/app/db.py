@@ -13,6 +13,7 @@ deploy cannot race itself.
 
 import json
 import os
+import secrets
 import time
 import uuid
 from pathlib import Path
@@ -136,6 +137,21 @@ def upsert(session, model, values: dict[str, Any], key: str = "id") -> None:
         session.execute(stmt.on_conflict_do_nothing(index_elements=[key]))
 
 
+def _seed_password(env_name: str, role: str) -> str:
+    """A seed password from the environment, or a random one printed once.
+
+    A literal in the source would be a known password for every deployment, so
+    the value is never written here. A test passes its own value through the
+    environment, and an operator reads the generated one from the console.
+    """
+    value = os.getenv(env_name, "").strip()
+    if value:
+        return value
+    generated = secrets.token_urlsafe(12)
+    print(f"[seed] {env_name} is not set: generated a one-time password for {role}: {generated}")
+    return generated
+
+
 def seed_users() -> None:
     """Create the demo accounts only where a demo account is allowed."""
     demo_allowed = APP_ENV.strip().lower() in {"development", "dev", "test"} or os.getenv("SEED_DEMO_USERS", "").strip().lower() in {
@@ -146,10 +162,32 @@ def seed_users() -> None:
     if not demo_allowed:
         # Production asks for its first admin; it does not ship one.
         return
+    admin_email = os.getenv("SEED_ADMIN_EMAIL", "").strip() or "admin@cybernautics.in"
     seed = [
-        ("admin@cybernautics.in", hash_password("Admin@123"), "Lead Investigator", "Admin User", "BADGE-001", "Cyber Cell Chandigarh"),
-        ("auditor@cybernautics.in", hash_password("Auditor@123"), "Auditor", "Auditor User", "BADGE-002", "FIU-IND Sandbox"),
-        ("victim.demo@citizen.in", hash_password("Citizen@123"), "Citizen", "Demo Victim", "", "Chandigarh"),
+        (
+            admin_email,
+            hash_password(_seed_password("SEED_ADMIN_PASSWORD", "the admin")),
+            "Lead Investigator",
+            "Admin User",
+            "BADGE-001",
+            "Cyber Cell Chandigarh",
+        ),
+        (
+            "auditor@cybernautics.in",
+            hash_password(_seed_password("SEED_AUDITOR_PASSWORD", "the auditor")),
+            "Auditor",
+            "Auditor User",
+            "BADGE-002",
+            "FIU-IND Sandbox",
+        ),
+        (
+            "victim.demo@citizen.in",
+            hash_password(_seed_password("SEED_CITIZEN_PASSWORD", "the demo citizen")),
+            "Citizen",
+            "Demo Victim",
+            "",
+            "Chandigarh",
+        ),
     ]
     with SessionLocal() as session:
         if session.scalar(select(UserRow.email).limit(1)):

@@ -175,7 +175,11 @@ def sec63_pdf(req: Sec63Request, request: Request, user=Depends(require_writer))
     line("   export and matched the digest recorded at capture. A mismatch stops the export.", gap=12, size=8.5)
     line("4. The duplicate electronic record is a true copy of the original, admissible under Sec 63 BSA 2023.", gap=12, size=8.5)
     line(f"Issuing authority: {req.io_name}", gap=13)
-    line("IO Digital Signature Certificate (DSC): ____________________________", gap=13)
+    line(
+        "IO Digital Signature Certificate (DSC): not applied to this electronic copy. The printed copy is signed by the IO before filing.",
+        gap=13,
+        size=8.5,
+    )
     line("Place / Date: Chandigarh / " + datetime.now(ist).strftime("%d-%m-%Y"), gap=16)
 
     # Part B
@@ -185,7 +189,7 @@ def sec63_pdf(req: Sec63Request, request: Request, user=Depends(require_writer))
     line("any object whose digest differed from the client value, and re-computed every digest from the", gap=12, size=8.5)
     line("stored object for this export. Digests in Annexure I are those re-computed now.", gap=12, size=8.5)
     line(f"Examiner: {req.examiner_name}", gap=13)
-    line("DSC stamp block: ____________________________", gap=13)
+    line("DSC stamp block: signed by hand on the printed copy; no signature is embedded here.", gap=13, size=8.5)
 
     # SHA table
     line("ANNEXURE I - SHA-256 EVIDENCE HASH TABLE (RE-COMPUTED AT EXPORT)", size=11, bold=True, gap=15)

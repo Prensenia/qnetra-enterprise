@@ -45,7 +45,7 @@ export default function VaspDirectoryPage() {
       </div>
       {source === 'loading' && <div className="text-sm text-slate-400">Loading the directory…</div>}
       {source === 'bundled' && <div role="alert" className="text-sm text-amber-300 border border-amber-700 rounded p-2">{error}</div>}
-      <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search exchanges..." className="bg-panel border border-edge rounded px-3 py-2 w-64" />
+      <input value={q} onChange={e => setQ(e.target.value)} aria-label="Search exchanges" placeholder="Search exchanges..." className="bg-panel border border-edge rounded px-3 py-2 w-64" />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {filtered.map(v => (
           <div key={v.name} className="min-w-0 bg-panel border border-edge rounded p-4 space-y-1">

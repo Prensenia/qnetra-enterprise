@@ -89,7 +89,7 @@ export default function QSahayakBot({ form, setForm, lang, setLang, demoMode, in
   }, [chat, loading])
   useEffect(() => {
     if (process.env.NEXT_PUBLIC_QSAHAYAK_REMOTE !== '1') return
-    fetch('/api/q-sahayak').then(r => r.json()).then(d => {
+    fetch('/api/q-sahayak', { signal: AbortSignal.timeout(15000) }).then(r => r.json()).then(d => {
       if (d.engine_mode) setEngineMode(d.engine_mode)
       if (d.debug_reason) setDebugReason(d.debug_reason)
     }).catch(() => {})
@@ -215,6 +215,7 @@ export default function QSahayakBot({ form, setForm, lang, setLang, demoMode, in
     }
     try {
       const res = await fetch('/api/q-sahayak', {
+        signal: AbortSignal.timeout(30000),
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: msg, history: newChat.map(m => ({ role: m.role, content: m.text })), current_form: form, language: speechLang }),
@@ -298,7 +299,7 @@ export default function QSahayakBot({ form, setForm, lang, setLang, demoMode, in
         ))}
       </div>
       <div className="flex gap-2">
-        <input value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=> e.key==='Enter' && send()} className="flex-1 bg-slate-900 border border-slate-700 rounded px-3 py-2 text-sm" placeholder="Talk to Q-Sahayak..." />
+        <input value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=> e.key==='Enter' && send()} className="flex-1 bg-slate-900 border border-slate-700 rounded px-3 py-2 text-sm" aria-label="Message Q-Sahayak" placeholder="Talk to Q-Sahayak..." />
         <button onClick={() => send()} className="px-3 py-2 bg-emerald-600 text-white rounded">{t(lang,'send')}</button>
       </div>
     </div>

@@ -88,6 +88,7 @@ def test_sec63_export_is_built_from_stored_evidence(client, officer_token):
     trail = client.get(f"/api/v1/cases/{case_id}/audit-trail", headers=headers).json()
     exports = [e for e in trail["entries"] if e.get("action") == "EXPORT_PDF"]
     assert exports, "export must leave an audit row"
+
     digest = hashlib.sha256(res.content).hexdigest()
     assert digest in exports[-1]["details"]
 
@@ -101,6 +102,24 @@ def test_sec63_export_is_built_from_stored_evidence(client, officer_token):
         assert report is not None, "export must leave a report row"
         assert report.pdf_sha256 == digest
         assert report.report_id in exports[-1]["details"]
+
+
+def test_certificate_states_that_no_signature_is_embedded(client, officer_token):
+    """A blank signature line reads as a signed certificate; the text now says otherwise.
+
+    The PDF streams are uncompressed so this exhibit stays grep-able.
+    """
+    case_id = _filed_case_with_evidence(client)
+    headers = {"Authorization": f"Bearer {officer_token}"}
+    res = client.post(
+        "/api/report/sec63-pdf",
+        json={"case_id": case_id, "target_wallet": "VICTIM"},
+        headers=headers,
+    )
+    assert res.status_code == 200, res.text
+    assert b"not applied to this electronic copy" in res.content
+    assert b"signed by hand on the printed copy" in res.content
+    assert b"____________________________" not in res.content
 
 
 def test_sec63_refuses_unknown_case(client, officer_token):

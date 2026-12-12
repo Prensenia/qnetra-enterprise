@@ -172,6 +172,11 @@ const GraphCanvas = forwardRef(
               'background-color': (n) => colorFor(n.data('type')),
               label: 'data(label)',
               color: '#e2e8f0',
+              // A 360 px canvas clips an unwrapped label, so names wrap inside
+              // a bounded box instead of running past the edge.
+              'text-wrap': 'wrap',
+              'text-max-width': '90px',
+              'text-overflow-wrap': 'anywhere',
               'font-size': 10,
               'text-valign': 'bottom',
               'text-margin-y': 4,

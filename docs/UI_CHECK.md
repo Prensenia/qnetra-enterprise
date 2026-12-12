@@ -35,8 +35,8 @@ it against the wrong predecessor.
 
 Fix (smallest): `GET /cases/{id}/audit-trail` now sends each row's expected
 predecessor, `expected_prev_hash`, computed from the whole ledger in chain order
-(`timestamp_utc`, `id`); `frontend/lib/chain.js` checks the row's digest and that
-field. Files: `backend/app/routers/cases.py`, `frontend/lib/chain.js`,
+(`timestamp_utc`, `id`); `frontend/components/organs/AuditTrailTable.jsx` checks the row's digest and that
+field. Files: `backend/app/routers/cases.py`, `frontend/components/organs/AuditTrailTable.jsx`,
 `frontend/components/organs/AuditTrailTable.jsx`. Re-shot and confirmed: the
 badge reads `[✓] SERVER CHAIN RECOMPUTED` and every row reads "digest recomputed,
 link matches". Checked on three cases (196 / 1 / 1 rows) with an independent

@@ -115,6 +115,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST \
   -d '{"case_id":"CYB-2026-089"}'                                   # expect 409, no evidence yet
 
 # an auditor token must be refused on the same route                # expect 403
+# /health must report ok for database, evidence, migrations and llm
 ```
 
 Then open the frontend URL, sign in, open `CP-CYBER-2026-001`, and confirm the
@@ -128,7 +129,21 @@ audit panel says the server chain was recomputed.
 - Evidence: lives on the `qnetra_data` volume. Do not destroy the app or the volume
   while evidence exists.
 
-## 7. Open questions before the first deploy
+## 7. Backup and restore
+
+- Backup: `scripts/backup.sh` dumps Postgres with `pg_dump` (or through the
+  Compose container) and archives the evidence volume, timestamped, into
+  `BACKUP_ROOT`. The default is `../qnetra-backups`, outside the repo.
+- Restore: `scripts/restore.sh --yes <backup-folder>` restores the dump and, when
+  present, the evidence archive. It refuses to run without `--yes`. Add
+  `--database <name>` to restore into a scratch database for a drill.
+- The `fly.toml` volume comment names the same backup path and the volume
+  ownership (`uid 1000:1000`). A volume is not a backup: copy every backup folder
+  to object storage that stays in India.
+- Monthly drill: restore the newest dump into `qnetra_restore_drill`, count
+  `cases` and `audit_logs`, then drop the scratch database.
+
+## 8. Open questions before the first deploy
 
 - The seeded accounts use demo passwords. Rotate them, or delete the seed users.
 - `NEXT_PUBLIC_API_URL` must be set before the frontend build, or the app talks to

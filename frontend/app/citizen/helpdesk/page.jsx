@@ -90,6 +90,8 @@ export default function CitizenHelpdesk() {
   const [submitError, setSubmitError] = useState('')
   const [dragOver, setDragOver] = useState(false)
   const [ocrLoading, setOcrLoading] = useState(false)
+  // A second tap on submit used to file the same complaint twice.
+  const [submitting, setSubmitting] = useState(false)
   const [stateSel, setStateSel] = useState('')
   const [citySel, setCitySel] = useState('')
   const bankInfo = lookupBank(form.victim_bank)
@@ -237,6 +239,8 @@ export default function CitizenHelpdesk() {
   }
 
   async function submit() {
+    if (submitting) return
+    setSubmitting(true)
     setSubmitError('')
     if (!validate(['complainant_name', 'mobile', 'city', 'narrative', 'victim_bank', 'amount_inr', 'utr'])) return
     try {
@@ -299,7 +303,14 @@ export default function CitizenHelpdesk() {
       if (receiptFiles.length) {
         sessionStorage.setItem(`qnetra_receipt_${res.case_id}`, JSON.stringify(receiptFiles[0]))
       }
-      toast.success(`Case registered — ${res.case_id}. Receipt and freeze request generated.`)
+      if (receiptFiles.length) {
+        toast.success(`Case registered — ${res.case_id}. Receipt and freeze request generated.`)
+      } else if (fileObjects.length) {
+        // Every attachment failed, so this is not a clean success.
+        toast.warning(`Case registered — ${res.case_id}. No attachment was stored; retry the upload from My Cases.`)
+      } else {
+        toast.success(`Case registered — ${res.case_id}. No attachment was added.`)
+      }
       sessionStorage.removeItem(storageKey)
       router.push(`/citizen/case-submitted/${res.case_id}`)
     } catch (err) {
@@ -310,6 +321,8 @@ export default function CitizenHelpdesk() {
         ? String(detail).slice(0, 160)
         : 'The server did not answer. Your draft is kept on this device. Check the connection and retry.')
       toast.error('Submission failed — see the message above')
+    } finally {
+      setSubmitting(false)
     }
   }
 
@@ -390,7 +403,7 @@ export default function CitizenHelpdesk() {
           <Button variant="secondary" onClick={() => ocrInputRef.current?.click()}>
             {ocrLoading ? t(lang,'extracting') : t(lang,'ocrAdd')}
           </Button>
-          <input ref={ocrInputRef} type="file" accept="image/*" tabIndex={-1} className="sr-only" aria-hidden="true" onChange={e=>{ handleOcrFile(e.target.files?.[0]); e.target.value = '' }} />
+          <input ref={ocrInputRef} type="file" accept="image/*" tabIndex={-1} className="sr-only" aria-label="Add a receipt photo" aria-hidden="true" onChange={e=>{ handleOcrFile(e.target.files?.[0]); e.target.value = '' }} />
         </div>
       </details>
 
@@ -503,8 +516,7 @@ export default function CitizenHelpdesk() {
               </Field>
 
               <Field id="ncrp-id" label={t(lang,'ncrp')}>
-              <input
-                id="ncrp-id"
+              <input id="ncrp-id" aria-label={t(lang,'ncrp')}
                 value={ncrpId}
                 onChange={e=>setNcrpId(e.target.value.replace(/\D/g,'').slice(0,14))}
                 placeholder={t(lang,'ncrp')}
@@ -562,7 +574,7 @@ export default function CitizenHelpdesk() {
               >
                 {t(lang,'dragDrop')}
                 <Button className="mt-2" onClick={() => evidenceInputRef.current?.click()}>{t(lang,'addFile')}</Button>
-                <input ref={evidenceInputRef} type="file" multiple tabIndex={-1} className="sr-only" aria-hidden="true" onChange={e=>{ handleFiles(Array.from(e.target.files || [])); e.target.value = '' }} />
+                <input ref={evidenceInputRef} type="file" multiple tabIndex={-1} className="sr-only" aria-label="Attach evidence files" aria-hidden="true" onChange={e=>{ handleFiles(Array.from(e.target.files || [])); e.target.value = '' }} />
               </div>
               </Field>
               {files.map((f,i) => <div key={i} className="text-xs text-slate-300">{f.name} ({Math.round(f.size/1024)}KB)</div>)}
@@ -571,7 +583,7 @@ export default function CitizenHelpdesk() {
               )}
               <div className="flex gap-2">
                 <button onClick={()=>setStep(2)} className="px-3 py-2 bg-slate-700 text-white rounded">{t(lang,'back')}</button>
-                <Button onClick={submit}>{t(lang,'submit')}</Button>
+                <Button onClick={submit} disabled={submitting}>{submitting ? 'Filing…' : t(lang,'submit')}</Button>
               </div>
             </div>
           )}
