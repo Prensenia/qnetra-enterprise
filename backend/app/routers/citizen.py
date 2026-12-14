@@ -552,9 +552,18 @@ async def upload_evidence(
     EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
     blob = EVIDENCE_DIR / server_hash
     if not blob.exists():
-        tmp = EVIDENCE_DIR / f".{server_hash}.part"
+        # Two requests for the same bytes race here, so each one writes its own
+        # temp file. A shared temp name made the second move fail on Windows.
+        tmp = EVIDENCE_DIR / f".{server_hash}.{uuid.uuid4().hex}.part"
         tmp.write_bytes(content)
-        os.replace(tmp, blob)
+        try:
+            os.replace(tmp, blob)
+        except OSError:
+            # The blob is content-addressed: if the other request stored it
+            # first, the bytes on disk are equal and this move can be dropped.
+            if not blob.exists():
+                raise
+            tmp.unlink(missing_ok=True)
 
     stamp = utc_now()
     evidence = EvidenceFile(
