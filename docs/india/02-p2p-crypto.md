@@ -5,28 +5,28 @@
 - **Why India:** BSA 2023 s.63 needs an electronic record plus certificate; a correlation between a bank debit and a chain transfer is an inference, not a transfer of title. Banks and exchanges are separate records; no law calls a USDT "the same money".
 - **Answer:** Say "consistent with" and "candidate match". List the matching factors, a confidence level and what it does not prove. Never print "proved" or "the same funds".
 - **Code:** Correlation output marks every match `hypothesis`, `status: "hypothesis_not_proof"`, and carries a `does_not_prove` list.
-- **Status:** open
+- **Status:** solved
 
 ## 16. How does timing correlate a bank debit with an exchange deposit?
 - **Problem:** The bank shows a debit at 10:31 and the exchange deposit at 10:35; is that close enough?
 - **Why India:** Exchanges batch deposits and credit after KYC/AML checks; bank and chain clocks differ. IST vs UTC mistakes create fake matches.
 - **Answer:** Store both times in UTC; allow a 0–2 hour window (score higher for ≤30 minutes) with a small clock-skew grace; reject beyond 24 hours.
 - **Code:** `backend/app/correlate.py` time score: ≤30 min 40, ≤2 h 30, ≤6 h 15, ≤24 h 5, outside rejected; reason lists the exact gap.
-- **Status:** open
+- **Status:** solved
 
 ## 17. How does amount correlate when fees and spread change the figure?
 - **Problem:** ₹4,70,000 becomes 5,120 USDT after fees; the numbers are not equal.
 - **Why India:** Exchange rates, spread, GST on conversion and network fees change the amount; using a guessed rate hides the gap.
 - **Answer:** Supply a rate with its source and date, compare within tolerance (≤1% 35 points, ≤3% 25, ≤5% 15, ≤10% 5), and reject above 10%. If no rate is supplied, show the amount match as "not computed".
 - **Code:** Engine takes optional `usdt_inr_rate` plus source/date; absent rate gives 0 amount points with a reason, never a guessed rate.
-- **Status:** open
+- **Status:** solved
 
 ## 18. What is exchange deposit address clustering?
 - **Problem:** Many users deposit to one exchange address; the officer wants to freeze it.
 - **Why India:** Indian VASPs are reporting entities under PMLA (notification of 7 March 2023) but a hot wallet holds thousands of customers' funds. Freezing a hot wallet hits innocent users and the exchange's ability to operate.
 - **Answer:** Tag the address as an exchange deposit/hot wallet; never treat it as the mule's personal wallet; ask the exchange (s.94 BNSS) who deposited and when.
 - **Code:** Correlation reason `exchange_deposit_tag` adds points and a warning `do_not_freeze: true`; graph labels hot wallets with the exchange name only when a supplied tag says so.
-- **Status:** open
+- **Status:** solved
 
 ## 19. How do I get KYC behind an exchange deposit?
 - **Problem:** The on-chain wallet has no name.
@@ -54,14 +54,14 @@
 - **Why India:** The Supreme Court in Arjun Panditrao Khotkar v Kailash Kushanrao Gorantyal (2020) stressed strict proof for electronic records; an algorithmic score is an analytical aid, not proof.
 - **Answer:** Use three bands: low (<45), medium (45–69), high (≥70), always with the word "hypothesis" and a "does not prove" list. High is still not proof.
 - **Code:** Engine returns `confidence: low|medium|high`, `hypothesis: true`, and a fixed `does_not_prove` array; UI shows the amber hypothesis banner above every result.
-- **Status:** open
+- **Status:** solved
 
 ## 23. Do address-reuse heuristics create false positives?
 - **Problem:** Two transfers from the same deposit address look linked.
 - **Why India:** Exchanges reuse deposit addresses for many users and some wallets are shared; a heuristic link is not ownership.
 - **Answer:** Score reuse only as a weak signal (10 points), record the exact observation (how many transfers to the same address in the supplied data), and never assert common ownership.
 - **Code:** Engine computes `address_reuse` from the supplied transfers only; reason states "appears N times in the supplied data".
-- **Status:** open
+- **Status:** solved
 
 ## 24. How do bridges and DEX swaps change the asset?
 - **Problem:** USDT on Polygon becomes USDT on Ethereum via a bridge, or swaps to another token.
