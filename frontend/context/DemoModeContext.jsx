@@ -1,7 +1,8 @@
 'use client'
 import { createContext, useContext, useEffect, useState } from 'react'
 
-const DemoModeContext = createContext({ isDemoMode: true, setIsDemoMode: () => {} })
+/** @type {import('react').Context<{ isDemoMode: boolean, setIsDemoMode: import('react').Dispatch<import('react').SetStateAction<boolean>> }>} */
+const DemoModeContext = createContext({ isDemoMode: true, setIsDemoMode: /** @type {import('react').Dispatch<import('react').SetStateAction<boolean>>} */ (() => {}) })
 
 export function DemoModeProvider({ children }) {
   // Starts true because nothing has been proven yet. The first successful API
