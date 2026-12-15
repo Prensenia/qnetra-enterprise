@@ -6,7 +6,23 @@ from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import CORS_ORIGINS
-from .routers import auth, ingest, onchain, analyze, dashboard, cases, settings, byok, health, vasp, citizen, officer, forensics, reporting
+from .routers import (
+    auth,
+    ingest,
+    onchain,
+    analyze,
+    correlate,
+    dashboard,
+    cases,
+    settings,
+    byok,
+    health,
+    vasp,
+    citizen,
+    officer,
+    forensics,
+    reporting,
+)
 from .store import bootstrap
 
 
@@ -63,6 +79,7 @@ app.include_router(citizen.router)
 app.include_router(officer.router)
 app.include_router(forensics.router)
 app.include_router(reporting.router)
+app.include_router(correlate.router)
 
 
 @app.get("/")
