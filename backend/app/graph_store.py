@@ -1,15 +1,26 @@
-"""Hop and risk answers built only from the stored case graphs.
+"""Hop, risk and dilution answers built only from the stored case graphs.
 
 This module used to answer every wallet from a fixed demo graph, so a wallet
 that no case held still returned a balanced set of hops and a score. Every
 answer now comes from CASES, and a missing wallet returns empty with a reason.
+
+The dilution formula is written here and in ``docs/TAINT.md``:
+
+    new_ratio = (received_amount x prior_ratio) / (pre_balance + received_amount)
+
+with the balance before receipt (``pre_balance``) treated as clean funds. The
+tainted amount carried forward is ``received_amount x prior_ratio``; it does not
+grow when it mixes with clean money, only its share of the balance falls.
 """
+
+import math
 
 from .onchain import UNSCORED, score_from_trace, trace_taint
 from .store import CASES
 
 HOP_LIMIT = 3
 LEGAL_DISCLAIMER = "This is an analytical lead, not a final finding of guilt."
+DILUTION_FORMULA = "new_ratio = (received_amount x prior_ratio) / (pre_balance + received_amount)"
 
 
 def _case_for_wallet(wallet_id: str) -> dict | None:
@@ -90,19 +101,57 @@ def risk(wallet_id: str) -> dict:
     }
 
 
+def _finite(value, name: str) -> float:
+    """Convert to a finite number or refuse the input with a clear reason."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{name} must be a number") from exc
+    if not math.isfinite(number):
+        raise ValueError(f"{name} must be finite")
+    return number
+
+
 def dilution(initial_taint_ratio, hops):
-    """Apply the proportional dilution step (received x prior ratio / (pre + received))."""
-    current_ratio = initial_taint_ratio
+    """Apply the proportional dilution step hop by hop.
+
+    Raises ValueError on an impossible input: a ratio outside 0..1, a negative
+    balance or a negative receipt. No value is clamped silently, because a
+    clamped number in a freeze notice would be a made-up figure.
+    """
+    current_ratio = _finite(initial_taint_ratio, "initial_taint_ratio")
+    if current_ratio < 0 or current_ratio > 1:
+        raise ValueError("initial_taint_ratio must be between 0 and 1")
     trace = []
-    for h in hops:
-        pre = h["pre_balance"]
-        received = h["received_amount"]
-        new_ratio = (received * current_ratio) / (pre + received) if (pre + received) else current_ratio
-        trace.append({"wallet_address": h["wallet_address"], "pre_balance": pre, "received_amount": received, "new_ratio": new_ratio})
+    for index, h in enumerate(hops, 1):
+        pre = _finite(h["pre_balance"], f"hop {index} pre_balance")
+        received = _finite(h["received_amount"], f"hop {index} received_amount")
+        if pre < 0:
+            raise ValueError(f"hop {index} pre_balance must not be negative")
+        if received < 0:
+            raise ValueError(f"hop {index} received_amount must not be negative")
+        total = pre + received
+        # Tainted value arriving is received x prior ratio; mixing only changes
+        # its share of the larger balance, so the amount itself is conserved.
+        tainted_amount = received * current_ratio
+        new_ratio = tainted_amount / total if total > 0 else current_ratio
+        trace.append(
+            {
+                "wallet_address": h["wallet_address"],
+                "pre_balance": pre,
+                "received_amount": received,
+                "balance_after": total,
+                "new_ratio": new_ratio,
+                "tainted_amount": tainted_amount,
+                "free_amount": total - tainted_amount,
+            }
+        )
         current_ratio = new_ratio
     return {
-        "initial_taint_ratio": initial_taint_ratio,
+        "initial_taint_ratio": _finite(initial_taint_ratio, "initial_taint_ratio"),
         "steps": trace,
         "final_ratio": current_ratio,
+        "formula": DILUTION_FORMULA,
+        "assumption": "pre_balance is treated as clean funds; this is a proportional policy, not a court finding",
         "legal_disclaimer": LEGAL_DISCLAIMER,
     }
