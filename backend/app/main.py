@@ -16,6 +16,7 @@ from .routers import (
     cases,
     settings,
     byok,
+    audit_verify,
     chain_keys,
     health,
     vasp,
@@ -74,6 +75,7 @@ app.include_router(dashboard.router)
 app.include_router(cases.router)
 app.include_router(settings.router)
 app.include_router(byok.router)
+app.include_router(audit_verify.router)
 app.include_router(chain_keys.router)
 app.include_router(health.router)
 app.include_router(vasp.router)

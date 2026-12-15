@@ -126,3 +126,9 @@ def test_chain_order_follows_the_links_not_the_clock():
     first = _entry(id="b1", timestamp_utc="2026-12-10T10:00:00Z")
     second = _entry(id="b2", timestamp_utc="2026-12-10T10:00:00Z", prev_hash=first["payload_sha256"])
     assert [row["id"] for row in chain_order([second, first])] == ["b1", "b2"]
+
+
+def test_a_tampered_legacy_row_is_detected():
+    old = _legacy()
+    old["details"] = "rewritten after the fact"
+    assert verify_chain([old], KEY) == (False, 0, 0)

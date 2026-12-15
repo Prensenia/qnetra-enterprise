@@ -107,6 +107,12 @@ def verify_chain(entries: Sequence[Mapping[str, object]], key: str) -> tuple[boo
         if entry.get("digest_scheme") == "sha256":
             # Written before the key existed. Its keyed digest cannot be computed
             # again, so it is counted and named, never presented as key-verified.
+            # Its unkeyed digest and link are still recomputed: a legacy row is
+            # weaker than a keyed row, not unchecked.
+            if entry.get("prev_hash") != prev:
+                return False, index, legacy
+            if not hmac.compare_digest(audit_digest(entry), stored):
+                return False, index, legacy
             legacy += 1
             prev = stored
             continue
@@ -116,3 +122,53 @@ def verify_chain(entries: Sequence[Mapping[str, object]], key: str) -> tuple[boo
             return False, index, legacy
         prev = stored
     return True, None, legacy
+
+
+def verify_anchors(anchors: Sequence[Mapping[str, object]], entries: Sequence[Mapping[str, object]]) -> tuple[bool, int | None, int]:
+    """Check the independent anchor table against the audit rows.
+
+    Every anchor must match its audit row (HMAC, predecessor HMAC, case id and
+    timestamp) in contiguous sequence order. Rows written before the anchor table
+    existed may form an unanchored prefix; an unanchored row after an anchored
+    row, a missing anchor, or rewritten anchor data fails here even if the audit
+    table alone was recomputed.
+    """
+    ordered = sorted(anchors, key=lambda row: int(str(row.get("sequence", 0)) or 0))
+    if not entries and not ordered:
+        return True, None, 0
+    if entries and not ordered:
+        return False, 1, 0
+    by_id = {str(entry.get("id", "")): entry for entry in entries}
+    anchored_ids: set[str] = {str(anchor.get("audit_id", "")) for anchor in ordered}
+    first_index = next((index for index, entry in enumerate(entries) if str(entry.get("id", "")) in anchored_ids), None)
+    if first_index is None:
+        return False, 1, 0
+    # The first anchor may follow an unanchored legacy prefix; its predecessor
+    # HMAC is the last legacy row's digest, not GENESIS.
+    prev = str(entries[first_index - 1].get("payload_sha256", "")) if first_index > 0 else GENESIS
+    checked = 0
+    for expected_sequence, anchor in enumerate(ordered, 1):
+        sequence = int(str(anchor.get("sequence", 0)) or 0)
+        if sequence != expected_sequence:
+            return False, expected_sequence, checked
+        audit_id = str(anchor.get("audit_id", ""))
+        entry = by_id.get(audit_id)
+        if entry is None:
+            return False, expected_sequence, checked
+        if str(anchor.get("hmac", "")) != str(entry.get("payload_sha256", "")):
+            return False, expected_sequence, checked
+        if str(anchor.get("previous_hmac", "")) != prev:
+            return False, expected_sequence, checked
+        if str(anchor.get("case_id", "")) != str(entry.get("case_id", "")):
+            return False, expected_sequence, checked
+        if str(anchor.get("timestamp_utc", "")) != str(entry.get("timestamp_utc", "")):
+            return False, expected_sequence, checked
+        prev = str(anchor.get("hmac", ""))
+        checked += 1
+    seen_anchored = False
+    for index, entry in enumerate(entries, 1):
+        if str(entry.get("id", "")) in anchored_ids:
+            seen_anchored = True
+        elif seen_anchored:
+            return False, checked + 1 if index > checked else index, checked
+    return True, None, checked

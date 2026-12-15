@@ -337,6 +337,23 @@ def load_audit_rows() -> list[dict[str, Any]]:
         return [dict(row) for row in chain_order(loaded)]
 
 
+def load_chain_anchors() -> list[dict[str, Any]]:
+    """The independent anchor table in sequence order, for a verifier."""
+    with SessionLocal() as session:
+        rows = session.scalars(select(ChainAnchor).order_by(ChainAnchor.sequence)).all()
+        return [
+            {
+                "sequence": int(row.sequence),
+                "case_id": row.case_id or "",
+                "hmac": row.hmac or "",
+                "previous_hmac": row.previous_hmac or "",
+                "timestamp_utc": row.timestamp_utc or "",
+                "audit_id": row.audit_id or "",
+            }
+            for row in rows
+        ]
+
+
 def new_id() -> str:
     return str(uuid.uuid4())
 
@@ -358,4 +375,5 @@ __all__: Iterable[str] = (
     "commit_report_event",
     "append_audit_row",
     "load_audit_rows",
+    "load_chain_anchors",
 )
