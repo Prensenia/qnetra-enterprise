@@ -19,7 +19,7 @@
 - **Why India:** The defence will challenge any software-generated log. A plain digest chain can be recomputed by anyone with DB access unless it is keyed and anchored.
 - **Answer:** Use HMAC-SHA256 with a server-held key over every stored field, chain each row to the previous, and keep a separate anchor table. Recompute at verification; never silently repair.
 - **Code:** `backend/app/audit.py` (`audit_hmac`, `verify_chain`, `chain_order`), `backend/app/db.py` (`append_audit_row`, `ChainAnchor`); add a verify endpoint.
-- **Status:** partial (verify endpoint is Wave D)
+- **Status:** solved
 
 ## 46. What does the BSA s.63(4) certificate need?
 - **Problem:** A PDF printout of bank rows is filed without a proper certificate.
@@ -54,7 +54,7 @@
 - **Why India:** Common attacks: missing s.65B/s.63 certificate, hash mismatch, file edited after capture, timezone confusion, a spreadsheet typed by hand, a caller-supplied graph snapshot, missing panchnama witness, or a DB row changed after the export.
 - **Answer:** Close each hole with a record: certificate at each submission, hash at capture, UTC storage, server-built PDF from stored rows, audit chain verification, and a stated list of what was not verified.
 - **Code:** Every export re-hashes the blob, verifies the audit chain, and prints what was and was not verified; tampering returns 409 and no PDF.
-- **Status:** partial (Wave D expands the "not verified" text)
+- **Status:** solved
 
 ## 51. How do I authenticate a bank statement?
 - **Problem:** A PDF/CSV from a victim or a WhatsApp screenshot is filed as a bank record.
