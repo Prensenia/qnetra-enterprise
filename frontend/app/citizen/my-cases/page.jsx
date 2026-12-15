@@ -33,7 +33,7 @@ export default function MyCases() {
   // and produce nothing.
   function downloadRestorationPacket(c) {
     const text = `APPLICATION FOR RESTORATION OF PROPERTY
-Section 106(1) BNSS 2023
+Section 107 BNSS 2023
 
 Case ID: ${c.case_id}
 Complainant: ${c.complainant?.name || ''}
@@ -41,14 +41,14 @@ Amount claimed: INR ${Number(c.amount_inr) || 0}
 Date: ${new Date().toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}
 
 1. The applicant is the complainant in case ${c.case_id}.
-2. The applicant seeks restoration of the untainted balance under Section 106(1) BNSS 2023.
+2. The applicant seeks restoration of the untainted balance under Section 107 BNSS 2023 (attachment, forfeiture or restoration of property).
 3. The applicant will file an indemnity bond, the NCRP acknowledgement and the bank statement.
 
 This is an analytical lead, not a final finding of guilt. Output generated requires independent verification under Section 94 BNSS 2023.`
     const blob = new Blob([text], { type: 'text/plain' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
-    a.href = url; a.download = `${c.case_id}_sec106_restoration.txt`; a.click()
+    a.href = url; a.download = `${c.case_id}_sec107_restoration.txt`; a.click()
     URL.revokeObjectURL(url)
     toast.success('Restoration packet downloaded')
   }
@@ -78,17 +78,17 @@ This is an analytical lead, not a final finding of guilt. Output generated requi
           <div className="text-sm">{c.scam_type} - ₹{c.amount_inr}</div>
           <div className="text-xs text-slate-400">{c.description}</div>
           {c.ncrp_id && <div className="text-xs text-slate-400">NCRP ID: {c.ncrp_id}</div>}
-          <div className="text-xs font-bold text-emerald-300">RBI Zero-Liability Timeline</div>
+          <div className="text-xs font-bold text-emerald-300">Bank dispute & restoration timeline (RBI circular + BNSS 2023)</div>
           <ol className="list-decimal pl-5 text-xs text-slate-300 space-y-1">
             <li>0-24 Hours: Call 1930 + send same-day written email.</li>
             <li>Day 1-15: Bank internal grievance & nodal officer escalation.</li>
             <li>Day 30-90: RBI Integrated Ombudsman filing (strict 90-day limit).</li>
-            <li>Post-Hold: BNSS Sec 503 restoration (Indemnity Bond, Bank Statement, NCRP Ack).</li>
+            <li>After a lien hold: apply for restoration of untainted money under Section 107 BNSS 2023 (Indemnity Bond, Bank Statement, NCRP Ack).</li>
           </ol>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button onClick={copyEmail} className="px-3 py-1 bg-slate-700 text-white rounded text-xs">Copy Same-Day Bank Dispute Email</button>
             <button onClick={downloadCompLetter} className="px-3 py-1 bg-slate-700 text-white rounded text-xs">Download RBI Compensation Letter</button>
-            <button onClick={() => downloadRestorationPacket(c)} className="px-3 py-1 bg-slate-700 text-white rounded text-xs">Download BNSS Sec 106 / Sec 503 Restoration Packet</button>
+            <button onClick={() => downloadRestorationPacket(c)} className="px-3 py-1 bg-slate-700 text-white rounded text-xs">Download BNSS Sec 107 Restoration Packet</button>
           </div>
         </div>
       ))}

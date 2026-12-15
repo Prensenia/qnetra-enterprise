@@ -96,6 +96,10 @@ export default function CaseSubmitted() {
           <li>{t(lang, 'rs4')}</li>
         </ol>
       </div>
+      <div className="bg-slate-800 border border-slate-700 rounded p-4">
+        <h2 className="font-bold mb-1">{t(lang, 'privacyTitle')}</h2>
+        <p className="text-xs text-slate-300 leading-snug">{t(lang, 'privacyBody')}</p>
+      </div>
       <button onClick={downloadReceipt} className="px-4 py-2 bg-emerald-600 text-white rounded">{t(lang, 'download')}</button>
       {/* The statutory line is printed once, by the fixed footer. */}
     </div>

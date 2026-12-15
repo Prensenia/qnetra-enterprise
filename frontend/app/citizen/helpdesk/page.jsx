@@ -581,6 +581,11 @@ export default function CitizenHelpdesk() {
               </div>
               </Field>
               {files.map((f,i) => <div key={i} className="text-xs text-slate-300">{f.name} ({Math.round(f.size/1024)}KB)</div>)}
+              <p className="text-[11px] text-slate-400">Your draft is kept on this device until you submit. If the connection drops, your entries are not lost.</p>
+              <details className="border border-slate-700 rounded p-2 text-xs">
+                <summary className="cursor-pointer text-slate-300">{t(lang,'privacyTitle')}</summary>
+                <p className="mt-1 text-slate-400 leading-snug">{t(lang,'privacyBody')}</p>
+              </details>
               {submitError && (
                 <ErrorBanner title="The complaint was not filed" message={submitError} onRetry={submit} />
               )}

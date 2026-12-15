@@ -348,6 +348,8 @@ const EXTRA = {
     download: 'Download / Print Victim Acknowledgement Receipt',
     freezeTitle: 'Emergency Bank Freeze Card',
     bankDesk: '24x7 Fraud Desk:',
+    privacyTitle: 'Your data and your rights',
+    privacyBody: 'We collect only what you enter here and the files you attach, to register and act on this complaint. Your draft stays on this device until you submit. Officers see it only for investigation, and the record may be kept as long as the law requires for this case. You can ask the cyber cell for a copy or a correction, and you can complain to the Data Protection Board of India under the DPDP Act 2023.',
   },
   hi: {
     addFile: 'फ़ाइल जोड़ें',
