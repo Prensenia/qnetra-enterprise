@@ -212,6 +212,24 @@ class ProviderCredentialRow(Base):
     __table_args__ = (UniqueConstraint("provider", "owner_email", name="uq_provider_owner"),)
 
 
+class ChainKeyRow(Base):
+    """One encrypted BYOK key per blockchain data provider.
+
+    The raw key is encrypted before it reaches this row; only the mask and the
+    fingerprint are ever read back to a client.
+    """
+
+    __tablename__ = "chain_provider_keys"
+    id = Column(String, primary_key=True)
+    provider = Column(String, nullable=False, unique=True, index=True)
+    encrypted_key = Column(Text, nullable=False)
+    masked_hint = Column(String, nullable=False)
+    key_fingerprint = Column(String, nullable=False)
+    created_by = Column(String, nullable=False)
+    created_at = Column(String, nullable=False)
+    updated_at = Column(String, nullable=False)
+
+
 class CaseNote(Base):
     __tablename__ = "notes"
     case_id = Column(String, primary_key=True)
