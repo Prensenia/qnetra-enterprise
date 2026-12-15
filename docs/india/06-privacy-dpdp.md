@@ -60,7 +60,7 @@ about them.
 - **Why India:** DPDP security safeguards and basic IT hygiene; a leaked key can expose victim data or run up bills. The product runs in police networks and must not ship a shared credential.
 - **Answer:** BYOK: the user enters the key, the server encrypts it at rest, responses show only a mask and fingerprint, and model calls are off by default. No key in code, tests, docs or git.
 - **Code:** `credentials.py` (Fernet encryption, mask, fingerprint); `byok.py` (never returns the raw key); LLM off unless `LLM_ENABLED` is set; chain adapters are off without a key.
-- **Status:** solved (LLM BYOK) / Wave C extends to chain keys
+- **Status:** solved (LLM and chain keys)
 
 ## 79. What about third-party processors (cloud, bank, exchange, SMS)?
 - **Problem:** Victim data flows to a cloud provider, an SMS gateway or an AI vendor.

@@ -89,7 +89,7 @@
 - **Why India:** A leaked key exposes victim-linked queries and breaks the DPDP security duty; the repo is shared and audited.
 - **Answer:** Enter keys through an admin-only server route; store encrypted; return only a mask/fingerprint; never put a key in client code, tests, docs or git.
 - **Code:** BYOK routes and `credentials.py`; `.env` ignored; gitleaks in CI; chain keys follow the same rule (Wave C).
-- **Status:** partial (Wave C)
+- **Status:** solved
 
 ## 110. Where does the legal disclaimer go?
 - **Problem:** The disclaimer is hidden in a footer or omitted from an export.
