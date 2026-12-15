@@ -268,3 +268,46 @@ def test_sec63_refuses_when_the_stored_blob_was_altered(client, officer_token):
         path.write_bytes(original)
     assert EVIDENCE_DIR.exists()
     assert os.stat(path).st_size == len(EVIDENCE)
+
+
+def test_certificate_states_what_was_not_verified(client, officer_token):
+    """The dossier must not imply the server verified caller-supplied labels or the graph snapshot."""
+    case_id = _filed_case_with_evidence(client)
+    headers = {"Authorization": f"Bearer {officer_token}"}
+    res = client.post(
+        "/api/report/sec63-pdf",
+        json={"case_id": case_id, "target_wallet": "VICTIM", "io_name": "Label Only"},
+        headers=headers,
+    )
+    assert res.status_code == 200, res.text
+    assert b"ANNEXURE V - VERIFICATION RECORD" in res.content
+    assert b"VERIFIED: " in res.content
+    assert b"NOT VERIFIED: the identity, authority or signature of the IO and examiner" in res.content
+    assert b"NOT VERIFIED: the fund-flow graph snapshot" in res.content
+    assert b"caller-supplied" in res.content
+
+
+def test_a_tampered_anchor_row_blocks_the_sec63_export(client, officer_token):
+    from sqlalchemy import text
+
+    from app.db import SessionLocal
+
+    case_id = _filed_case_with_evidence(client)
+    with SessionLocal() as db:
+        row = db.execute(text("SELECT sequence, hmac FROM chain_anchors ORDER BY sequence LIMIT 1")).first()
+        assert row is not None
+        sequence, original = row[0], row[1]
+        db.execute(text("UPDATE chain_anchors SET hmac = 'rewritten' WHERE sequence = :seq"), {"seq": sequence})
+        db.commit()
+    try:
+        res = client.post(
+            "/api/report/sec63-pdf",
+            json={"case_id": case_id},
+            headers={"Authorization": f"Bearer {officer_token}"},
+        )
+        assert res.status_code == 409, res.text
+        assert "anchor" in res.json()["detail"].lower()
+    finally:
+        with SessionLocal() as db:
+            db.execute(text("UPDATE chain_anchors SET hmac = :hmac WHERE sequence = :seq"), {"hmac": original, "seq": sequence})
+            db.commit()

@@ -16,10 +16,10 @@ from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
 from ..access import assert_case_access
-from ..audit import verify_chain
+from ..audit import verify_anchors, verify_chain
 from ..auth import require_writer
 from ..config import AUDIT_HMAC_KEY, HOSTING_LOCATION
-from ..db import SessionLocal, commit_report_event, load_audit_rows
+from ..db import SessionLocal, commit_report_event, load_audit_rows, load_chain_anchors
 from ..models import EvidenceFile, GeneratedReport
 from ..store import utc_now
 
@@ -132,6 +132,14 @@ def sec63_pdf(req: Sec63Request, request: Request, user=Depends(require_writer))
         raise HTTPException(
             status_code=409,
             detail=f"Audit chain does not verify at row {first_bad}; refusing to certify",
+        )
+    anchors_ok, first_bad_anchor, anchors_checked = verify_anchors(load_chain_anchors(), ledger)
+    if not anchors_ok:
+        # The anchor table is the independent witness for the chain; a mismatch
+        # means the stored chain itself cannot be trusted for this export.
+        raise HTTPException(
+            status_code=409,
+            detail=f"Audit chain anchors do not verify at sequence {first_bad_anchor}; refusing to certify",
         )
     files = verified_evidence(req.case_id)
     if not files:
@@ -278,6 +286,46 @@ def sec63_pdf(req: Sec63Request, request: Request, user=Depends(require_writer))
         line(f"Final traceable taint: {final * 100:.1f}% of the original proceeds.", size=9, bold=True, gap=16)
     else:
         line("No dilution calculation is recorded for this case. No ratio is asserted.", size=8.5, gap=16)
+
+    # What was and was not verified. A certificate must not imply the server
+    # checked facts that came from the caller or the case graph.
+    line("ANNEXURE V - VERIFICATION RECORD: WHAT WAS AND WAS NOT VERIFIED", size=11, bold=True, gap=15)
+    line(
+        f"VERIFIED: {len(files)} evidence object(s) were re-hashed from the stored bytes with SHA-256 and matched the digest recorded at capture.",
+        size=8,
+        gap=12,
+    )
+    line(
+        f"VERIFIED: the audit chain HMAC over {len(ledger) - legacy_rows} keyed row(s); {legacy_rows} earlier row(s) checked by link and digest only; "
+        f"{anchors_checked} independent anchor row(s) matched the ledger; {len(ledger) - anchors_checked} earlier row(s) predate the anchor table.",
+        size=8,
+        gap=12,
+    )
+    line(
+        "NOT VERIFIED: the identity, authority or signature of the IO and examiner named above; both names are caller-supplied labels and no DSC is embedded.",
+        size=8,
+        gap=12,
+    )
+    line(
+        "NOT VERIFIED: the fund-flow graph snapshot, when present, is caller-supplied browser output and was not recomputed from stored rows.",
+        size=8,
+        gap=12,
+    )
+    line(
+        "NOT VERIFIED: the risk score and node or edge labels are values recorded on the case graph at analysis time; the server did not independently validate them.",
+        size=8,
+        gap=12,
+    )
+    line(
+        "NOT VERIFIED: the underlying bank or exchange records were not independently confirmed with that institution by this export; check each row's provenance status (alleged or confirmed).",
+        size=8,
+        gap=12,
+    )
+    line(
+        "NOT VERIFIED: any correlation or taint hypothesis is an analytical aid, not a finding of fact; this certificate does not adopt it.",
+        size=8,
+        gap=15,
+    )
 
     # Footer
     rule()
