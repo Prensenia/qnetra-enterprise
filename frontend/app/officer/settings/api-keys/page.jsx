@@ -15,6 +15,12 @@ const PROVIDERS = [
   { id: 'openai', name: 'OpenAI', company: 'OpenAI, L.L.C., United States' },
 ]
 
+const CHAIN_PROVIDERS = [
+  { id: 'etherscan', name: 'Etherscan', company: 'Etherscan, United States', covers: 'Ethereum address token transfers' },
+  { id: 'tronscan', name: 'Tronscan', company: 'Tronscan, TRON network explorer', covers: 'TRON / TRC-20 address transfers' },
+  { id: 'bitquery', name: 'Bitquery', company: 'Bitquery, United States', covers: 'Multi-chain transfer queries' },
+]
+
 const WARNING = 'This sends case data to a company outside India. It needs a lawful basis under the DPDP Act 2023, and it may breach the data-localisation expectations that apply to police data. Enable it only if your unit has cleared that use in writing.'
 
 /**
@@ -33,16 +39,28 @@ export default function ProviderKeysPage() {
   const [ack, setAck] = useState(false)
   const [busy, setBusy] = useState('')
   const [role, setRole] = useState(null)
+  const [chainProviders, setChainProviders] = useState([])
+  const [openChain, setOpenChain] = useState('')
+  const [chainKey, setChainKey] = useState('')
+  const [chainAck, setChainAck] = useState(false)
 
   const canManage = role ? /lead investigator|admin|agency admin|senior/i.test(role) : false
 
-  function load() {
+  async function load() {
     setLoading(true)
     setError('')
-    api('/api/v1/settings/providers')
-      .then(setState)
-      .catch(err => setError(String(err?.message || err).slice(0, 160)))
-      .finally(() => setLoading(false))
+    try {
+      const [providerState, chainState] = await Promise.all([
+        api('/api/v1/settings/providers'),
+        api('/api/v1/settings/chain-keys'),
+      ])
+      setState(providerState)
+      setChainProviders(chainState?.providers || [])
+    } catch (err) {
+      setError(String(err?.message || err).slice(0, 160))
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => {
@@ -87,6 +105,38 @@ export default function ProviderKeysPage() {
     if (!window.confirm(`Remove the stored ${provider} key? This cannot be undone.`)) return
     const ok = await call(`/api/v1/settings/providers/${provider}`, { method: 'DELETE' })
     if (ok) toast.success('Stored key removed')
+  }
+
+  async function saveChain(id) {
+    setBusy(`chain-${id}`)
+    setError('')
+    try {
+      await api(`/api/v1/settings/chain-keys/${id}`, { method: 'PUT', body: JSON.stringify({ api_key: chainKey }) })
+      setChainKey('')
+      setChainAck(false)
+      setOpenChain('')
+      await load()
+      toast.success('Chain key saved. It is encrypted on the server and is never shown again.')
+    } catch (err) {
+      setError(String(err?.message || err).slice(0, 160))
+    } finally {
+      setBusy('')
+    }
+  }
+
+  async function removeChain(id) {
+    if (!window.confirm(`Remove the stored ${id} key? Address lookup for this provider turns off.`)) return
+    setBusy(`chain-${id}`)
+    setError('')
+    try {
+      await api(`/api/v1/settings/chain-keys/${id}`, { method: 'DELETE' })
+      await load()
+      toast.success('Chain key removed')
+    } catch (err) {
+      setError(String(err?.message || err).slice(0, 160))
+    } finally {
+      setBusy('')
+    }
   }
 
   const providers = state?.providers || []
@@ -223,8 +273,104 @@ export default function ProviderKeysPage() {
         })}
       </div>
 
+      <div className="pt-2 space-y-3">
+        <div>
+          <h2 className="text-xl font-bold text-cyan">Blockchain Data Providers (BYOK)</h2>
+          <p className="text-xs text-slate-400 mt-1 max-w-2xl">
+            Optional. Address lookup is off until a provider key is saved. A saved key is encrypted in the database; only the mask, source and fingerprint come back.
+          </p>
+        </div>
+        {role !== null && !canManage && (
+          <div className="px-3 py-2 border border-amber-700 rounded text-amber-300 text-sm">
+            Only an administrator or senior officer can read or change chain provider keys.
+          </div>
+        )}
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
+          {CHAIN_PROVIDERS.map(meta => {
+            const provider = chainProviders.find(p => p.provider === meta.id) || { provider: meta.id, configured: false, source: 'none' }
+            const open = openChain === meta.id
+            const busyKey = `chain-${meta.id}`
+            return (
+              <Card
+                key={meta.id}
+                title={meta.name}
+                actions={provider.configured
+                  ? <Badge tone={provider.source === 'env' ? 'info' : 'ok'}>{provider.source === 'env' ? 'ENV KEY' : 'KEY SAVED'}</Badge>
+                  : <Badge tone="neutral">NO KEY</Badge>}
+              >
+                <div className="space-y-3 text-xs">
+                  <div className="text-slate-400">{meta.company}</div>
+                  <div className="text-slate-400">{meta.covers}</div>
+                  {provider.configured ? (
+                    <div className="space-y-0.5">
+                      <div className="font-mono text-slate-200">{provider.masked_hint}</div>
+                      <div className="text-slate-400">
+                        Source: {provider.source}{provider.created_by ? ` · added by ${provider.created_by}` : ''}{provider.updated_at ? ` · changed ${provider.updated_at}` : ''}
+                      </div>
+                      {provider.key_fingerprint && <div className="font-mono text-slate-500 break-all">fingerprint {provider.key_fingerprint}</div>}
+                    </div>
+                  ) : (
+                    <div className="text-slate-400">No key saved. Address lookup for this provider is off.</div>
+                  )}
+
+                  {open ? (
+                    <div className="space-y-3 border border-edge rounded p-3">
+                      <Field id={`chain-key-${meta.id}`} label={`${meta.name} API key`} hint="Sent once. It cannot be read back.">
+                        <input
+                          id={`chain-key-${meta.id}`}
+                          type="password"
+                          autoComplete="off"
+                          spellCheck={false}
+                          value={chainKey}
+                          onChange={e => setChainKey(e.target.value)}
+                          className="w-full bg-obsidian border border-edge rounded px-3 py-2 font-mono"
+                        />
+                      </Field>
+                      <div className="p-2 border border-amber-700 rounded bg-amber-950/40 text-amber-200">
+                        Saving this key lets staff address lookups send wallet addresses to {meta.name} outside India. Use it only with a lawful basis under the DPDP Act 2023. The key is never shown again.
+                      </div>
+                      <label htmlFor={`chain-ack-${meta.id}`} className="flex items-start gap-2 text-amber-100">
+                        <input
+                          id={`chain-ack-${meta.id}`}
+                          type="checkbox"
+                          checked={chainAck}
+                          onChange={e => setChainAck(e.target.checked)}
+                          className="mt-0.5"
+                        />
+                        <span>I have a lawful basis for this lookup, and I accept that the address leaves India.</span>
+                      </label>
+                      <div className="flex flex-wrap gap-2">
+                        <Button onClick={() => saveChain(meta.id)} disabled={!chainAck || chainKey.trim().length < 8 || busy !== ''}>
+                          {busy === busyKey ? 'Saving…' : provider.source === 'stored' ? 'Rotate key' : 'Save key'}
+                        </Button>
+                        <Button variant="secondary" onClick={() => { setOpenChain(''); setChainKey(''); setChainAck(false) }}>Cancel</Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      <Button variant="secondary" onClick={() => { setOpenChain(meta.id); setChainKey(''); setChainAck(false) }} disabled={!canManage}>
+                        {provider.source === 'stored' ? 'Rotate key' : 'Add key'}
+                      </Button>
+                      {provider.source === 'stored' && (
+                        <Button variant="ghost" onClick={() => removeChain(meta.id)} disabled={!canManage || busy !== ''}>
+                          Remove key
+                        </Button>
+                      )}
+                    </div>
+                  )}
+
+                  {provider.source === 'env' && !open && (
+                    <div className="text-slate-400">Set by the server environment. A key saved here overrides it for lookups.</div>
+                  )}
+                </div>
+              </Card>
+            )
+          })}
+        </div>
+      </div>
+
       <p className="text-[11px] text-slate-400 max-w-2xl">
-        A stored key is encrypted with the server credential key. The key is read only when a model call is made, and it is never cached in a module variable.
+        A stored key is encrypted with the server credential key. The key is read only when a model call or address lookup is made, and it is never cached in a module variable. Chain lookups send only the wallet address, never case notes.
       </p>
     </div>
   )
