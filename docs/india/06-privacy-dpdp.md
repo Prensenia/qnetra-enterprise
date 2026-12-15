@@ -18,7 +18,7 @@ about them.
 - **Why India:** DPDP s.5 requires a notice of purpose and rights, and s.6 consent must be free, specific, informed and unambiguous. A police investigation may rely on legitimate use/exemption, but a clear notice still builds trust and is good evidence.
 - **Answer:** Show a short notice: what is collected, why, who can see it, retention, how to ask for correction, and the grievance contact. Record the notice version accepted.
 - **Code:** Helpdesk shows the notice before submit; the case stores `notice_version` and timestamp.
-- **Status:** open
+- **Status:** partial (plain-language privacy notice on helpdesk and receipt; no recorded consent)
 
 ## 73. Can the data be reused for another purpose?
 - **Problem:** A victim's statement is reused for an unrelated awareness poster or a different case.
@@ -88,7 +88,7 @@ about them.
 - **Why India:** DPDP s.13 requires a grievance redressal mechanism; a citizen also has the 1930 helpline and the unit's public contact.
 - **Answer:** Show the unit's grievance contact and the receipt token on the case receipt; give a response time; log the grievance.
 - **Code:** Case receipt shows the unit contact; a grievance note can be added to the case and is audited.
-- **Status:** partial
+- **Status:** partial (DPB grievance route shown in notice; no in-app grievance tracker)
 
 ## 83. What about seizing an entire phone?
 - **Problem:** The officer takes the victim's or suspect's phone and copies everything.

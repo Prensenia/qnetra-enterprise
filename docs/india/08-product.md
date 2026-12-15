@@ -33,14 +33,14 @@
 - **Why India:** District networks are unreliable; a victim may lose network mid-upload.
 - **Answer:** Small payloads, no heavy assets, hash before upload, retry with a clear state, local parsing; never fake a response when the API is down.
 - **Code:** API timeout 10s/30s, retry button, local Q-Sahayak engine, no client-side demo substitute on a 4xx/5xx error.
-- **Status:** partial
+- **Status:** partial (drafts kept on device; correlation has pending and retry; no offline queue)
 
 ## 102. Does it work on a phone?
 - **Problem:** The victim only has a phone; the officer may be on a tablet.
 - **Why India:** Most citizens file from a phone; a horizontal-scrolling page loses complaints.
 - **Answer:** Single-column at 360px, stacked panels, large tap targets, no fixed-width tables; graph gets a real minimum height.
 - **Code:** Tailwind responsive classes in helpdesk and investigate; UI check screenshots at phone width.
-- **Status:** partial
+- **Status:** partial (panels stack and wrap at 360px; not device-tested)
 
 ## 103. Is every action audited?
 - **Problem:** An export or setting change leaves no trace.
@@ -61,7 +61,7 @@
 - **Why India:** The mandatory disclaimer covers guilt; an analytic result also needs specific limits (time/amount matching cannot prove identity; taint is a policy model; heuristics have false positives).
 - **Answer:** Put a short "What this does not prove" list under the result: correlation, risk score, taint/dilution.
 - **Code:** Correlation response includes `does_not_prove`; the UI shows it; risk/dilution cards carry the same explanation.
-- **Status:** partial (Wave A/E adds the correlation list)
+- **Status:** partial (correlation and taint screens show limits; some charts still silent)
 
 ## 106. Do the demo logins keep working?
 - **Problem:** A UI overhaul breaks the seeded demo accounts or leaves a default password in production.
@@ -82,7 +82,7 @@
 - **Why India:** An expert deposition and a defence cross-examination will ask for inputs, formula, version and repeatability.
 - **Answer:** Show inputs, weights, formula, tool version and timestamps; the same inputs give the same result (deterministic); record the version in the audit row.
 - **Code:** Pure functions in `correlate.py`/`onchain.py`; weights in one place; output carries `engine_version`.
-- **Status:** partial (Wave A adds version and reasons)
+- **Status:** partial (correlation returns engine version and reasons; other screens partial)
 
 ## 109. Are keys kept out of the browser and repo?
 - **Problem:** A chain API key is placed in `NEXT_PUBLIC_*` or committed in a test.

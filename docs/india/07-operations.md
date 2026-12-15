@@ -54,7 +54,7 @@
 - **Why India:** A compromised evidence system poisons every case; CERT-In reporting and DPDP breach duties apply; the court needs to know which exports are trustworthy.
 - **Answer:** Detect via verify-chain and blob re-hash; preserve the compromised DB for forensics; rotate the audit HMAC key and encryption key; notify per law; mark affected exports.
 - **Code:** Export refuses on a hash mismatch or chain failure; a verify-chain endpoint reports the first bad row; secrets are environment-only.
-- **Status:** partial (verify endpoint is Wave D)
+- **Status:** partial (verify-chain endpoint and anchor check shipped; no tested incident runbook)
 
 ## 92. How do I stop misuse by staff?
 - **Problem:** An officer exports every case or reads a celebrity's complaint.
