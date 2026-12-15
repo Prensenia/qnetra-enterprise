@@ -172,7 +172,7 @@ export default function OfficerDashboard() {
           href="/officer/investigate/CYB-2026-089"
         />
         <CompliancePill
-          title="BNSS Sec 94 / 168 / 106"
+          title="BNSS Sec 94 / 107 / 106"
           detail="Automated lien notice & proportional restoration routing"
           href="/officer/cases/CYB-2026-089/dispatch"
         />

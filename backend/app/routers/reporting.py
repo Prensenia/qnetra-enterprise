@@ -261,8 +261,8 @@ def sec63_pdf(req: Sec63Request, request: Request, user=Depends(require_writer))
         size=8,
         gap=12,
     )
-    line("Statutory route: Section 94 BNSS 2023 production notice; Section 168 read with Section 94", size=8.5, gap=12)
-    line("BNSS 2023 for immediate lien / hold; Section 106(1) BNSS 2023 for restoration of property.", size=8.5, gap=12)
+    line("Statutory route: Section 94 BNSS 2023 production notice; Section 107 BNSS 2023 application", size=8.5, gap=12)
+    line("to the Magistrate for attachment, forfeiture or restoration; Section 106 BNSS 2023 seizure.", size=8.5, gap=12)
     line("Proportional dilution safeguard: only the tainted proportion of any balance may be frozen;", size=8.5, gap=12)
     line("innocent customer funds and commingled exchange liquidity pools are excluded.", size=8.5, gap=15)
 

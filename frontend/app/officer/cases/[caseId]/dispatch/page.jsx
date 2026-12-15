@@ -42,7 +42,7 @@ function addressees(nodes = []) {
 
 function restorationPacket(caseId, rows) {
   return `APPLICATION FOR RESTORATION OF PROPERTY
-Section 106(1), Bharatiya Nagarik Suraksha Sanhita, 2023
+Section 107, Bharatiya Nagarik Suraksha Sanhita, 2023
 
 Case ID: ${caseId}
 Date: ${new Date().toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}
@@ -53,7 +53,7 @@ To: The Competent Court / The Investigating Officer
    cyber-fraud intake.
 2. Funds identified as proceeds of crime have been placed on lien with:
 ${rows.length ? rows.map(r => `   - ${r.name} (${r.kind})`).join('\n') : '   - no institution has been resolved for this case yet'}
-3. The applicant seeks restoration of the untainted balance under Section 106(1)
+3. The applicant seeks restoration of the untainted balance under Section 107
    BNSS 2023, limited to the amount that the proportional dilution calculation
    does not attribute to the proceeds of crime.
 4. The applicant undertakes to file an indemnity bond and to produce the NCRP
@@ -101,11 +101,11 @@ To: ${to}
 
 Sir / Madam,
 
-In exercise of Section 168 read with Section 94 of the Bharatiya Nagarik Suraksha Sanhita, 2023, you are directed to place an immediate lien / hold on the accounts and wallet addresses identified in the annexed trail of case ${caseId}, and to preserve the underlying records in original electronic form pending production.
+Under Section 94 of the Bharatiya Nagarik Suraksha Sanhita, 2023, you are directed to produce the records of the accounts and wallet addresses identified in the annexed trail of case ${caseId}, to preserve them in original electronic form, and to place an immediate lien / hold on the tainted amount while an application under Section 107 BNSS 2023 is made to the competent Magistrate for attachment.
 
 Safeguard: the hold is limited to the tainted proportion computed by proportional dilution (new ratio = dirty received / total balance post receipt). Innocent customer funds and commingled exchange liquidity pools are excluded from this direction.
 
-Restoration of any amount later found untainted will be sought under Section 106(1) BNSS 2023.
+Restoration of any amount later found untainted will be sought under Section 107 BNSS 2023.
 
 This is an analytical lead, not a final finding of guilt. Output generated requires independent verification under Section 94 BNSS 2023.`
   }
@@ -198,7 +198,7 @@ This is an analytical lead, not a final finding of guilt. Output generated requi
         Draft Legal Notice (Preview Only)
       </button>
       <button onClick={downloadPacket} aria-disabled={isAuditor} className={`px-4 py-2 bg-panel border border-edge rounded ${isAuditor ? 'opacity-40 cursor-not-allowed' : ''}`}>
-        Generate BNSS Sec 106 / Sec 503 Fund Restoration Packet
+        Generate BNSS Sec 107 Fund Restoration Packet
       </button>
 
       <div className="bg-panel border border-edge rounded p-4">

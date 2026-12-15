@@ -225,8 +225,8 @@ export default function LoginPage() {
           <div role="dialog" aria-modal="true" aria-label="VBYLD 2027 Policy and Revenue Brief" className="bg-panel border border-edge rounded-xl p-6 max-w-2xl w-full max-h-[85vh] overflow-y-auto" onClick={e=>e.stopPropagation()}>
             <h2 className="text-lg font-bold text-cyan mb-3">VBYLD 2027 Policy & Revenue Brief</h2>
             <div className="text-sm text-slate-300 space-y-3">
-              <p><strong>NCRP–CFCFRMS Integration:</strong> Q-Netra bridges Layer-1 bank holds with FIU-IND VASP freezes under Section 94 read with Section 168 & Section 106 BNSS, 2023 and BSA Section 63.</p>
-              <p><strong>National Impact:</strong> Cuts IO notice drafting from 4 hrs to 45 sec, supports 6 Indian languages + voice accessibility for Divyangjan/elderly, streamlines BNSS Sec 106 / Sec 503 victim fund restoration.</p>
+              <p><strong>NCRP–CFCFRMS Integration:</strong> Q-Netra bridges Layer-1 bank holds with FIU-IND VASP freezes under Section 94 read with Section 107 BNSS, 2023 and BSA Section 63.</p>
+              <p><strong>National Impact:</strong> Cuts IO notice drafting from 4 hrs to 45 sec, supports 6 Indian languages + voice accessibility for Divyangjan/elderly, streamlines BNSS Sec 107 victim fund restoration.</p>
               <p><strong>B2G + B2B RegTech Model:</strong> State Cyber Cell SaaS + FIU-IND VASP Compliance Webhook API + Bank Mule-Velocity API (₹0 free citizen access).</p>
               <div className="border border-edge rounded p-3 space-y-2">
                 <div className="text-xs font-bold text-cyan">B2G + B2B SaaS Revenue & Golden-Hour Recovery Simulator</div>

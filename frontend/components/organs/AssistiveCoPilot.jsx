@@ -51,10 +51,10 @@ Subject: Production of KYC records and lien hold on tainted proceeds
    (b) place an immediate lien / hold on the identified proceeds of crime;
    (c) preserve the transaction chain and confirm the hold in writing to the undersigned within the stipulated SLA.
 
-2. Proportional dilution safeguard — Section 106(1) BNSS, 2023:
+2. Proportional dilution safeguard (analytical estimate under Section 94 BNSS 2023):
    The hold is limited to the tainted proportion of the balance computed by the proportional dilution method in the case annexure (per-hop decay of the taint ratio). Innocent customer balances, commingled exchange liquidity pools and third-party funds that are not traceable to the proceeds of crime shall NOT be frozen. A release of the untainted balance shall be processed by the intermediary on receipt of written intimation from the Investigating Officer.
 
-3. Restoration of property is sought under Section 106(1) BNSS 2023; the affected person may apply for release of the untainted portion before the competent court.
+3. Restoration of property is sought under Section 107 BNSS 2023; the affected person may apply for release of the untainted portion before the competent court.
 
 4. This notice is issued in the public interest and must be acted upon within the Golden Hour wherever the transaction trail is still within the lien window.
 
@@ -94,8 +94,9 @@ ${DISCLAIMER}`
       </div>
       <div className="border border-edge rounded p-2 text-xs text-slate-400 space-y-1">
         <div className="font-bold text-cyan">Statutory basis — MHA / I4C CFCFRMS SOP</div>
-        <div>• Section 168 read with Section 94 BNSS, 2023 — immediate bank lien / production of records.</div>
-        <div>• Section 106(1) BNSS, 2023 — restoration of property to the victim.</div>
+        <div>• Section 94 BNSS, 2023 — production order to bank / VASP; immediate lien requested through CFCFRMS and the bank fraud desk.</div>
+        <div>• Section 107 BNSS, 2023 — application to the Magistrate for attachment, forfeiture or restoration of property.</div>
+        <div>• Section 106 BNSS, 2023 — police seizure of property, reported to the Magistrate under s.106(2)–(3).</div>
         <div>• Proportional dilution safeguard — freeze only the tainted proportion, never innocent exchange liquidity pools.</div>
       </div>
       <div className="flex gap-2">

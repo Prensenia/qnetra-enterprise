@@ -28,7 +28,7 @@ Q-Netra bridges the "fiat-to-crypto cliff" — the point where CFCFRMS INR traci
 ### Pillar 2 · Officer Workbench — police forensic co-pilot
 - **Multi-bank CSV normaliser** — SBI/HDFC/ICICI exports mapped to UTR, amount, IST timestamp and bank, whatever the column names.
 - **Cytoscape fund-flow graph** driven by the active route `caseId` or the selected node (never a hardcoded wallet).
-- **Section 168 read with Section 94 BNSS 2023** freeze notice, with a Section 106(1) restoration clause and proportional dilution safeguard.
+- **Section 94 BNSS 2023** production notice with **Section 107 BNSS 2023** attachment / restoration application and proportional dilution safeguard.
 - **Section 63(4) BSA 2023 dossier** — Part A (IO) and Part B (forensic examiner) certificate, SHA-256 table and dilution annexure, plus a print-ready A4 HTML fallback when the reporting host is unreachable.
 
 ---
@@ -92,8 +92,8 @@ Measured on the hosted prototype (Chrome, 2026-11-28, warm cache):
 | Provision | Where it is implemented |
 |---|---|
 | **Section 63(4) BSA 2023** — Part A / Part B electronic evidence certificates | `backend/app/routers/reporting.py`, `frontend/lib/api.js` (offline A4 fallback) |
-| **Section 168 read with Section 94 BNSS 2023** — immediate bank / VASP lien and production of records | `frontend/components/organs/AssistiveCoPilot.jsx` |
-| **Section 106(1) BNSS 2023** — restoration of property, proportional freeze only | Freeze notice and dossier annexure |
+| **Section 94 BNSS 2023** — production of records and request for immediate lien through CFCFRMS | `frontend/components/organs/AssistiveCoPilot.jsx` |
+| **Section 107 BNSS 2023** — application to the Magistrate for attachment, forfeiture or restoration, proportional freeze only | Freeze notice and dossier annexure |
 | **I4C CFCFRMS / 1930** — golden-hour reporting and NCRP acknowledgement | `frontend/components/GoldenHourBanner.jsx`, `frontend/app/citizen/helpdesk/page.jsx` |
 | **RBI data localisation (DPSS.CO.OD.No 2785)** — Mumbai-only hosting | `vercel.json` (`bom1`), `docker-compose.yml` (`ap-south-1`) |
 | **FIU-IND PMLA** — VASP reporting status and nodal desks | `backend/app/vasp_intel.py`, `frontend/lib/vaspFallback.js` |
