@@ -9,6 +9,7 @@ import GraphCanvas from '../../../../components/organs/GraphCanvas'
 import Narrator from '../../../../components/Narrator'
 import RiskInspectorDrawer from '../../../../components/organs/RiskInspectorDrawer'
 import DilutionCalculator from '../../../../components/organs/DilutionCalculator'
+import CorrelationPanel from '../../../../components/organs/CorrelationPanel'
 import TimelineOrgan from '../../../../components/organs/TimelineOrgan'
 import AuditTrailTable from '../../../../components/organs/AuditTrailTable'
 import SearchFilterBar from '../../../../components/organs/SearchFilterBar'
@@ -364,8 +365,11 @@ export default function InvestigatePage() {
               chainOk={chainOk}
             />
           </Card>
-          <Card title="Proportional Dilution — Sec 106 BNSS">
+          <Card title="Proportional Dilution — working estimate">
             <DilutionCalculator />
+          </Card>
+          <Card title="P2P / Fiat-Crypto Correlation (hypothesis only)">
+            <CorrelationPanel caseId={caseId} />
           </Card>
           <TimelineOrgan edges={view.edges} onNodeSelect={setSelected} />
           <AssistiveCoPilot caseId={caseId} nodes={view.nodes} edges={view.edges} />

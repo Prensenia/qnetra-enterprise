@@ -77,6 +77,10 @@ export async function calculateDilution(payload) {
   return api('/api/dilution/calculate', { method: 'POST', body: JSON.stringify(payload) })
 }
 
+export async function correlateP2P(payload) {
+  return api('/api/v1/correlate/p2p', { method: 'POST', body: JSON.stringify(payload), timeoutMs: LONG_TIMEOUT_MS })
+}
+
 // The Section 63(4) dossier is produced by the server, from the evidence rows it
 // holds. There is no browser-made certificate: a fabricated court document is
 // worse than an error message, so a failure here is reported and nothing is
