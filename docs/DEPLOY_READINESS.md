@@ -6,9 +6,9 @@ Current live path: **Render** (backend) + **Vercel** (frontend). The older Fly.i
 
 | Part | URL | State |
 |---|---|---|
-| Backend API | `https://qnetra-api.onrender.com` | Health returns 200. Postgres connected. Database name: `qnetra_dev`. |
-| Frontend | `https://qnetra-enterprise.vercel.app` | Rebuilt with `NEXT_PUBLIC_API_URL=https://qnetra-api.onrender.com`. Demo logins return 200. |
-| Database | Render Postgres (free plan) | Connected. **The free database expires on 14 Jan 2027.** Before that date, upgrade it or move to another free Postgres. |
+| Backend API | `https://qnetra-api.onrender.com` | Live build includes Wave A-E (checked 2026-12-16). Health returns 200. Postgres connected. Database name: `qnetra_dev`. |
+| Frontend | `https://qnetra-enterprise.vercel.app` | Vercel production deployment Ready (checked 2026-12-16). Built with `NEXT_PUBLIC_API_URL=https://qnetra-api.onrender.com`. Demo logins return 200. |
+| Database | Render Postgres (free plan) | Connected. **The free database expires on 14 Jan 2027.** Migrate to Neon before that date. |
 
 Fly.io (`qnetra-api-bom.fly.dev`) is an older optional path. Do not use it for the live demo.
 
@@ -61,6 +61,20 @@ cd backend
 
 The latest migration is `0009_chain_provider_keys` (table `chain_provider_keys`). Never edit or delete a migration that has run.
 
+## Deploy state (2026-12-16)
+
+- `overhaul` was pushed and merged into `main` at `6c71e55`.
+- Vercel production is Ready.
+- Render was deployed by manual deploy. **Render auto-deploy is off.** After each push to `main`, run a manual deploy in Render.
+- Live URLs: `https://qnetra-api.onrender.com` and `https://qnetra-enterprise.vercel.app`.
+- Live checks passed on 2026-12-16:
+  - `POST /api/auth/login` returns 200.
+  - `GET /api/v1/settings/chain-keys` returns 401 without a token and 200 with a token.
+  - The investigate page correlation panel calls `POST /api/v1/correlate/p2p` with 200 and shows a 90/100 HIGH candidate marked `HYPOTHESIS — NOT PROOF`.
+  - The API keys page shows the Blockchain Data Providers (BYOK) section.
+  - The citizen helpdesk step 3 shows the privacy notice.
+  - `POST /api/report/sec63-pdf` returns 200, a 9,069-byte PDF named `CP-CYBER-2026-001_sec63_dossier.pdf`.
+
 ## Build state (local, 2026-12-16)
 
 - `frontend`: `npm run typecheck`, `npm run lint`, `npm run build` all exit 0.
@@ -69,9 +83,8 @@ The latest migration is `0009_chain_provider_keys` (table `chain_provider_keys`)
 
 ## Open blockers and follow-ups
 
-1. **Render free Postgres expires on 14 Jan 2027.** Upgrade or migrate before that date.
+1. **Render free Postgres expires on 14 Jan 2027.** Migration to Neon is planned before that date.
 2. **Evidence volume is not persistent on the free plan.** Evidence files can vanish on restart or redeploy. The Section 63 export can then fail for affected cases. Do not use the free deployment as a system of record.
 3. **Demo data only.** Do not enter real complainant data or real evidence.
-4. **GitHub push is not done.** Commits are local on branch `overhaul`. No credentials are available, and no push was requested.
-5. **Live deployment is an older build (checked 2026-12-15).** The live Vercel frontend and Render API do not include Wave A-E. `POST /api/v1/correlate/p2p`, `GET /api/v1/settings/chain-keys` and `GET /api/v1/audit/verify` return 404 on the live API. The live investigate page has no correlation panel, the live API keys page has no chain BYOK section, and the live citizen helpdesk has no privacy notice. Old BNSS citations still show. The live Section 63 PDF route returns 409 for seeded cases because the live ingest does not write an evidence row. Push and redeploy the `overhaul` branch to publish these changes.
-6. **Wave E UI browser check passed on the overhaul build (local, 2026-12-15).** On `http://127.0.0.1:3100` with the overhaul API on `127.0.0.1:8001`: the correlation panel called `POST /api/v1/correlate/p2p` with 200 and showed a 90/100 candidate; the chain key page listed providers (`GET` 200), saved a test key (`PUT` 200, masked only) and removed it (`DELETE` 200); the citizen privacy notice showed on helpdesk step 3. Sample CSV ingest (`POST /api/v1/ingest/batch` 200) followed by `POST /api/report/sec63-pdf` returned a 9,134-byte PDF (200) and the Download PDF link created `CP-CYBER-2026-001_sec63_dossier.pdf`.
+4. **Render auto-deploy is off.** After each push to `main`, run a manual deploy in Render. The live backend does not update on its own.
+5. **Wave E UI browser check passed on the overhaul build (local, 2026-12-15).** On `http://127.0.0.1:3100` with the overhaul API on `127.0.0.1:8001`: the correlation panel called `POST /api/v1/correlate/p2p` with 200 and showed a 90/100 candidate; the chain key page listed providers (`GET` 200), saved a test key (`PUT` 200, masked only) and removed it (`DELETE` 200); the citizen privacy notice showed on helpdesk step 3. Sample CSV ingest (`POST /api/v1/ingest/batch` 200) followed by `POST /api/report/sec63-pdf` returned a 9,134-byte PDF (200) and the Download PDF link created `CP-CYBER-2026-001_sec63_dossier.pdf`.
