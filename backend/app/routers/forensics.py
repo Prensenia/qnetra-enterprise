@@ -5,10 +5,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from neo4j import Driver
 from pydantic import BaseModel, Field
 
+from ..access import assert_case_access
 from ..auth import require_staff
 from ..config import NEO4J_PASSWORD, NEO4J_URI, NEO4J_USER, USE_NEO4J
-from ..graph_store import dilution, get_hops, risk
-from ..store import add_audit
+from ..db import commit_case_event
+from ..graph_store import DILUTION_METHOD, dilution, get_hops, risk
+from ..store import add_audit, locked_case, utc_now
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +40,8 @@ def neo4j_available():
 
 @router.get("/api/hops/{wallet_id}")
 def hops(wallet_id: str, user=Depends(require_staff)):
+    """Hops for one wallet, from Neo4j when live and stored exhibits otherwise."""
+    result = None
     driver = _driver
     if USE_NEO4J and driver is not None and neo4j_available():
         try:
@@ -65,11 +69,20 @@ def hops(wallet_id: str, user=Depends(require_staff)):
                                 "timestamp": r.get("timestamp"),
                             }
                         )
-                return {"nodes": list(nodes.values()), "edges": edges, "source": "neo4j"}
+                result = {"nodes": list(nodes.values()), "edges": edges, "source": "neo4j"}
         except Exception:
             # Neo4j is optional here; the fallback is correct, a silent one is not.
             logger.warning("Neo4j hop read failed; answered from the stored case", exc_info=True)
-    return get_hops(wallet_id)
+    if result is None:
+        result = get_hops(wallet_id)
+    add_audit(
+        result.get("case_id") or "*",
+        user["email"],
+        user["role"],
+        "READ_HOPS",
+        f"wallet={wallet_id} source={result.get('source')} edges={len(result.get('edges', []))}",
+    )
+    return result
 
 
 class DilutionHop(BaseModel):
@@ -79,17 +92,47 @@ class DilutionHop(BaseModel):
 
 
 class DilutionRequest(BaseModel):
+    # When given, the result is stored on the case so the s.63 dossier reads
+    # the same numbers the officer saw on screen.
+    case_id: str | None = Field(default=None, max_length=64)
     initial_taint_ratio: float = Field(ge=0, le=1, allow_inf_nan=False)
     hops: List[DilutionHop] = Field(max_length=500)
 
 
 @router.post("/api/dilution/calculate")
 def calc_dilution(req: DilutionRequest, user=Depends(require_staff)):
+    """Compute proportional dilution and record it with its inputs and author."""
+    if req.case_id:
+        assert_case_access(req.case_id, user)
     hops_list = [h.model_dump() for h in req.hops]
     try:
-        return dilution(req.initial_taint_ratio, hops_list)
+        result = dilution(req.initial_taint_ratio, hops_list)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    details = f"initial={req.initial_taint_ratio} hops={len(hops_list)} final={result['final_ratio']:.6f}"
+    if req.case_id:
+        record = {
+            **result,
+            "method": DILUTION_METHOD,
+            "author": user["email"],
+            "recorded_at_utc": utc_now(),
+            "hop_inputs": hops_list,
+        }
+        with locked_case(req.case_id) as case:
+            case["dilution"] = record
+            commit_case_event(
+                case=case,
+                audit={
+                    "case_id": req.case_id,
+                    "user_email": user["email"],
+                    "role": user["role"],
+                    "action": "CALCULATE_DILUTION",
+                    "details": details,
+                },
+            )
+        return record
+    add_audit("*", user["email"], user["role"], "CALCULATE_DILUTION", details)
+    return result
 
 
 @router.get("/api/risk/{wallet_id}")

@@ -21,6 +21,7 @@ from .store import CASES
 HOP_LIMIT = 3
 LEGAL_DISCLAIMER = "This is an analytical lead, not a final finding of guilt."
 DILUTION_FORMULA = "new_ratio = (received_amount x prior_ratio) / (pre_balance + received_amount)"
+DILUTION_METHOD = "proportional_dilution_v1"
 
 
 def _case_for_wallet(wallet_id: str) -> dict | None:
@@ -151,6 +152,7 @@ def dilution(initial_taint_ratio, hops):
         "initial_taint_ratio": _finite(initial_taint_ratio, "initial_taint_ratio"),
         "steps": trace,
         "final_ratio": current_ratio,
+        "method": DILUTION_METHOD,
         "formula": DILUTION_FORMULA,
         "assumption": "pre_balance is treated as clean funds; this is a proportional policy, not a court finding",
         "legal_disclaimer": LEGAL_DISCLAIMER,

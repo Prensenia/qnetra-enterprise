@@ -6,9 +6,10 @@ import Field from '../ui/Field'
 
 /**
  * Proportional dilution calculator. Every ratio comes from the server; this
- * screen only sends the hops the officer typed.
+ * screen only sends the hops the officer typed. A case id stores the result
+ * on that case so the dossier prints the same numbers.
  */
-export default function DilutionCalculator() {
+export default function DilutionCalculator({ caseId = null }) {
   const [initial, setInitial] = useState(0.5)
   const [hops, setHops] = useState([{ wallet_address: 'W1', pre_balance: 1000, received_amount: 500 }])
   const [show, setShow] = useState(false)
@@ -34,7 +35,7 @@ export default function DilutionCalculator() {
     setPending(true)
     setError('')
     try {
-      setResult(await calculateDilution({ initial_taint_ratio: initial, hops }))
+      setResult(await calculateDilution({ initial_taint_ratio: initial, hops, ...(caseId ? { case_id: caseId } : {}) }))
     } catch (err) {
       setResult(null)
       setError(String(err?.message || err).slice(0, 160))

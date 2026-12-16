@@ -366,7 +366,7 @@ export default function InvestigatePage() {
             />
           </Card>
           <Card title="Proportional Dilution — working estimate">
-            <DilutionCalculator />
+            <DilutionCalculator caseId={caseId} />
           </Card>
           <Card title="P2P / Fiat-Crypto Correlation (hypothesis only)">
             <CorrelationPanel caseId={caseId} />
