@@ -58,8 +58,10 @@ function parseChainTransfers(text) {
   return rows
 }
 
+/** @type {Record<string, 'warn' | 'info' | 'neutral'>} */
 const CONFIDENCE_TONE = { high: 'warn', medium: 'info', low: 'neutral' }
 
+/** @param {unknown} value @returns {string} */
 function inr(value) {
   const n = Number(value)
   return Number.isFinite(n) ? `₹${n.toLocaleString('en-IN')}` : '—'
@@ -70,13 +72,23 @@ function inr(value) {
  * scoring; the screen sends rows the officer pasted or typed and renders the
  * hypothesis with its reasons and its limits. It never labels a match as proof.
  */
+/**
+ * @typedef {{ amount?: number | string, timestamp?: string, utr?: string, counterparty?: string }} BankRow
+ * @typedef {{ amount?: number | string, token?: string, tx_hash?: string, from?: string, to?: string, timestamp?: string }} ChainTransfer
+ * @typedef {{ points?: number, detail?: string }} Reason
+ * @typedef {{ confidence?: string, score?: number, time_gap_seconds?: number, amount_difference_pct?: number, bank_row?: BankRow, chain_transfer?: ChainTransfer, reasons?: Reason[], does_not_prove?: string[] }} Candidate
+ * @typedef {{ value?: number, source?: string, date?: string, reason?: string }} RateInfo
+ * @typedef {{ candidate_count?: number, inputs?: { bank_rows?: number, chain_transfers?: number }, ai_used?: boolean, engine_version?: string, skipped?: { bank_rows?: number, chain_transfers?: number }, does_not_prove?: string[], legal_disclaimer?: string, rate?: RateInfo, candidates?: Candidate[] }} CorrelationResult
+ */
+
+/** @param {{ caseId?: string }} props */
 export default function CorrelationPanel({ caseId = '' }) {
   const [bankText, setBankText] = useState('')
   const [chainText, setChainText] = useState('')
   const [rate, setRate] = useState('')
   const [rateSource, setRateSource] = useState('')
   const [rateDate, setRateDate] = useState('')
-  const [result, setResult] = useState(null)
+  const [result, setResult] = useState(/** @type {CorrelationResult | null} */ (null))
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
 
@@ -121,7 +133,7 @@ export default function CorrelationPanel({ caseId = '' }) {
       setResult(await correlateP2P(payload))
     } catch (err) {
       setResult(null)
-      setError(String(err?.message || err).slice(0, 200))
+      setError(String(err instanceof Error ? err.message : err).slice(0, 200))
     } finally {
       setPending(false)
     }
@@ -252,7 +264,7 @@ export default function CorrelationPanel({ caseId = '' }) {
               <div key={`${c.chain_transfer?.tx_hash || i}-${i}`} className="border border-edge rounded p-2 space-y-2 min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-mono text-slate-200">#{i + 1}</span>
-                  <Badge tone={CONFIDENCE_TONE[c.confidence] || 'neutral'}>
+                  <Badge tone={CONFIDENCE_TONE[c.confidence || ''] || 'neutral'}>
                     {String(c.confidence || 'unscored').toUpperCase()} confidence
                   </Badge>
                   <span className="text-slate-300">Score {c.score}/100</span>
@@ -269,7 +281,7 @@ export default function CorrelationPanel({ caseId = '' }) {
                   <div className="text-slate-400">Chain transfer</div>
                   <div className="font-mono break-all text-slate-200">
                     {c.chain_transfer?.amount} {c.chain_transfer?.token || ''}
-                    {rateInfo?.value ? ` · ${inr((c.chain_transfer?.amount || 0) * rateInfo.value)} at rate` : ''}
+                    {rateInfo?.value ? ` · ${inr(Number(c.chain_transfer?.amount || 0) * rateInfo.value)} at rate` : ''}
                   </div>
                   <div className="font-mono break-all text-slate-300">
                     {c.chain_transfer?.tx_hash}

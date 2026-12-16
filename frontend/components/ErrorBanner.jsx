@@ -2,6 +2,7 @@
 
 // One banner for a failed request, with the retry that re-runs it. A screen that
 // cannot reach the server shows this and no stand-in record.
+/** @param {{ title?: string, message?: string, onRetry?: (() => void) | null, retrying?: boolean }} props */
 export default function ErrorBanner({ title = 'Request failed', message = '', onRetry = null, retrying = false }) {
   return (
     <div role="alert" className="border border-red-700 bg-red-950/60 rounded p-3 space-y-2 text-sm text-red-200">

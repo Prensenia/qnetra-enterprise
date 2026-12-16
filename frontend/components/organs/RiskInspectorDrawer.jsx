@@ -8,12 +8,20 @@ const DISCLAIMER = 'This is an analytical lead, not a final finding of guilt. Ou
 
 // Format a taint total the server reported. A missing value is printed as
 // unknown instead of a zero that a reader would take as a measurement.
+/** @param {unknown} value @returns {string} */
 function formatTotal(value) {
   return Number.isFinite(Number(value)) ? Number(value).toLocaleString('en-IN') : 'not reported by the server'
 }
 
+/**
+ * @typedef {{ type?: string, verification_status?: string, evidence_id?: string, source_locator?: string, confidence?: number | string }} RiskNode
+ * @typedef {{ rule?: string, description?: string, points?: number | string }} RulePoint
+ * @typedef {{ score?: number, risk_level?: string, score_breakdown?: Record<string, unknown>, rule_points?: RulePoint[], totals?: Record<string, number | string | null>, score_basis?: string, hop_limit?: number, legal_disclaimer?: string }} RiskData
+ */
+
+/** @param {{ walletId?: string | null, node?: RiskNode | null, caseId?: string, evidenceCount?: number, chainOk?: boolean }} props */
 export default function RiskInspectorDrawer({ walletId, node = null, caseId, evidenceCount = 0, chainOk = false }) {
-  const [risk, setRisk] = useState(null)
+  const [risk, setRisk] = useState(/** @type {RiskData | null} */ (null))
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
@@ -23,7 +31,7 @@ export default function RiskInspectorDrawer({ walletId, node = null, caseId, evi
     setError('')
     fetchWalletRisk(walletId)
       .then(setRisk)
-      .catch(err => { setRisk(null); setError(String(err?.message || err).slice(0, 160)) })
+      .catch(err => { setRisk(null); setError(String(err instanceof Error ? err.message : err).slice(0, 160)) })
       .finally(() => setLoading(false))
   }
 
@@ -40,7 +48,7 @@ export default function RiskInspectorDrawer({ walletId, node = null, caseId, evi
   const score = risk?.score
   const scored = typeof score === 'number'
   const breakdown = risk?.score_breakdown ? Object.entries(risk.score_breakdown) : []
-  const rulePoints = Array.isArray(risk?.rule_points) ? risk.rule_points : []
+  const rulePoints = risk && Array.isArray(risk.rule_points) ? risk.rule_points : []
   const totals = risk?.totals || {}
   const isBankNode = /bank|victim/i.test(String(node?.type || ''))
   const missing = 'not returned by the engine'
@@ -61,7 +69,7 @@ export default function RiskInspectorDrawer({ walletId, node = null, caseId, evi
         <div className="flex justify-between text-xs mb-1">
           <span className="text-slate-400">Composite risk</span>
           {scored
-            ? <span className="font-bold text-critical">{score}/100 ({risk.risk_level})</span>
+            ? <span className="font-bold text-critical">{score}/100 ({risk?.risk_level})</span>
             : <span className="font-bold text-amber-300 text-right">{score || 'UNSCORED — NO LIVE ON-CHAIN FEED'}</span>}
         </div>
         {scored && (
