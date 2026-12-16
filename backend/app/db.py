@@ -347,6 +347,23 @@ def commit_report_event(report: Any, audit: dict[str, Any] | None = None) -> dic
     return entry
 
 
+def _audit_row(row: AuditLogRow) -> dict[str, Any]:
+    """Shape one stored audit row for the verifier without changing values."""
+    return {
+        "id": row.id,
+        "case_id": row.case_id,
+        "user_email": row.user_email or "",
+        "role": row.role or "",
+        "client_ip": row.client_ip or "",
+        "action": row.action or "",
+        "details": row.details or "",
+        "timestamp_utc": row.timestamp_utc or "",
+        "payload_sha256": row.payload_sha256 or "",
+        "prev_hash": row.prev_hash or "",
+        "digest_scheme": row.digest_scheme or "hmac",
+    }
+
+
 def load_audit_rows() -> list[dict[str, Any]]:
     """The whole ledger as stored, in chain order, for a verifier.
 
@@ -355,40 +372,27 @@ def load_audit_rows() -> list[dict[str, Any]]:
     """
     with SessionLocal() as session:
         rows = session.scalars(select(AuditLogRow).order_by(AuditLogRow.timestamp_utc, AuditLogRow.id)).all()
-        loaded = [
-            {
-                "id": row.id,
-                "case_id": row.case_id,
-                "user_email": row.user_email or "",
-                "role": row.role or "",
-                "client_ip": row.client_ip or "",
-                "action": row.action or "",
-                "details": row.details or "",
-                "timestamp_utc": row.timestamp_utc or "",
-                "payload_sha256": row.payload_sha256 or "",
-                "prev_hash": row.prev_hash or "",
-                "digest_scheme": row.digest_scheme or "hmac",
-            }
-            for row in rows
-        ]
-        return [dict(row) for row in chain_order(loaded)]
+    loaded = [_audit_row(row) for row in rows]
+    return [dict(row) for row in chain_order(loaded)]
+
+
+def _anchor_row(row: ChainAnchor) -> dict[str, Any]:
+    """Shape one stored anchor row for the verifier."""
+    return {
+        "sequence": int(row.sequence),
+        "case_id": row.case_id or "",
+        "hmac": row.hmac or "",
+        "previous_hmac": row.previous_hmac or "",
+        "timestamp_utc": row.timestamp_utc or "",
+        "audit_id": row.audit_id or "",
+    }
 
 
 def load_chain_anchors() -> list[dict[str, Any]]:
     """The independent anchor table in sequence order, for a verifier."""
     with SessionLocal() as session:
         rows = session.scalars(select(ChainAnchor).order_by(ChainAnchor.sequence)).all()
-        return [
-            {
-                "sequence": int(row.sequence),
-                "case_id": row.case_id or "",
-                "hmac": row.hmac or "",
-                "previous_hmac": row.previous_hmac or "",
-                "timestamp_utc": row.timestamp_utc or "",
-                "audit_id": row.audit_id or "",
-            }
-            for row in rows
-        ]
+    return [_anchor_row(row) for row in rows]
 
 
 def new_id() -> str:
