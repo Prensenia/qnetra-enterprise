@@ -214,3 +214,15 @@ def test_risk_with_a_live_feed_scores_from_the_fixed_hop_depth(stored_case, monk
     assert result["overall_score"] == 40
     assert result["risk_level"] == "ELEVATED"
     assert result["score_breakdown"]["traced_hop_depth"] == 2
+    assert result["rule_points"] == [
+        {"rule": "Tracer base rule", "points": 20, "description": "fixed base when a live chain source is configured"},
+        {"rule": "Traced hop depth", "points": 20, "description": "2 hop(s) traced over stored exhibits"},
+    ]
+    assert sum(item["points"] for item in result["rule_points"]) == result["overall_score"]
+    assert all(isinstance(item["points"], int) and item["rule"] for item in result["rule_points"])
+
+
+def test_unscored_risk_has_no_rule_points(stored_case, monkeypatch):
+    monkeypatch.setattr(onchain, "live_feed_configured", lambda: False)
+    result = risk("FP_W1")
+    assert result["rule_points"] == []

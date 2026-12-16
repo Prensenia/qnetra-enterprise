@@ -116,6 +116,7 @@ function RiskScorer() {
 
   const scored = typeof result?.score === 'number'
   const breakdown = result?.score_breakdown || {}
+  const rulePoints = Array.isArray(result?.rule_points) ? result.rule_points : []
   const totals = result?.totals || {}
 
   return (
@@ -149,8 +150,16 @@ function RiskScorer() {
             USDT: {Number.isFinite(Number(totals.USDT)) ? Number(totals.USDT).toLocaleString('en-IN') : 'not reported'}
           </div>
           <div className="space-y-1.5">
-            {Object.entries(breakdown).map(([k, v]) => (
-              <div key={k} className="text-xs text-slate-300 capitalize">{k.replace(/_/g, ' ')}: <span className="font-mono text-cyan">{typeof v === 'number' ? `+${v}` : String(v)}</span></div>
+            {rulePoints.length > 0 && rulePoints.map((item, index) => (
+              <div key={`${item.rule}-${index}`} className="text-xs text-slate-300">
+                {item.rule}: <span className="font-mono text-cyan">+{Number(item.points) || 0} pts</span>
+                {item.description && <span className="text-slate-500"> — {item.description}</span>}
+              </div>
+            ))}
+            {rulePoints.length === 0 && Object.entries(breakdown).map(([k, v]) => (
+              <div key={k} className="text-xs text-slate-300 capitalize">
+                {k.replace(/_/g, ' ')}: <span className="font-mono text-cyan">{typeof v === 'number' ? `+${v}` : typeof v === 'boolean' ? (v ? 'flag only, no points' : 'not present') : String(v)}</span>
+              </div>
             ))}
           </div>
           {hops?.edges?.length > 0 && (

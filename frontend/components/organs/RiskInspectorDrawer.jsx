@@ -40,6 +40,7 @@ export default function RiskInspectorDrawer({ walletId, node = null, caseId, evi
   const score = risk?.score
   const scored = typeof score === 'number'
   const breakdown = risk?.score_breakdown ? Object.entries(risk.score_breakdown) : []
+  const rulePoints = Array.isArray(risk?.rule_points) ? risk.rule_points : []
   const totals = risk?.totals || {}
   const isBankNode = /bank|victim/i.test(String(node?.type || ''))
   const missing = 'not returned by the engine'
@@ -80,13 +81,24 @@ export default function RiskInspectorDrawer({ walletId, node = null, caseId, evi
 
       <div className="mt-3">
         <div className="text-xs font-bold text-slate-300 mb-1">Rule-by-Rule Breakdown</div>
-        {breakdown.length === 0 && (
+        {rulePoints.length === 0 && breakdown.length === 0 && (
           <div className="text-xs text-slate-400 pb-2">No scoring rule was returned for this identifier.</div>
         )}
-        {breakdown.map(([key, value]) => (
+        {rulePoints.map((item, index) => (
+          <div key={`${item.rule}-${index}`} className="flex items-start justify-between gap-2 text-xs py-1 border-b border-edge">
+            <span className="text-slate-300">
+              {item.rule}
+              {item.description && <span className="block text-slate-500">{item.description}</span>}
+            </span>
+            <span className="font-mono text-amber-400 shrink-0">+{Number(item.points) || 0} pts</span>
+          </div>
+        ))}
+        {rulePoints.length === 0 && breakdown.map(([key, value]) => (
           <div key={key} className="flex items-center justify-between text-xs py-1 border-b border-edge">
             <span className="text-slate-300 capitalize">{String(key).replace(/_/g, ' ')}</span>
-            <span className="font-mono text-amber-400">{typeof value === 'number' ? `+${value}` : String(value)}</span>
+            <span className="font-mono text-amber-400">
+              {typeof value === 'number' ? `+${value}` : typeof value === 'boolean' ? (value ? 'flag only, no points' : 'not present') : String(value)}
+            </span>
           </div>
         ))}
       </div>

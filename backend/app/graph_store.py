@@ -132,6 +132,7 @@ def risk(wallet_id: str) -> dict:
             "score": UNSCORED,
             "risk_level": "UNSCORED",
             "score_breakdown": {},
+            "rule_points": [],
             "totals": {},
             "source": "stored_exhibits",
             "reason": "wallet is not in any stored case graph",
@@ -148,6 +149,7 @@ def risk(wallet_id: str) -> dict:
             "score": "CLEARED — KNOWN-GOOD EXCLUSION",
             "risk_level": "CLEARED",
             "score_breakdown": {},
+            "rule_points": [],
             "score_basis": f"excluded: {exclusion.get('reason', 'no reason recorded')} (by {exclusion.get('author', 'unknown')} at {exclusion.get('recorded_at_utc', 'unknown')})",
             "exclusion": exclusion,
             "totals": {},
@@ -159,12 +161,22 @@ def risk(wallet_id: str) -> dict:
     trace = trace_taint(case.get("edges", []), wallet_id, hop_limit=HOP_LIMIT)
     scored = score_from_trace(trace)
     numeric = isinstance(scored["score"], int)
+    depth = max((hop["hop"] for hop in trace["hops"]), default=0)
+    rule_points = (
+        [
+            {"rule": "Tracer base rule", "points": 20, "description": "fixed base when a live chain source is configured"},
+            {"rule": "Traced hop depth", "points": 10 * depth, "description": f"{depth} hop(s) traced over stored exhibits"},
+        ]
+        if numeric
+        else []
+    )
     return {
         "wallet_address": wallet_id,
         "overall_score": scored["score"] if numeric else None,
         "score": scored["score"],
         "risk_level": ("CRITICAL" if scored["score"] >= 80 else "HIGH" if scored["score"] >= 60 else "ELEVATED") if numeric else "UNSCORED",
-        "score_breakdown": {"traced_hop_depth": max((hop["hop"] for hop in trace["hops"]), default=0)},
+        "score_breakdown": {"traced_hop_depth": depth},
+        "rule_points": rule_points,
         "score_basis": scored["basis"],
         "totals": trace["totals"],
         "hop_limit": HOP_LIMIT,
