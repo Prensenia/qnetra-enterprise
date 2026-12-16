@@ -130,6 +130,7 @@ function RiskScorer() {
   const scored = typeof result?.score === 'number'
   const breakdown = result?.score_breakdown || {}
   const rulePoints = result && Array.isArray(result.rule_points) ? result.rule_points : []
+  const hopEdges = hops?.edges || []
   const totals = result?.totals || {}
 
   return (
