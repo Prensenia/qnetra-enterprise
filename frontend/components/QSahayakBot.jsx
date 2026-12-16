@@ -24,7 +24,7 @@ import { A11Y_EVENT, readA11y, toggleA11y } from '../lib/a11y'
 
 /**
  * @typedef {{ role: string, text: string, content?: string }} ChatMessage
- * @typedef {{ scam_type: string, incident_time: string, narrative: string, victim_bank: string, victim_upi: string, suspect_upi: string, suspect_wallet: string, exchange: string, amount_inr: string | number, utrs: string[], time_approx: string, complainant_name: string, mobile: string, city: string, ncrp_id: string, utr?: string }} CitizenForm
+ * @typedef {{ scam_type: string, incident_time: string, narrative: string, victim_bank: string, victim_upi: string, suspect_upi: string, suspect_wallet: string, exchange: string, amount_inr: string, utrs: string[], time_approx: string, complainant_name: string, mobile: string, city: string, ncrp_id: string, utr?: string }} CitizenForm
  */
 
 /**
