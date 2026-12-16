@@ -109,6 +109,41 @@ def test_ingest_rejects_a_type_outside_its_allowlist(client, token):
     assert any(e["action"] == "EVIDENCE_REJECTED" and "detected=pdf" in e["details"] for e in entries)
 
 
+def test_sbi_bank_headers_are_mapped_not_dropped(client, token):
+    case_id = _filed_case(client)
+    payload = (
+        b"Txn Date,UTR Number,Amount (INR),Debit Account No,Credit Account No\n"
+        b"2026-12-10T10:00:00+05:30,420192830192,100,SBI_ACC_A,SBI_ACC_B\n"
+    )
+    res = client.post(
+        "/api/v1/ingest/batch",
+        headers={"Authorization": f"Bearer {token}"},
+        files={"file": ("sbi_statement.csv", io.BytesIO(payload), "text/csv")},
+        data={"case_id": case_id, "client_sha256": hashlib.sha256(payload).hexdigest(), "bank": "sbi"},
+    )
+    assert res.status_code == 200, res.text
+    assert res.json()["rows"] == 1
+    graph = client.get(f"/api/v1/cases/{case_id}/graph", headers={"Authorization": f"Bearer {token}"}).json()
+    edge = next(e for e in graph["edges"] if e["source"] == "SBI_ACC_A" and e["target"] == "SBI_ACC_B")
+    assert edge["amount"] == 100
+    assert edge["timestamp"] == "2026-12-10T10:00:00+05:30"
+    assert edge["evidence_reference"] == "420192830192"
+    assert edge["verification_status"] == "confirmed"
+
+
+def test_unknown_bank_mapping_is_rejected(client, token):
+    case_id = _filed_case(client)
+    payload = b"source_id,target_id,amount\nACC_A,ACC_B,100\n"
+    res = client.post(
+        "/api/v1/ingest/batch",
+        headers={"Authorization": f"Bearer {token}"},
+        files={"file": ("statement.csv", io.BytesIO(payload), "text/csv")},
+        data={"case_id": case_id, "client_sha256": hashlib.sha256(payload).hexdigest(), "bank": "unknown-bank"},
+    )
+    assert res.status_code == 400, res.text
+    assert "Unknown bank mapping" in res.json()["detail"]
+
+
 def test_row_with_blank_id_is_rejected_with_locator(client, token):
     case_id = _filed_case(client)
     payload = b"source_id,target_id,amount\nACC_A,ACC_B,100\n,ACC_C,50\n"

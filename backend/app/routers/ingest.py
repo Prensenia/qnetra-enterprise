@@ -26,6 +26,47 @@ MAX_NODES_PER_CASE = 2000
 MAX_EDGES_PER_CASE = 5000
 MAX_ID_LEN = 200
 
+# Why: Indian bank exports use their own header names. These maps turn one
+# known bank's columns into the canonical ingest schema before validation, so
+# no column is silently dropped and an unknown bank is refused.
+BANK_COLUMN_MAPS: dict[str, dict[str, str]] = {
+    "sbi": {
+        "txn date": "timestamp",
+        "utr number": "utr",
+        "amount (inr)": "amount",
+        "debit account no": "source_id",
+        "credit account no": "target_id",
+    },
+    "hdfc": {
+        "date": "timestamp",
+        "chq./ref.no.": "utr",
+        "amount": "amount",
+        "from account": "source_id",
+        "to account": "target_id",
+    },
+    "icici": {
+        "transaction date": "timestamp",
+        "cheque/ref. no.": "utr",
+        "amount (inr)": "amount",
+        "from account": "source_id",
+        "to account": "target_id",
+    },
+    "axis": {
+        "tran date": "timestamp",
+        "cheque no.": "utr",
+        "amount (inr)": "amount",
+        "debit account": "source_id",
+        "credit account": "target_id",
+    },
+    "pnb": {
+        "txn date": "timestamp",
+        "utr": "utr",
+        "amount": "amount",
+        "from account": "source_id",
+        "to account": "target_id",
+    },
+}
+
 
 class IngestResult(BaseModel):
     status: str
@@ -78,6 +119,22 @@ def _store_blob(content: bytes, digest: str):
 def _row_locator(line: int, is_xlsx: bool) -> str:
     """Name the exact row a claim came from, so a reviewer can open it."""
     return f"sheet 1 row {line}" if is_xlsx else f"line {line}"
+
+
+def _apply_bank_map(df, bank: str | None):
+    """Rename one bank's headers to the canonical schema, or refuse the bank."""
+    name = (bank or "").strip().lower()
+    if not name:
+        return df
+    mapping = BANK_COLUMN_MAPS.get(name)
+    if mapping is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Unknown bank mapping; supported banks: " + ", ".join(sorted(BANK_COLUMN_MAPS)),
+        )
+    existing = set(df.columns)
+    rename = {col: target for col, target in mapping.items() if col in existing and target not in existing}
+    return df.rename(columns=rename) if rename else df
 
 
 def _require_columns(df) -> None:
@@ -189,6 +246,7 @@ async def ingest_batch(
     file: UploadFile = File(...),
     case_id: str = Form(...),
     client_sha256: str = Form(None),
+    bank: str | None = Form(None),
     user=Depends(machine_or_staff),
 ):
     content = await file.read(MAX_UPLOAD_MB * 1024 * 1024 + 1)
@@ -241,6 +299,7 @@ async def ingest_batch(
     if len(df) > MAX_EDGES_PER_CASE:
         raise HTTPException(status_code=413, detail="File has more rows than the case edge limit")
     df.columns = [str(c).strip().lower() for c in df.columns]
+    df = _apply_bank_map(df, bank)
     _require_columns(df)
     # Every row is checked before anything is stored, so a bad row rejects the
     # whole file with its locator instead of vanishing from the import.
