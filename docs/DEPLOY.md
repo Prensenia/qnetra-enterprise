@@ -131,12 +131,22 @@ audit panel says the server chain was recomputed.
 
 ## 7. Backup and restore
 
+- Evidence storage: keep `EVIDENCE_DIR` on a separate volume from the app and
+  database. For production, use an S3-compatible bucket in India with object
+  lock (governance or compliance mode) on the evidence prefix, so a stored blob
+  cannot be overwritten or deleted inside the retention window. Locally the app
+  marks each content-addressed blob read-only after the first write as a WORM
+  stand-in; that is a local guard, not a substitute for bucket object lock.
 - Backup: `scripts/backup.sh` dumps Postgres with `pg_dump` (or through the
   Compose container) and archives the evidence volume, timestamped, into
-  `BACKUP_ROOT`. The default is `../qnetra-backups`, outside the repo.
-- Restore: `scripts/restore.sh --yes <backup-folder>` restores the dump and, when
-  present, the evidence archive. It refuses to run without `--yes`. Add
-  `--database <name>` to restore into a scratch database for a drill.
+  `BACKUP_ROOT`. The default is `../qnetra-backups`, outside the repo. Each
+  backup folder carries `SHA256SUMS` for the dump and evidence archive.
+- Restore: `scripts/restore.sh --yes <backup-folder>` verifies `SHA256SUMS`,
+  restores the dump and, when present, the evidence archive. It refuses to run
+  without `--yes`. Add `--database <name>` to restore into a scratch database
+  for a drill; add `--evidence <dir>` to restore the archive elsewhere first.
+- After a restore, run the Section 63 export check on one case: every blob must
+  re-hash to its `evidence_files.server_sha256` or the export refuses.
 - The `fly.toml` volume comment names the same backup path and the volume
   ownership (`uid 1000:1000`). A volume is not a backup: copy every backup folder
   to object storage that stays in India.

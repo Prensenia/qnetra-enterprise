@@ -102,6 +102,8 @@ def test_ingest_stores_the_bytes_and_cites_them_on_every_row(client, officer_tok
         stored = Path(str(row.storage_path))
         assert stored.is_file()
         assert stored.read_bytes() == CSV
+        # Local WORM stand-in: the stored blob must be read-only after capture.
+        assert (stored.stat().st_mode & 0o222) == 0
 
     graph = client.get(
         f"/api/v1/cases/{case_id}/graph",
@@ -186,6 +188,7 @@ def test_evidence_download_refuses_altered_bytes(client, officer_token):
         path = Path(str(row.storage_path))
     original = path.read_bytes()
     try:
+        path.chmod(0o666)
         path.write_bytes(b"altered after capture")
         res = client.get(
             f"/api/v1/cases/{case_id}/evidence/{evidence_id}/download",
@@ -195,6 +198,7 @@ def test_evidence_download_refuses_altered_bytes(client, officer_token):
         assert "does not match" in res.json()["detail"]
     finally:
         path.write_bytes(original)
+        path.chmod(0o444)
 
     trail = client.get(
         f"/api/v1/cases/{case_id}/audit-trail",

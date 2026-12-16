@@ -14,6 +14,7 @@ deploy cannot race itself.
 import json
 import os
 import secrets
+import stat
 import time
 import uuid
 from pathlib import Path
@@ -47,6 +48,11 @@ engine = create_engine(
 )
 
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False, future=True)
+
+
+def lock_evidence_blob(path: Path) -> None:
+    """Local WORM stand-in: a stored blob is read-only after its first write."""
+    os.chmod(path, stat.S_IREAD | stat.S_IRGRP | stat.S_IROTH)
 
 
 def alembic_config() -> Config:
@@ -370,6 +376,7 @@ __all__: Iterable[str] = (
     "get_user",
     "next_case_sequence",
     "EVIDENCE_DIR",
+    "lock_evidence_blob",
     "Base",
     "commit_case_event",
     "commit_report_event",

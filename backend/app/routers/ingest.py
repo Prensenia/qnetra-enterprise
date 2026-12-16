@@ -12,7 +12,7 @@ from ..access import assert_case_access as _assert_case_access
 from ..access import claim_case
 from ..auth import machine_or_staff
 from ..config import MAX_UPLOAD_MB
-from ..db import EVIDENCE_DIR, SessionLocal, commit_case_event
+from ..db import EVIDENCE_DIR, SessionLocal, commit_case_event, lock_evidence_blob
 from ..evidence_types import INGEST_EVIDENCE_TYPES, type_allowed
 from ..models import EvidenceFile
 from ..net import client_ip as resolve_client_ip
@@ -113,6 +113,7 @@ def _store_blob(content: bytes, digest: str):
         tmp = EVIDENCE_DIR / f".{digest}.part"
         tmp.write_bytes(content)
         os.replace(tmp, blob)
+    lock_evidence_blob(blob)
     return blob
 
 

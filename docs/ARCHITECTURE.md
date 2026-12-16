@@ -79,7 +79,10 @@ source of truth.
      `EVIDENCE_REJECTED` audit row;
    - writes the blob once at `EVIDENCE_DIR/<sha256>` and inserts an `evidence_files` row;
    - rotates the upload token and appends `EVIDENCE_UPLOAD` with the real client IP.
-4. Evidence is write-once. No route edits a blob or its hash.
+4. Evidence is write-once. No route edits a blob or its hash. Each stored blob is
+   marked read-only after its first write as a local WORM guard; a production
+   deployment puts `EVIDENCE_DIR` on separate storage with object lock (see
+   `docs/DEPLOY.md` section 7).
 5. `POST /api/report/sec63-pdf` (writer only) loads the rows, re-hashes each blob, refuses with
    409 on a missing or altered file, builds the PDF from stored rows, inserts one immutable
    `generated_reports` row, and only then appends `EXPORT_PDF` with the PDF digest.

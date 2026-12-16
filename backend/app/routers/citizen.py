@@ -19,7 +19,7 @@ from ..auth import get_current_user
 from ..config import DEFAULT_INTAKE_UNIT, LLM_ENABLED, MAX_UPLOAD_MB, usdt_inr_rate
 from ..credentials import enabled_provider_key
 from ..onchain import score_from_trace, trace_taint
-from ..db import EVIDENCE_DIR, commit_case_event, next_case_sequence
+from ..db import EVIDENCE_DIR, commit_case_event, lock_evidence_blob, next_case_sequence
 from ..evidence_types import CITIZEN_EVIDENCE_TYPES, type_allowed
 from ..models import EvidenceFile
 from ..net import client_ip as resolve_client_ip
@@ -590,6 +590,7 @@ async def upload_evidence(
             if not blob.exists():
                 raise
             tmp.unlink(missing_ok=True)
+    lock_evidence_blob(blob)
 
     stamp = utc_now()
     evidence = EvidenceFile(

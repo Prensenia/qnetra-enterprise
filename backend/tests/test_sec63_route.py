@@ -274,6 +274,7 @@ def test_sec63_refuses_when_the_stored_blob_was_altered(client, officer_token):
         path = Path(stored)
     original = path.read_bytes()
     try:
+        path.chmod(0o666)
         path.write_bytes(b"altered after capture")
         res = client.post(
             "/api/report/sec63-pdf",
@@ -284,6 +285,7 @@ def test_sec63_refuses_when_the_stored_blob_was_altered(client, officer_token):
         assert "mismatch" in res.json()["detail"].lower()
     finally:
         path.write_bytes(original)
+        path.chmod(0o444)
     assert EVIDENCE_DIR.exists()
     assert os.stat(path).st_size == len(EVIDENCE)
 
