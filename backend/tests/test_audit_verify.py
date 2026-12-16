@@ -138,3 +138,28 @@ def test_verify_route_needs_staff(client):
     if login.status_code == 200:
         res = client.get("/api/v1/audit/verify", headers={"Authorization": f"Bearer {login.json()['access_token']}"})
         assert res.status_code == 403
+
+
+def test_verify_route_requires_staff_and_returns_chain_counts():
+    """The route refuses anonymous callers and returns real verification counts."""
+    pytest.importorskip("httpx")
+    try:
+        from fastapi.testclient import TestClient
+
+        from app.main import app
+        from app.routers import audit_verify
+    except Exception as exc:  # database down, migrations failed
+        pytest.skip(f"backend could not start: {exc}")
+    with TestClient(app) as client:
+        assert client.get("/api/v1/audit/verify").status_code == 401
+        login = client.post("/api/v1/auth/login", json={"email": "admin@cybernautics.in", "password": "Admin@123"})
+        if login.status_code != 200:
+            pytest.skip(f"seed officer not available: {login.status_code}")
+        headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+        response = client.get("/api/v1/audit/verify", headers=headers)
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert isinstance(body["verified"], bool)
+        assert isinstance(body["rows"], int)
+        assert isinstance(body["anchors_total"], int)
+        assert body["checked_at_utc"]
