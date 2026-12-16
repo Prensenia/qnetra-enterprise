@@ -1,12 +1,14 @@
 import hashlib
 import json
+import os
 import threading
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Any
 from sqlalchemy import func, select
-from .db import SessionLocal, commit_case_event, init_db, seed_users
+from .config import APP_ENV
+from .db import SessionLocal, commit_case_event, get_case, init_db, seed_users
 from .models import CaseRow, AuditLogRow, ApiKeyRow
 from .vasp_intel import enrich_node
 
@@ -22,11 +24,21 @@ CASE_LOCK = threading.RLock()
 
 @contextmanager
 def locked_case(case_id: str):
+    """Yield a fresh copy of the case read from Postgres under the writer lock."""
     with CASE_LOCK:
-        case = CASES.get(case_id)
+        case = get_case(case_id)
         if case is None:
             raise KeyError(case_id)
         yield case
+
+
+def _demo_seed_allowed(app_env: str) -> bool:
+    """Demo accounts are seeded only in a dev/test environment or when asked."""
+    return app_env.strip().lower() in {"development", "dev", "test"} or os.getenv("SEED_DEMO_USERS", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+    }
 
 
 def sha256(s: str) -> str:

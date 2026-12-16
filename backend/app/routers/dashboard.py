@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends
 
 from ..auth import require_staff
-from ..store import AUDIT_LOGS, CASES
+from ..db import list_cases, load_audit_rows
 
 router = APIRouter(prefix="/api/v1", tags=["dashboard"])
 
@@ -13,15 +13,16 @@ def _parse(ts):
         return None
 
 
-def _triage_hours():
+def _triage_hours(cases, ledger):
     """Median hours from a citizen submission to the first officer action.
 
     Only pairs that actually exist are counted; with no data the answer is 0, not
     a made-up 4.2.
     """
     durations = []
-    for case_id in CASES:
-        entries = [e for e in AUDIT_LOGS if e["case_id"] == case_id]
+    for case in cases:
+        case_id = case.get("case_id")
+        entries = [e for e in ledger if e["case_id"] == case_id]
         submitted = next((e for e in entries if e["action"] == "CASE_SUBMITTED"), None)
         if not submitted:
             continue
@@ -52,7 +53,8 @@ def _mule_clusters(cases):
 
 @router.get("/dashboard/summary")
 def summary(user=Depends(require_staff)):
-    cases = list(CASES.values())
+    cases = list_cases()
+    ledger = load_audit_rows()
     cases_sorted = sorted(cases, key=lambda c: 0 if c.get("complainant") else 1)
     bridge_queue = []
     for c in cases_sorted:
@@ -70,11 +72,11 @@ def summary(user=Depends(require_staff)):
             }
         )
     return {
-        "active_investigations": len(CASES),
+        "active_investigations": len(cases),
         "total_traced_inr": sum((c.get("total_inr") or 0) for c in cases),
         "total_traced_usdt": sum((c.get("total_usdt") or 0) for c in cases),
         "flagged_mule_clusters": _mule_clusters(cases),
-        "median_triage_time_hours": _triage_hours(),
+        "median_triage_time_hours": _triage_hours(cases, ledger),
         "bridge_queue": bridge_queue,
     }
 
@@ -83,7 +85,7 @@ def summary(user=Depends(require_staff)):
 def access_report(user=Depends(require_staff)):
     """Who touched which case. Reads are audited from now on, so this is real."""
     rows = {}
-    for e in AUDIT_LOGS:
+    for e in load_audit_rows():
         key = (e["case_id"], e["user_email"])
         rows[key] = rows.get(key, 0) + 1
     return {"entries": [{"case_id": k[0], "actor": k[1], "actions": v} for k, v in sorted(rows.items(), key=lambda kv: -kv[1])]}

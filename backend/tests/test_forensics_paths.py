@@ -9,10 +9,24 @@ import pytest
 from app import onchain
 from app.graph_store import get_hops, risk
 from app.onchain import UNSCORED
+from app.db import SessionLocal
+from app.models import CaseRow
 from app.routers.forensics import NEO4J_MATCH_LABELS, _neo4j_hops
-from app.store import CASES
+from app.store import save_case
 
 CASE_ID = "TEST-FORENSICS-PATHS"
+
+
+def _store_case(case):
+    """Persist a fixture case so the DB-backed reads see it."""
+    save_case(case)
+
+
+def _remove_case(case_id):
+    """Drop a fixture case row after the test."""
+    with SessionLocal() as session:
+        session.query(CaseRow).filter(CaseRow.case_id == case_id).delete()
+        session.commit()
 
 
 @pytest.fixture
@@ -29,11 +43,11 @@ def stored_case():
             {"id": "e2", "source": "FP_W2", "target": "FP_W3", "amount": 100, "asset": "INR"},
         ],
     }
-    CASES[CASE_ID] = case
+    _store_case(case)
     try:
         yield case
     finally:
-        CASES.pop(CASE_ID, None)
+        _remove_case(CASE_ID)
 
 
 def test_hops_no_data_returns_empty_with_a_reason():
@@ -167,15 +181,17 @@ def test_inbound_hops_are_traced_with_their_own_cap():
     edges = [
         {"id": f"in{i}", "source": f"UP{i}", "target": f"UP{i + 1}", "amount": 10, "asset": "INR"} for i in range(4)
     ]
-    CASES[case_id] = {
-        "case_id": case_id,
-        "nodes": [{"id": f"UP{i}", "type": "BankAccount", "label": f"UP{i}"} for i in range(5)],
-        "edges": edges,
-    }
+    _store_case(
+        {
+            "case_id": case_id,
+            "nodes": [{"id": f"UP{i}", "type": "BankAccount", "label": f"UP{i}"} for i in range(5)],
+            "edges": edges,
+        }
+    )
     try:
         result = get_hops("UP4", hop_limit=2)
     finally:
-        CASES.pop(case_id, None)
+        _remove_case(case_id)
     inbound = [edge for edge in result["edges"] if edge.get("direction") == "inbound"]
     assert [edge["id"] for edge in inbound] == ["in3", "in2"]
     assert [edge["hop"] for edge in inbound] == [1, 2]
@@ -186,20 +202,22 @@ def test_inbound_hops_are_traced_with_their_own_cap():
 
 def test_outbound_and_inbound_caps_are_independent():
     case_id = "TEST-FORENSICS-BOTH-WAYS"
-    CASES[case_id] = {
-        "case_id": case_id,
-        "nodes": [{"id": n, "type": "BankAccount", "label": n} for n in ("C", "P1", "P2", "N1", "N2")],
-        "edges": [
-            {"id": "o1", "source": "C", "target": "N1", "amount": 10, "asset": "INR"},
-            {"id": "o2", "source": "N1", "target": "N2", "amount": 10, "asset": "INR"},
-            {"id": "i1", "source": "P1", "target": "C", "amount": 10, "asset": "INR"},
-            {"id": "i2", "source": "P2", "target": "P1", "amount": 10, "asset": "INR"},
-        ],
-    }
+    _store_case(
+        {
+            "case_id": case_id,
+            "nodes": [{"id": n, "type": "BankAccount", "label": n} for n in ("C", "P1", "P2", "N1", "N2")],
+            "edges": [
+                {"id": "o1", "source": "C", "target": "N1", "amount": 10, "asset": "INR"},
+                {"id": "o2", "source": "N1", "target": "N2", "amount": 10, "asset": "INR"},
+                {"id": "i1", "source": "P1", "target": "C", "amount": 10, "asset": "INR"},
+                {"id": "i2", "source": "P2", "target": "P1", "amount": 10, "asset": "INR"},
+            ],
+        }
+    )
     try:
         result = get_hops("C", hop_limit=2)
     finally:
-        CASES.pop(case_id, None)
+        _remove_case(case_id)
     by_dir = {
         "outbound": [e["id"] for e in result["edges"] if e["direction"] == "outbound"],
         "inbound": [e["id"] for e in result["edges"] if e["direction"] == "inbound"],

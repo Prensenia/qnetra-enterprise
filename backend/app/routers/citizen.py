@@ -19,11 +19,11 @@ from ..auth import get_current_user
 from ..config import DEFAULT_INTAKE_UNIT, LLM_ENABLED, MAX_UPLOAD_MB, usdt_inr_rate
 from ..credentials import enabled_provider_key
 from ..onchain import score_from_trace, trace_taint
-from ..db import EVIDENCE_DIR, commit_case_event, lock_evidence_blob, next_case_sequence
+from ..db import EVIDENCE_DIR, commit_case_event, get_case, list_cases, lock_evidence_blob, next_case_sequence
 from ..evidence_types import CITIZEN_EVIDENCE_TYPES, type_allowed
 from ..models import EvidenceFile
 from ..net import client_ip as resolve_client_ip
-from ..store import CASES, add_audit, locked_case, utc_now
+from ..store import add_audit, locked_case, utc_now
 
 logger = logging.getLogger(__name__)
 
@@ -475,7 +475,7 @@ def list_citizen_cases(
     so a complaint past the first page is never hidden by an unordered slice.
     """
     role = (user["role"] or "").strip().lower()
-    rows = [c for c in CASES.values() if c.get("complainant")]
+    rows = [c for c in list_cases() if c.get("complainant")]
     if role == "citizen":
         if not user.get("email_verified"):
             add_audit("*", user["email"], user["role"], "READ_OWN_CASES", "0 case(s) - email not verified")
@@ -500,7 +500,7 @@ def get_citizen_case(
     The anonymous filer holds a receipt token issued with the case id; anyone
     else must be an authenticated caller that the scope rule admits.
     """
-    case = CASES.get(case_id)
+    case = get_case(case_id)
     if not case:
         raise HTTPException(status_code=404, detail="Case not found")
     if not (receipt_token and _token_matches(case, receipt_token)):
@@ -524,7 +524,7 @@ async def upload_evidence(
     hash_before: Optional[str] = Form(None),
     authorization: str = Header(None),
 ):
-    case = CASES.get(case_id)
+    case = get_case(case_id)
     if not case:
         raise HTTPException(status_code=404, detail="Case not found")
     ip = resolve_client_ip(request)

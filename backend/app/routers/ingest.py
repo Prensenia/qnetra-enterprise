@@ -12,11 +12,11 @@ from ..access import assert_case_access as _assert_case_access
 from ..access import claim_case
 from ..auth import machine_or_staff
 from ..config import MAX_UPLOAD_MB
-from ..db import EVIDENCE_DIR, SessionLocal, commit_case_event, lock_evidence_blob
+from ..db import EVIDENCE_DIR, SessionLocal, commit_case_event, get_case, lock_evidence_blob
 from ..evidence_types import INGEST_EVIDENCE_TYPES, type_allowed
 from ..models import EvidenceFile
 from ..net import client_ip as resolve_client_ip
-from ..store import CASES, add_audit, locked_case, utc_now
+from ..store import add_audit, locked_case, utc_now
 
 router = APIRouter(prefix="/api/v1/ingest", tags=["ingest"])
 
@@ -277,7 +277,7 @@ async def ingest_batch(
 
     # Cheap pre-check before anything is written: a repeat upload must not leave
     # an evidence row behind. It is re-checked under the case lock below.
-    if file_hash in CASES[case_id].get("ingest_hashes", []):
+    if file_hash in (get_case(case_id) or {}).get("ingest_hashes", []):
         add_audit(
             case_id,
             user["email"],

@@ -10,10 +10,10 @@ from ..access import assert_case_access as _assert_case_access
 from ..audit import GENESIS, verify_chain
 from ..auth import get_current_user, require_staff, require_writer
 from ..config import AUDIT_HMAC_KEY
-from ..db import SessionLocal, load_audit_rows
+from ..db import SessionLocal, list_cases, load_audit_rows
 from ..models import EvidenceFile
 from ..net import client_ip as resolve_client_ip
-from ..store import AUDIT_LOGS, CASES, add_audit
+from ..store import add_audit
 
 router = APIRouter(prefix="/api/v1", tags=["cases"])
 
@@ -58,7 +58,7 @@ def get_audit(
     """
     _assert_case_access(case_id, user)
     # A page, not the whole ledger: the response must not grow with the case.
-    return [e for e in AUDIT_LOGS if e["case_id"] == case_id][-limit:]
+    return [e for e in load_audit_rows() if e["case_id"] == case_id][-limit:]
 
 
 @router.get("/cases/{case_id}/audit-trail")
@@ -201,7 +201,8 @@ def correlations(case_id: str, user=Depends(get_current_user)):
     case = _assert_case_access(case_id, user)
     ids = {n["id"] for n in case["nodes"]}
     shared = []
-    for other_id, other in CASES.items():
+    for other in list_cases():
+        other_id = other.get("case_id")
         if other_id == case_id:
             continue
         try:

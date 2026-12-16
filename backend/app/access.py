@@ -6,7 +6,7 @@ role and client IP. One helper means a route cannot grow its own weaker check.
 
 from fastapi import HTTPException
 
-from .store import CASES
+from .db import get_case
 
 SERVICE_ROLE = "service"
 CITIZEN_ROLE = "citizen"
@@ -20,7 +20,7 @@ def assert_case_access(case_id: str, user: dict) -> dict:
     case. A case with no unit on record stays visible to staff: seeded and legacy
     rows carry no owner, and hiding them would hide evidence.
     """
-    case = CASES.get(case_id)
+    case = get_case(case_id)
     if not case:
         raise HTTPException(status_code=404, detail="Case not found")
     role = (user.get("role") or "").strip().lower()

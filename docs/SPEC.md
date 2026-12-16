@@ -101,8 +101,9 @@ Schema is owned by Alembic (`backend/alembic/versions`), applied on boot under
 | `notes` | `case_id` | analyst notes |
 | sequence `qnetra_case_seq` | — | case numbers, start 102 |
 
-Case documents live in memory (`store.CASES`) and are mirrored to `cases`. One writer at a
-time per case (`locked_case`), and the app runs as one machine for that reason.
+Case documents live in Postgres (`cases` table) and every route reads them from the
+database. One writer at a time per case goes through `locked_case`; the database is
+the source of truth for all workers.
 
 ### Neo4j 5.15 (optional)
 

@@ -28,7 +28,7 @@ from sqlalchemy.orm import sessionmaker
 
 from .audit import GENESIS, audit_hmac, chain_order
 from .config import APP_ENV, AUDIT_HMAC_KEY, DATABASE_URL
-from .models import AuditLogRow, Base, CaseRow, ChainAnchor, UserRow
+from .models import ApiKeyRow, AuditLogRow, Base, CaseRow, ChainAnchor, UserRow
 from .security import hash_password
 
 BASE_DIR = Path(__file__).resolve().parents[1]  # backend/
@@ -123,6 +123,37 @@ def get_user(email: str | None) -> dict[str, Any] | None:
             "agency": str(row.agency or ""),
             "email_verified": bool(row.email_verified),
         }
+
+
+def get_case(case_id: str) -> dict[str, Any] | None:
+    """Read one case document from Postgres: the database is the truth, not a
+    process cache, so a second worker sees the same case."""
+    with SessionLocal() as session:
+        data = session.scalar(select(CaseRow.data).where(CaseRow.case_id == case_id))
+    return json.loads(data) if data else None
+
+
+def list_cases() -> list[dict[str, Any]]:
+    """Read every case document from Postgres for a list or summary route."""
+    with SessionLocal() as session:
+        rows = session.scalars(select(CaseRow.data)).all()
+    return [json.loads(data) for data in rows]
+
+
+def list_api_keys() -> list[dict[str, Any]]:
+    """Read issued machine keys from Postgres; only the prefix is ever shown."""
+    with SessionLocal() as session:
+        rows = session.scalars(select(ApiKeyRow).order_by(ApiKeyRow.created_at)).all()
+    return [
+        {
+            "id": row.id,
+            "name": row.name,
+            "key_prefix": (row.key_sha256 or "")[:12],
+            "created_at": row.created_at,
+            "revoked": bool(row.revoked),
+        }
+        for row in rows
+    ]
 
 
 def next_case_sequence() -> int:
@@ -374,6 +405,9 @@ __all__: Iterable[str] = (
     "upsert",
     "new_id",
     "get_user",
+    "get_case",
+    "list_cases",
+    "list_api_keys",
     "next_case_sequence",
     "EVIDENCE_DIR",
     "lock_evidence_blob",

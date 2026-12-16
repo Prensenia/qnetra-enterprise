@@ -2,7 +2,8 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from ..auth import require_admin
-from ..store import API_KEYS, add_api_key, add_audit
+from ..db import list_api_keys
+from ..store import add_api_key, add_audit
 
 router = APIRouter(prefix="/api/v1/settings", tags=["settings"])
 
@@ -27,7 +28,7 @@ class ApiKeyCreated(ApiKeyView):
 @router.get("/api-keys", response_model=list[ApiKeyView])
 def list_keys(user=Depends(require_admin)):
     # Only the prefix is stored, so a leaked table cannot be used to authenticate.
-    return API_KEYS
+    return list_api_keys()
 
 
 @router.post("/api-keys", response_model=ApiKeyCreated)

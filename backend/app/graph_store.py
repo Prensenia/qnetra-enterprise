@@ -2,7 +2,8 @@
 
 This module used to answer every wallet from a fixed demo graph, so a wallet
 that no case held still returned a balanced set of hops and a score. Every
-answer now comes from CASES, and a missing wallet returns empty with a reason.
+answer now comes from the stored case documents in Postgres, and a missing
+wallet returns empty with a reason.
 
 The dilution formula is written here and in ``docs/TAINT.md``:
 
@@ -15,8 +16,8 @@ grow when it mixes with clean money, only its share of the balance falls.
 
 import math
 
+from .db import list_cases
 from .onchain import UNSCORED, score_from_trace, trace_taint
-from .store import CASES
 
 HOP_LIMIT = 3
 LEGAL_DISCLAIMER = "This is an analytical lead, not a final finding of guilt."
@@ -26,7 +27,7 @@ DILUTION_METHOD = "proportional_dilution_v1"
 
 def _case_for_wallet(wallet_id: str) -> dict | None:
     """Find the stored case that names this wallet, or None."""
-    for case in CASES.values():
+    for case in list_cases():
         if any(node.get("id") == wallet_id for node in case.get("nodes", [])):
             return case
     return None
