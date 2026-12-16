@@ -42,7 +42,7 @@ Shared shell and parts: `components/AppShell.jsx`, `CitizenShell.jsx`, `CommandB
 `components/organs/` (graph canvas, risk drawer, audit table, timeline, dilution calculator,
 search bar, co-pilot).
 
-The frontend is JavaScript with `checkJs: false`. The API client is `lib/api.js`; session
+The frontend is JavaScript with `checkJs: true` and `strict: true`. The API client is `lib/api.js`; session
 storage is `lib/session.js` (per tab, so two roles can be open at once).
 
 ## 3. Backend API
@@ -150,6 +150,6 @@ branch and is deployed separately.
 
 ## 7. Known gaps in the code (confirmed at `72c9b61`)
 
-- No frontend test runner. No `npm test`.
+- Frontend tests run with `npm test` (vitest).
 - Neo4j is optional, so graph screens read the case document by default.
 - The login throttle is per process, so it holds only while one API machine runs.

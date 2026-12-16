@@ -50,7 +50,7 @@ evidence and deploy items come before UI items, because they carry the legal ris
 | M8 | frontend | Graph is mouse-only; no keyboard or text alternative | medium | OPUS | Add a node list that drives the same selection | fixed |
 | M9 | frontend | Body copy is 9–11 px on the officer side | medium | OPUS | 12 px minimum | fixed |
 | M10 | frontend | Sign-in ships the seeded victim password pre-filled plus a revenue simulator | medium | OPUS | Empty fields, separate demo disclosure | fixed |
-| M11 | frontend | No TypeScript and no response shape checks | medium | OPUS | Deferred — see "still open" | WON'T FIX — the frontend is JavaScript with `checkJs`; converting ~60 files is a rewrite, not a fix |
+| M11 | frontend | No TypeScript and no response shape checks | medium | OPUS | Enable `strict` in `tsconfig.json`; type every frontend file with JSDoc, no `any` | fixed |
 | M12 | frontend | Missing empty and error states on My Cases and the VASP directory | medium | OPUS | Add explicit empty/error states | fixed |
 | F-18 | backend | `--forwarded-allow-ips='*'` lets a client spoof its IP and bypass the login throttle | medium | GPT62 | Trust only the platform proxy CIDRs | fixed |
 | F-19 | backend | Public case intake has no auth, rate limit or body cap; citizen rows are labelled "confirmed" | medium | GPT62 | Cap size and count, label rows unverified | fixed |

@@ -24,7 +24,7 @@ commit on their `trial/*` branches. Nothing is deployed.
 | backend | FastAPI + SQLAlchemy + Alembic, Python 3.12 | `backend/app/main.py` |
 | database | Postgres 16 (Docker compose, service `postgres`) | `docker compose up -d postgres` |
 | graph | Neo4j — **optional** | `backend/app/graph_store.py`, seeded by `backend/seed_neo4j.py` |
-| frontend | Next.js 14 app router, JavaScript + `checkJs` | `frontend/app` |
+| frontend | Next.js 14 app router, JavaScript + JSDoc types (`checkJs`, `strict`) | `frontend/app` |
 
 The backend boots without Neo4j. `/health` reports `graph.enabled=false` and the
 graph features return an empty result, not an error. Postgres is required: the
@@ -221,9 +221,9 @@ project venv and in CI. The strict check does run in the hook.
 |---|---|---|---|---|
 | critical | 7 | 7 | 0 | 0 |
 | high | 22 | 22 | 0 | 0 |
-| medium | 23 | 22 | 0 | 1 (M11) |
+| medium | 23 | 23 | 0 | 0 |
 | low | 15 | 12 | 2 (F-32, F-36) | 1 (L5) |
-| **total** | **67** | **63** | **2** | **2** |
+| **total** | **67** | **64** | **2** | **1** |
 
 `docs/FIX_PLAN.md` carries the status of every row, and the reason on each row that
 is not fixed.
@@ -238,9 +238,10 @@ buttons outside it are still 9–11 px; `docs/UI_CHECK.md` lists them.
 * `backend/tests/test_audit_chain.py` — digest fields, order, tamper detection.
 * `backend/tests/test_sec63_route.py` — export from real evidence, 404 for an
   unknown case, 409 for no evidence, 409 when the stored blob was altered.
+* `frontend/tests/` — vitest checks for session and API helpers (`npm test`).
 
-Both use the real app and the real database. Add a test here when you touch the
-export path or the digest.
+The backend tests use the real app and the real database. Add a test here when
+you touch the export path or the digest.
 
 ---
 
@@ -256,14 +257,12 @@ caption on the tools page.
 
 ## 9. Still open
 
-Five items are not fixed. Each reason is in `docs/FIX_PLAN.md` or below.
+Four items are not fixed. Each reason is in `docs/FIX_PLAN.md` or below.
 
 * **F-32** correlations scan every case on each request. Fixing it needs a node
   index kept in step with the JSON store on every save, plus a benchmark.
 * **F-36** the login throttle is per process. A shared window needs a table and a
   migration. `fly.toml` keeps one machine, so it is correct today.
-* **M11 won't fix** the frontend is JavaScript with `checkJs`, not TypeScript.
-  Converting about 60 files is a rewrite, not a fix.
 * **L5 won't fix** no paging or saved filters in the case list. The audit
   endpoints now take a `limit`; the queue is a product decision.
 * **M9 partly** small labels and buttons are still 9–11 px (Narrator, the

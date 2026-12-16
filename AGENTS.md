@@ -5,7 +5,7 @@ Rules for people and AI agents. Read this file before every turn. Read `docs/PRO
 ## What this project is
 
 - Q-Netra: cybercrime and financial intelligence suite for police and bank fraud desks.
-- Frontend: Next.js 14 App Router, React, Tailwind, Cytoscape.js. Files are `.js`/`.jsx`; `tsconfig.json` has `checkJs: false`.
+- Frontend: Next.js 14 App Router, React, Tailwind, Cytoscape.js. Files are `.js`/`.jsx` with JSDoc types; `tsconfig.json` has `checkJs: true` and `strict: true`.
 - Backend: FastAPI (Python 3.12), Postgres 16, Neo4j 5.15 (optional).
 - Local dev: Docker Desktop for Postgres and Neo4j, then uvicorn and `next dev`.
 
@@ -15,7 +15,7 @@ Rules for people and AI agents. Read this file before every turn. Read `docs/PRO
 - Change only what the task needs. No drive-by refactor, rename or reformat.
 - No TODO, stub, mock data or empty function unless the task asks for it. No unnecessary code and no "AI bloat".
 - Use an existing dependency before you add a package. Say why for any new one.
-- Strict types, no `any`. The frontend is JavaScript today: keep JSDoc types, do not add `any`, do not weaken `tsconfig`.
+- Strict types, no `any`. Keep JSDoc types, do not add `any`, do not weaken `tsconfig`.
 - Every function gets a short comment that says why it exists, not what the syntax does.
 - No secrets or machine paths in code, tests, docs or the repo. `.env` stays local and out of git.
 - Run the checks after every batch and fix errors before you finish. Paste the output.
@@ -67,10 +67,9 @@ Frontend (from `frontend/`):
 ```bash
 npm run typecheck     # tsc --noEmit
 npm run lint          # next lint
+npm test              # vitest
 npm run build         # next build, run before a deploy
 ```
-
-There is no frontend test runner configured, so there is no `npm run test`.
 
 Backend (from the repo root; the venv is `.venv`):
 
