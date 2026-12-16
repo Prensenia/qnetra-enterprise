@@ -572,7 +572,8 @@ def bootstrap() -> None:
     lifespan: importing this module used to migrate and seed the database, so a
     linter or a test collector changed the schema by accident."""
     init_db()
-    seed_users()
+    # Production asks for its first admin; only APP_ENV dev/test or the flag seeds.
+    if _demo_seed_allowed(APP_ENV): seed_users()
     # seed if empty
     with SessionLocal() as _session:
         _case_count = _session.scalar(select(func.count()).select_from(CaseRow)) or 0
