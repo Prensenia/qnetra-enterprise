@@ -1,15 +1,23 @@
 'use client'
 import { useState } from 'react'
 
+/**
+ * @typedef {{ id?: string, timestamp?: string, source?: string, target?: string, amount?: number | string, asset?: string, token?: string, direction?: string, evidence_id?: string, source_locator?: string, verification_status?: string, evidence_type?: string, confidence?: number, label?: string, amount_inr?: number, amount_usdt?: number, type?: string }} GraphItem
+ * @typedef {{ evidenceId: string, sourceLocator: string, status: string, confidence?: number }} Provenance
+ * @typedef {{ id: string, kind: string, timestamp: string, source?: string, target?: string, amount?: number | string, asset: string, direction?: string, nodeType?: string, provenance: Provenance, selectId?: string }} TimelineEvent
+ */
+
 // Why: a hop list is not a timeline. This merges every dated graph artefact
 // (hops and entities) and keeps the exhibit provenance on each row.
+/** @param {{ timestamp?: string } | null | undefined} event @returns {number | null} */
 function eventTime(event) {
-  const parsed = Date.parse(event?.timestamp)
+  const parsed = Date.parse(event?.timestamp || '')
   return Number.isFinite(parsed) ? parsed : null
 }
 
 // Why: every row needs an explicit provenance block, and a missing status is
 // alleged, never "confirmed".
+/** @param {GraphItem} [item] @returns {Provenance} */
 function provenanceOf(item) {
   return {
     evidenceId: item?.evidence_id || '',
@@ -21,6 +29,7 @@ function provenanceOf(item) {
 
 // Why: edges and nodes become one event shape so one sort and one filter
 // decide the order an examiner reads.
+/** @param {GraphItem[]} edges @param {GraphItem[]} nodes @returns {TimelineEvent[]} */
 function buildEvents(edges, nodes) {
   const hopEvents = edges.map((edge, index) => ({
     id: `hop-${edge.id || index}`,
@@ -48,7 +57,7 @@ function buildEvents(edges, nodes) {
       provenance: provenanceOf(node),
       selectId: node.id,
     }))
-  return [...hopEvents, ...entityEvents].slice().sort((a, b) => {
+  return /** @type {TimelineEvent[]} */ ([...hopEvents, ...entityEvents]).slice().sort((a, b) => {
     const ta = eventTime(a)
     const tb = eventTime(b)
     if (ta === null && tb === null) return 0
@@ -59,6 +68,7 @@ function buildEvents(edges, nodes) {
 }
 
 // Why: keeps the screen readable when a case has many artefact rows.
+/** @param {TimelineEvent} event @param {string} filter @returns {boolean} */
 function matchesFilter(event, filter) {
   if (filter === 'ALL') return true
   if (filter === 'ENTITY') return event.kind === 'entity'
@@ -69,6 +79,7 @@ function matchesFilter(event, filter) {
 }
 
 // Why: elapsed time is only meaningful when both rows carry a readable time.
+/** @param {TimelineEvent} a @param {TimelineEvent} b @returns {number | null} */
 function secondsBetween(a, b) {
   const t1 = eventTime(a)
   const t2 = eventTime(b)
@@ -78,13 +89,15 @@ function secondsBetween(a, b) {
 
 // Why: one UTC label per row makes the displayed order checkable, while the
 // stored timestamp stays visible as the original exhibit value.
+/** @param {TimelineEvent} event @returns {string} */
 function utcLabel(event) {
   const time = eventTime(event)
   return time === null ? 'time not parseable' : new Date(time).toISOString()
 }
 
+/** @param {{ edges?: GraphItem[], nodes?: GraphItem[], onNodeSelect?: (id?: string) => void }} props */
 export default function TimelineOrgan({ edges = [], nodes = [], onNodeSelect }) {
-  const [selected, setSelected] = useState(null)
+  const [selected, setSelected] = useState(/** @type {string | null} */ (null))
   const [filter, setFilter] = useState('ALL')
   const events = buildEvents(edges, nodes)
   const filtered = events.filter(event => matchesFilter(event, filter))

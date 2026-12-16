@@ -5,6 +5,7 @@ import { Activity, Search, LogOut } from 'lucide-react'
 import { api, fetchWalletRisk } from '../lib/api'
 import { sessionGet, clearSession } from '../lib/session'
 
+/** @param {{ label: string, state: string, title: string }} props */
 function Pill({ label, state, title }) {
   const tone = state === 'up'
     ? 'bg-healthy'
@@ -20,13 +21,18 @@ function Pill({ label, state, title }) {
   )
 }
 
+/**
+ * @typedef {{ status?: string, database?: { connected?: boolean }, graph?: { enabled?: boolean }, rpc_adapter?: string }} HealthStatus
+ * @typedef {{ id: string, risk: number | string, type: string, status: string }} LookupResult
+ */
+
 export default function CommandBar() {
   const router = useRouter()
-  const [health, setHealth] = useState(null)
+  const [health, setHealth] = useState(/** @type {HealthStatus | null} */ (null))
   const [engine, setEngine] = useState('Checking...')
   const [agency, setAgency] = useState('Cyber Cell Unit - Chandigarh')
   const [query, setQuery] = useState('')
-  const [lookup, setLookup] = useState(null)
+  const [lookup, setLookup] = useState(/** @type {LookupResult | null} */ (null))
   const [role, setRole] = useState('Lead Investigator')
 
   // localStorage is not available during SSR; read it after mount so the
@@ -54,6 +60,7 @@ export default function CommandBar() {
     router.push('/login')
   }
 
+  /** @param {import('react').FormEvent} e */
   async function search(e) {
     e.preventDefault()
     const q = query.trim()

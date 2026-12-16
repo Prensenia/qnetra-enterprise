@@ -7,8 +7,15 @@ const DISCLAIMER =
 
 // Reads the loaded trail. Every sentence is a count or a sum over the nodes the
 // officer can see, so the summary cannot claim a mixer for a case that has none.
+/**
+ * @typedef {{ type?: string, verification_status?: string }} GraphNode
+ * @typedef {{ asset?: string, amount?: number | string }} GraphEdge
+ */
+
+/** @param {GraphNode[]} [nodes] @param {GraphEdge[]} [edges] */
 function summarise(nodes = [], edges = []) {
   if (!nodes.length) return null
+  /** @type {Record<string, number>} */
   const byType = {}
   nodes.forEach(n => {
     const key = String(n.type || 'entity').toLowerCase()
@@ -29,6 +36,7 @@ function summarise(nodes = [], edges = []) {
   return { en: parts.filter(Boolean).join(' ') }
 }
 
+/** @param {{ caseId: string, nodes?: GraphNode[], edges?: GraphEdge[] }} props */
 export default function AssistiveCoPilot({ caseId, nodes = [], edges = [] }) {
   const [lang, setLang] = useState('en')
   const summary = summarise(nodes, edges)
