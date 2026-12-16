@@ -14,14 +14,22 @@ import Table from '../../../components/ui/Table'
 
 // Ages are computed once per page load from a real timestamp, so the SLA column
 // is arithmetic on a clock rather than a printed label.
+/**
+ * @typedef {{ case_id: string, title: string, risk_tier?: string, status?: string, total_inr?: number | string, total_usdt?: number | string, mule_clusters?: number | string, rails?: string[], created_at?: string }} QueueCase
+ * @typedef {QueueCase & { _sla?: { breached: boolean, warn: boolean, text: string } | null }} QueueRow
+ * @typedef {{ bridge_queue?: QueueCase[], total_traced_inr?: number, active_investigations?: number, total_traced_usdt?: number | string, flagged_mule_clusters?: number }} DashboardSummary
+ * @typedef {{ tier: string, cases: number, volume: number }} TierRow
+ */
+
+/** @param {number} m @returns {string} */
 const minutesAgo = m => new Date(Date.now() - m * 60000).toISOString()
 
 export default function OfficerDashboard() {
   const router = useRouter()
-  const [summary, setSummary] = useState(null)
+  const [summary, setSummary] = useState(/** @type {DashboardSummary | null} */ (null))
   const [search, setSearch] = useState('')
   const [citizenCount, setCitizenCount] = useState(0)
-  const [role, setRole] = useState(null)
+  const [role, setRole] = useState(/** @type {string | null} */ (null))
   const [now, setNow] = useState(() => Date.now())
   const [chip, setChip] = useState('All')
   const [sortByExposure, setSortByExposure] = useState(false)
@@ -45,7 +53,8 @@ export default function OfficerDashboard() {
     } catch (err) {
       // A 401 is a session problem, not an empty caseload; a 5xx is a server
       // problem. Neither may be rendered as the seeded demo queue.
-      if (err?.status === 401) {
+      const errObj = /** @type {{ status?: number, message?: string }} */ (err)
+      if (errObj.status === 401) {
         router.push('/login')
         return
       }
@@ -54,7 +63,7 @@ export default function OfficerDashboard() {
       setSummary(null)
       setError(isBackendUnreachable(err)
         ? 'The server did not answer, so no case queue is shown.'
-        : `The case queue could not be loaded (${String(err?.message || err).slice(0, 140)}).`)
+        : `The case queue could not be loaded (${String(errObj.message || err).slice(0, 140)}).`)
       return
     }
     try {
@@ -92,7 +101,7 @@ export default function OfficerDashboard() {
         toast.error('Backend unreachable — no hop was added')
         return
       }
-      toast.error(`Webhook rejected — ${String(err?.message || err).slice(0, 100)}`)
+      toast.error(`Webhook rejected — ${String(/** @type {{ message?: string }} */ (err)?.message || err).slice(0, 100)}`)
     }
   }
 
@@ -112,16 +121,19 @@ export default function OfficerDashboard() {
   // risk-tier footer can never show two different totals on stage.
   // Every KPI is a function of the queue that is on screen, so the cards can
   // never disagree with the rows underneath them.
+  /** @type {QueueCase[]} */
   const queue = summary.bridge_queue || []
-  const tracedFiat = queue.reduce((n, q) => n + (Number(q.total_inr) || 0), 0) || summary.total_traced_inr
-  const activeCases = queue.length || summary.active_investigations
-  const tracedUsdt = queue.reduce((n, q) => n + (Number(q.total_usdt) || 0), 0) || summary.total_traced_usdt
-  const clusterCount = queue.reduce((n, q) => n + (Number(q.mule_clusters) || 0), 0) || summary.flagged_mule_clusters
-  const filtered = (summary.bridge_queue||[]).filter(q => q.case_id.toLowerCase().includes(search.toLowerCase()) || q.title.toLowerCase().includes(search.toLowerCase()))
+  const tracedFiat = queue.reduce((n, q) => n + (Number(q.total_inr) || 0), 0) || Number(summary.total_traced_inr) || 0
+  const activeCases = queue.length || summary.active_investigations || 0
+  const tracedUsdt = queue.reduce((n, q) => n + (Number(q.total_usdt) || 0), 0) || Number(summary.total_traced_usdt) || 0
+  const clusterCount = queue.reduce((n, q) => n + (Number(q.mule_clusters) || 0), 0) || summary.flagged_mule_clusters || 0
+  const filtered = (summary.bridge_queue || []).filter(q => q.case_id.toLowerCase().includes(search.toLowerCase()) || (q.title || '').toLowerCase().includes(search.toLowerCase()))
   const avgExposure = queue.length ? tracedFiat / queue.length : 0
 
   const CHIPS = ['All', 'Critical', 'High', 'SBI', 'HDFC', 'VASP']
+  /** @param {QueueCase} q @returns {string} */
   const railsOf = q => [q.title, ...(q.rails || [])].join(' ').toLowerCase()
+  /** @param {QueueCase} q @param {string} c @returns {boolean} */
   const matchesChip = (q, c) => c === 'All' ? true
     : (c === 'Critical' || c === 'High') ? String(q.risk_tier).toUpperCase() === c.toUpperCase()
     : c === 'SBI' ? /sbi|state bank/.test(railsOf(q))
@@ -129,6 +141,7 @@ export default function OfficerDashboard() {
     : /coindcx|wazirx|vasp|exchange/.test(railsOf(q))
 
   // 60-minute golden hour, measured from the case's own created_at.
+  /** @param {QueueCase} q */
   const slaFor = q => {
     const created = q.created_at ? new Date(q.created_at).getTime() : null
     if (!created || Number.isNaN(created)) return null
@@ -138,6 +151,7 @@ export default function OfficerDashboard() {
     return { breached: false, warn: remaining <= 20, text: `${remaining}m left` }
   }
 
+  /** @type {QueueRow[]} */
   const rows = (sortByExposure ? [...filtered].sort((a, b) => (Number(b.total_inr) || 0) - (Number(a.total_inr) || 0)) : filtered)
     .filter(q => matchesChip(q, chip))
     .map(q => ({ ...q, _sla: slaFor(q) }))
@@ -214,8 +228,8 @@ export default function OfficerDashboard() {
               <tr key={q.case_id} className="border-t border-edge">
                 <td className="py-2 font-mono text-xs">{q.case_id}</td>
                 <td className="min-w-[200px]">{q.title}</td>
-                <td className="whitespace-nowrap"><Badge tone={/CRITICAL/i.test(q.risk_tier) ? 'danger' : 'warn'}>{q.risk_tier}</Badge>{q.status === 'NEW_CITIZEN_REPORT' && <span className="ml-2 inline-block px-2 py-0.5 rounded text-xs bg-emerald-900 text-emerald-300">NEW CITIZEN SUBMISSION • AI PRE-TRIAGED</span>}</td>
-                <td className="whitespace-nowrap">₹{(q.total_inr/100000).toFixed(1)}L</td>
+                <td className="whitespace-nowrap"><Badge tone={/CRITICAL/i.test(q.risk_tier || '') ? 'danger' : 'warn'}>{q.risk_tier}</Badge>{q.status === 'NEW_CITIZEN_REPORT' && <span className="ml-2 inline-block px-2 py-0.5 rounded text-xs bg-emerald-900 text-emerald-300">NEW CITIZEN SUBMISSION • AI PRE-TRIAGED</span>}</td>
+                <td className="whitespace-nowrap">₹{(Number(q.total_inr || 0)/100000).toFixed(1)}L</td>
                 <td className={`text-xs font-mono whitespace-nowrap ${q._sla?.breached ? 'text-red-400' : q._sla?.warn ? 'text-amber-400' : 'text-emerald-400'}`}>
                   {q._sla ? q._sla.text : '—'}
                 </td>
@@ -256,15 +270,20 @@ export default function OfficerDashboard() {
   )
 }
 
+/** @param {{ queue: QueueCase[] }} props */
 function RiskTiers({ queue }) {
-  const rows = Object.values(queue.reduce((acc, q) => {
+  /** @type {Record<string, TierRow>} */
+  const grouped = queue.reduce((acc, q) => {
     const tier = q.risk_tier || 'UNRATED'
     acc[tier] = acc[tier] || { tier, cases: 0, volume: 0 }
     acc[tier].cases += 1
     acc[tier].volume += Number(q.total_inr) || 0
     return acc
-  }, {})).sort((a, b) => b.volume - a.volume)
+  }, /** @type {Record<string, TierRow>} */ ({}))
+  /** @type {TierRow[]} */
+  const rows = Object.values(grouped).sort((a, b) => b.volume - a.volume)
   const max = Math.max(1, ...rows.map(r => r.volume))
+  /** @type {Record<string, string>} */
   const tone = { CRITICAL: 'bg-critical', HIGH: 'bg-amber-500', MEDIUM: 'bg-cyan', LOW: 'bg-emerald-500' }
   if (!rows.length) return <div className="text-xs text-slate-400">No open cases.</div>
   return (
@@ -308,6 +327,7 @@ function CompliancePill({ title, detail, href }) {
 
 // Every figure below is a function of the four sliders and the live queue; move a
 // slider and the three outputs move with it.
+/** @param {{ avgExposure: number }} props */
 function PilotRoi({ avgExposure }) {
   const [casesPerMonth, setCasesPerMonth] = useState(120)
   const [manualHours, setManualHours] = useState(4)
@@ -318,6 +338,7 @@ function PilotRoi({ avgExposure }) {
   const hoursSaved = casesPerMonth * Math.max(0, manualHours - PLATFORM_HOURS)
   const frozen = casesPerMonth * avgExposure * (recoveryRate / 100)
   const netCostPerCase = Math.max(0, manualHours - PLATFORM_HOURS) * officerCost
+  /** @param {number} n @returns {string} */
   const inr = n => `₹${Math.round(n).toLocaleString('en-IN')}`
 
   return (
@@ -349,6 +370,7 @@ function PilotRoi({ avgExposure }) {
   )
 }
 
+/** @param {{ label: string, value: number, display: string | number, min: number, max: number, step: number, onChange: (value: number) => void }} props */
 function Slider({ label, value, display, min, max, step, onChange }) {
   return (
     <label className="block">
@@ -369,6 +391,7 @@ function Slider({ label, value, display, min, max, step, onChange }) {
   )
 }
 
+/** @param {{ label: string, value: string | number, formula: string }} props */
 function Stat({ label, value, formula }) {
   return (
     <div className="bg-obsidian border border-edge rounded px-3 py-2">
@@ -379,6 +402,7 @@ function Stat({ label, value, formula }) {
   )
 }
 
+/** @param {{ label: string, value: string | number }} props */
 function Kpi({ label, value }) {
   return (
     <div className="bg-panel border border-edge rounded p-4">
