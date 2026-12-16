@@ -238,6 +238,39 @@ export default function CitizenHelpdesk() {
     return true
   }
 
+  /**
+   * Upload each attachment to the live case and return the stored receipts.
+   * One failed file is reported; it never stops the others or fakes a success.
+   * @param {string} caseId
+   * @param {string} uploadToken
+   * @param {File[]} files
+   * @param {{ sha256: string }[]} digests
+   * @returns {Promise<{ filename: string, sha256: string }[]>}
+   */
+  async function uploadEvidenceFiles(caseId, uploadToken, files, digests) {
+    const receiptFiles = []
+    for (let i = 0; i < files.length; i++) {
+      const fd = new FormData()
+      fd.append('file', files[i])
+      fd.append('client_sha256', digests[i].sha256)
+      // The case exists, but this visitor is not signed in: the token issued
+      // with the case id authorises exactly this one complaint's uploads.
+      if (uploadToken) fd.append('upload_token', uploadToken)
+      try {
+        const stored = await uploadForm(`/api/v1/citizen/cases/${caseId}/evidence`, fd)
+        receiptFiles.push({ filename: files[i].name, sha256: stored?.sha256 || digests[i].sha256 })
+      } catch (uploadErr) {
+        // 400 TAMPER_DETECTED is the only case that is a tamper claim; every
+        // other status is reported as itself.
+        const tampered = uploadErr?.status === 400 && String(uploadErr.message || '').includes('TAMPER_DETECTED')
+        toast.error(tampered
+          ? `Evidence rejected — the digest of ${files[i].name} did not match on the server`
+          : `Case saved, but evidence upload failed (${uploadErr?.status || 'network'}) — retry from My Cases`)
+      }
+    }
+    return receiptFiles
+  }
+
   async function submit() {
     if (submitting) return
     setSubmitting(true)
@@ -277,31 +310,10 @@ export default function CitizenHelpdesk() {
       if (res.receipt_token) sessionStorage.setItem(`qnetra_receipt_token_${res.case_id}`, res.receipt_token)
 
       // Evidence upload only applies to a live case; an offline case already
-      // carries its hashes in the local record above.
-      // Only a file the server accepted is recorded on the receipt. Its digest is
-      // the server's own answer, not a browser value presented as custody.
-      const receiptFiles = []
-      if (!res.demo) {
-        for (let i = 0; i < fileObjects.length; i++) {
-          const fd = new FormData()
-          fd.append('file', fileObjects[i])
-          fd.append('client_sha256', evidence[i].sha256)
-          // The case exists, but this visitor is not signed in: the token issued
-          // with the case id authorises exactly this one complaint's uploads.
-          if (res.upload_token) fd.append('upload_token', res.upload_token)
-          try {
-            const stored = await uploadForm(`/api/v1/citizen/cases/${res.case_id}/evidence`, fd)
-            receiptFiles.push({ filename: fileObjects[i].name, sha256: stored?.sha256 || evidence[i].sha256 })
-          } catch (uploadErr) {
-            // 400 TAMPER_DETECTED is the only case that is a tamper claim; every
-            // other status is reported as itself.
-            const tampered = uploadErr?.status === 400 && String(uploadErr.message || '').includes('TAMPER_DETECTED')
-            toast.error(tampered
-              ? `Evidence rejected — the digest of ${fileObjects[i].name} did not match on the server`
-              : `Case saved, but evidence upload failed (${uploadErr?.status || 'network'}) — retry from My Cases`)
-          }
-        }
-      }
+      // carries its hashes in the local record above. Only a file the server
+      // accepted is recorded on the receipt; its digest is the server's own
+      // answer, not a browser value presented as custody.
+      const receiptFiles = res.demo ? [] : await uploadEvidenceFiles(res.case_id, res.upload_token, fileObjects, evidence)
 
       if (receiptFiles.length) {
         sessionStorage.setItem(`qnetra_receipt_${res.case_id}`, JSON.stringify(receiptFiles[0]))
