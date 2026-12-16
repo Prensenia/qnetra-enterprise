@@ -209,6 +209,24 @@ def test_an_unscored_node_is_printed_as_unscored(client, officer_token):
     assert b"0/100 (LOW)" not in res.content
 
 
+def test_certificate_names_the_signed_in_account_and_tool_version(client, officer_token):
+    case_id = _filed_case_with_evidence(client)
+    headers = {"Authorization": f"Bearer {officer_token}"}
+    res = client.post(
+        "/api/report/sec63-pdf",
+        json={"case_id": case_id, "lab_case_number": "LAB-2026-77", "examiner_registration": "REG-42"},
+        headers=headers,
+    )
+    assert res.status_code == 200, res.text
+    assert b"Digital Forensics Examiner, Cybernautics Lab" not in res.content
+    assert b"Examiner: Admin User" in res.content
+    assert b"Q-Netra Enterprise 1.0.0" in res.content
+    assert b"Lab case number: LAB-2026-77" in res.content
+    assert b"Examiner registration: REG-42" in res.content
+    # The disclaimer comes before the declarations, not after the signatures.
+    assert res.content.index(b"MANDATORY DISCLAIMER") < res.content.index(b"PART A")
+
+
 def test_sec63_refuses_unknown_case(client, officer_token):
     res = client.post(
         "/api/report/sec63-pdf",

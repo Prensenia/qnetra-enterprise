@@ -46,6 +46,8 @@ def get_current_user(authorization: str = Header(None)):
         "email": user["email"],
         "role": user["role"],
         "agency": user.get("agency", ""),
+        "name": user.get("name", ""),
+        "badge": user.get("badge", ""),
         "email_verified": user.get("email_verified", False),
     }
 
