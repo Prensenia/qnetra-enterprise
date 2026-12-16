@@ -1,8 +1,15 @@
 import { clearSession, sessionGet } from './session'
 
-// The local host is a development default only: a production bundle must name
-// its API, or it fails instead of quietly calling a laptop.
-const API = process.env.NEXT_PUBLIC_API_URL || (process.env.NODE_ENV === 'development' ? 'http://localhost:8000' : '')
+// The API URL comes from the build environment only. There is no laptop default:
+// a bundle without it refuses the call instead of silently talking to nothing.
+const API = process.env.NEXT_PUBLIC_API_URL || ''
+
+// Fail before a fetch when the build has no API URL, so the message names the
+// real problem instead of showing a browser network error.
+function requireApi() {
+  if (!API) throw new Error('NEXT_PUBLIC_API_URL is not set. Configure it before building the app.')
+  return API
+}
 
 // A PDF build, a large CSV parse or a cold start legitimately takes longer than a
 // dashboard read. One 2.5s budget for every call aborted valid work and then
@@ -34,7 +41,7 @@ async function tryFetch(path, options) {
   try {
     const token = getToken()
     const headers = { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(rest.headers || {}) }
-    const res = await fetch(`${API}${path}`, { ...rest, headers, signal: controller.signal })
+    const res = await fetch(`${requireApi()}${path}`, { ...rest, headers, signal: controller.signal })
     clearTimeout(id)
     if (!res.ok) {
       // An expired or revoked token is detected here, once, for every caller:
@@ -91,7 +98,7 @@ export async function exportBsaPdf(payload = {}) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), LONG_TIMEOUT_MS)
   try {
-    const res = await fetch(`${API}/api/report/sec63-pdf`, {
+    const res = await fetch(`${requireApi()}/api/report/sec63-pdf`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify(payload),
@@ -131,7 +138,7 @@ export async function uploadForm(path, formData) {
   const timer = setTimeout(() => controller.abort(), LONG_TIMEOUT_MS)
   try {
     const token = getToken()
-    const res = await fetch(`${API}${path}`, {
+    const res = await fetch(`${requireApi()}${path}`, {
       method: 'POST',
       headers: token ? { Authorization: `Bearer ${token}` } : {},
       body: formData,
