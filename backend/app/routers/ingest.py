@@ -13,6 +13,7 @@ from ..access import claim_case
 from ..auth import machine_or_staff
 from ..config import MAX_UPLOAD_MB
 from ..db import EVIDENCE_DIR, SessionLocal, commit_case_event
+from ..evidence_types import INGEST_EVIDENCE_TYPES, type_allowed
 from ..models import EvidenceFile
 from ..net import client_ip as resolve_client_ip
 from ..store import CASES, add_audit, locked_case, utc_now
@@ -79,6 +80,66 @@ def _row_locator(line: int, is_xlsx: bool) -> str:
     return f"sheet 1 row {line}" if is_xlsx else f"line {line}"
 
 
+def _require_columns(df) -> None:
+    """Stop an import whose header does not match the schema this route maps.
+
+    A file with other column names used to import zero rows and report success.
+    """
+    columns = set(df.columns)
+    missing = []
+    if not ({"source_id", "source"} & columns):
+        missing.append("source_id or source")
+    if not ({"target_id", "target"} & columns):
+        missing.append("target_id or target")
+    if "amount" not in columns:
+        missing.append("amount")
+    if missing:
+        raise HTTPException(
+            status_code=400,
+            detail="File columns do not match the ingest schema; missing: " + ", ".join(missing),
+        )
+
+
+def _cell(row, *names) -> str:
+    """First non-empty cell among the accepted column names, as trimmed text."""
+    for name in names:
+        if name in row.index:
+            value = row.get(name)
+            if value is None:
+                continue
+            text = str(value).strip()
+            if text and text.lower() != "nan":
+                return text
+    return ""
+
+
+def _row_values(row, position: int, is_xlsx: bool) -> dict:
+    """Map one row to the graph fields, or stop with the row locator."""
+    locator = _row_locator(position, is_xlsx)
+    src = _cell(row, "source_id", "source")[:MAX_ID_LEN]
+    tgt = _cell(row, "target_id", "target")[:MAX_ID_LEN]
+    if not src:
+        raise HTTPException(status_code=400, detail=f"{locator}: source_id is empty")
+    if not tgt:
+        raise HTTPException(status_code=400, detail=f"{locator}: target_id is empty")
+    raw_amount = _cell(row, "amount")
+    try:
+        amt = float(raw_amount)
+    except ValueError:
+        raise HTTPException(status_code=400, detail=f"{locator}: amount is not a number: {raw_amount!r}")
+    return {
+        "locator": locator,
+        "src": src,
+        "stype": (_cell(row, "source_type") or "BankAccount")[:60],
+        "tgt": tgt,
+        "ttype": (_cell(row, "target_type") or "UPI")[:60],
+        "amt": amt,
+        "asset": (_cell(row, "asset") or "INR")[:20],
+        "ts": _cell(row, "timestamp")[:40],
+        "utr": _row_utr(row),
+    }
+
+
 def _row_utr(row) -> str:
     """The transaction reference the row itself carries.
 
@@ -142,6 +203,18 @@ async def ingest_batch(
     _assert_case_access(case_id, user)
     filename = file.filename or "ingest.csv"
     is_xlsx = filename.lower().endswith(".xlsx")
+    # The type comes from the bytes; this route accepts only CSV/XLSX text.
+    allowed, detected = type_allowed(content, filename, INGEST_EVIDENCE_TYPES)
+    if not allowed:
+        add_audit(
+            case_id,
+            user["email"],
+            user["role"],
+            "EVIDENCE_REJECTED",
+            f"type not allowed {filename} detected={detected}",
+            client_ip=_client_ip(request),
+        )
+        raise HTTPException(status_code=400, detail=f"File type not allowed on this route: detected {detected}")
 
     # Cheap pre-check before anything is written: a repeat upload must not leave
     # an evidence row behind. It is re-checked under the case lock below.
@@ -167,6 +240,11 @@ async def ingest_batch(
         raise HTTPException(status_code=400, detail="Could not parse the file as CSV or XLSX")
     if len(df) > MAX_EDGES_PER_CASE:
         raise HTTPException(status_code=413, detail="File has more rows than the case edge limit")
+    df.columns = [str(c).strip().lower() for c in df.columns]
+    _require_columns(df)
+    # Every row is checked before anything is stored, so a bad row rejects the
+    # whole file with its locator instead of vanishing from the import.
+    rows = [_row_values(r, position, is_xlsx) for position, (_, r) in enumerate(df.iterrows(), start=2)]
 
     # Bytes and their evidence row land before any graph row is built. A node
     # must never cite a file the server did not keep.
@@ -175,7 +253,7 @@ async def ingest_batch(
         id=str(uuid.uuid4()),
         case_id=case_id,
         filename=filename,
-        file_type=file.content_type,
+        file_type=detected,
         client_sha256=client_sha256,
         server_sha256=file_hash,
         storage_path=str(blob),
@@ -204,20 +282,15 @@ async def ingest_batch(
             )
             return IngestResult(status="duplicate", filename=filename, sha256=file_hash, rows=0)
 
-        for position, (_, r) in enumerate(df.iterrows(), start=2):
-            src = str(r.get("source_id", r.get("source", "")))[:MAX_ID_LEN]
-            stype = str(r.get("source_type", "BankAccount"))[:60]
-            tgt = str(r.get("target_id", r.get("target", "")))[:MAX_ID_LEN]
-            ttype = str(r.get("target_type", "UPI"))[:60]
-            try:
-                amt = float(str(r.get("amount", 0) or 0))
-            except (TypeError, ValueError):
-                continue
-            asset = str(r.get("asset", "INR"))[:20]
-            ts = str(r.get("timestamp", ""))[:40]
-            if not src or not tgt or src == "nan" or tgt == "nan":
-                continue
-            provenance = _provenance(evidence.id, _row_locator(position, is_xlsx), _row_utr(r))
+        for values in rows:
+            src = values["src"]
+            stype = values["stype"]
+            tgt = values["tgt"]
+            ttype = values["ttype"]
+            amt = values["amt"]
+            asset = values["asset"]
+            ts = values["ts"]
+            provenance = _provenance(evidence.id, values["locator"], values["utr"])
             if not any(n["id"] == src for n in case["nodes"]):
                 case["nodes"].append(
                     {
