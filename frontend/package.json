@@ -11,10 +11,10 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "autoprefixer": "^10.4.20",
+    "autoprefixer": "^10.7.1",
     "cytoscape": "^3.30.0",
     "cytoscape-cose-bilkent": "^4.1.0",
-    "lucide-react": "^0.439.0",
+    "lucide-react": "^0.577.0",
     "next": "15.5.29",
     "papaparse": "^5.7.1",
     "postcss": "^8.5.18",
