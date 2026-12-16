@@ -38,6 +38,74 @@ def neo4j_available():
         return False
 
 
+# Known graph labels: a label-less match could hit any node type in the store.
+NEO4J_MATCH_LABELS = ["Wallet", "Bank", "Exchange", "Bridge", "Mixer", "Victim"]
+NEO4J_HOP_CAP = 3
+
+
+def _node_id(node) -> str:
+    """Stable id for a Neo4j node: wallet address or bank account number."""
+    return str(node.get("address") or node.get("account_number") or getattr(node, "id", ""))
+
+
+def _neo4j_hops(driver, wallet_id: str, hop_limit: int = NEO4J_HOP_CAP) -> dict:
+    """Read both hop directions from Neo4j with labels, dedupe and null gaps.
+
+    Kept separate from the route so the record parser is testable with a fake
+    driver: no live Neo4j is required to prove the shape.
+    """
+    nodes: dict[str, dict] = {}
+    edges: list[dict] = []
+    seen_edges: set[str] = set()
+    matched_labels: set[str] = set()
+    with driver.session() as session:
+        queries = (
+            ("outbound", f"MATCH path = (start)-[r:SENDS_TO*1..{hop_limit}]->(downstream) WHERE (start.address = $w OR start.account_number = $w) AND any(lbl IN labels(start) WHERE lbl IN $labels) RETURN path LIMIT 500"),
+            ("inbound", f"MATCH path = (start)<-[r:SENDS_TO*1..{hop_limit}]-(upstream) WHERE (start.address = $w OR start.account_number = $w) AND any(lbl IN labels(start) WHERE lbl IN $labels) RETURN path LIMIT 500"),
+        )
+        for direction, cypher in queries:
+            for record in session.run(cypher, w=wallet_id, labels=NEO4J_MATCH_LABELS):
+                path = record["path"]
+                for node in path.nodes:
+                    nid = _node_id(node)
+                    labels = list(getattr(node, "labels", []) or [])
+                    if nid == wallet_id:
+                        matched_labels.update(labels)
+                    nodes[nid] = {
+                        "id": nid,
+                        "type": labels[0] if labels else "NODE",
+                        "label": node.get("name") or node.get("label") or nid,
+                    }
+                for rel in path.relationships:
+                    rid = str(rel.id)
+                    if rid in seen_edges:
+                        continue
+                    seen_edges.add(rid)
+                    edges.append(
+                        {
+                            "id": rid,
+                            "source": _node_id(rel.start_node),
+                            "target": _node_id(rel.end_node),
+                            "tx_hash": rel.get("tx_hash"),
+                            "amount": rel.get("amount"),
+                            "token": rel.get("token"),
+                            "timestamp": rel.get("timestamp"),
+                            # Missing chain proof is explicit null, never omitted.
+                            "block_number": rel.get("block_number"),
+                            "confirmations": rel.get("confirmations"),
+                            "direction": direction,
+                        }
+                    )
+    return {
+        "nodes": list(nodes.values()),
+        "edges": edges,
+        "source": "neo4j",
+        "hop_limit": hop_limit,
+        "inbound_hop_limit": hop_limit,
+        "matched_labels": sorted(matched_labels),
+    }
+
+
 @router.get("/api/hops/{wallet_id}")
 def hops(wallet_id: str, user=Depends(require_staff)):
     """Hops for one wallet, from Neo4j when live and stored exhibits otherwise."""
@@ -45,52 +113,7 @@ def hops(wallet_id: str, user=Depends(require_staff)):
     driver = _driver
     if USE_NEO4J and driver is not None and neo4j_available():
         try:
-            with driver.session() as session:
-                # Each direction has its own depth and row cap, so inbound funds
-                # are traced without letting outbound rows crowd them out.
-                outbound = session.run(
-                    "MATCH path = (start {address: $w})-[r:SENDS_TO*1..3]->(downstream) RETURN path LIMIT 500",
-                    w=wallet_id,
-                )
-                inbound = session.run(
-                    "MATCH path = (start {address: $w})<-[r:SENDS_TO*1..3]-(upstream) RETURN path LIMIT 500",
-                    w=wallet_id,
-                )
-                nodes, edges = {}, []
-                seen_edges: set[str] = set()
-                for direction, rows in (("outbound", outbound), ("inbound", inbound)):
-                    for record in rows:
-                        path = record["path"]
-                        for n in path.nodes:
-                            nid = n.get("address") or n.get("account_number") or str(n.id)
-                            ntype = list(n.labels)[0] if n.labels else "NODE"
-                            nodes[nid] = {"id": nid, "type": ntype, "label": n.get("name") or n.get("label") or nid}
-                        for r in path.relationships:
-                            rid = str(r.id)
-                            if rid in seen_edges:
-                                continue
-                            seen_edges.add(rid)
-                            edges.append(
-                                {
-                                    "id": rid,
-                                    "source": r.start_node.get("address") or r.start_node.get("account_number"),
-                                    "target": r.end_node.get("address") or r.end_node.get("account_number"),
-                                    "tx_hash": r.get("tx_hash"),
-                                    "amount": r.get("amount"),
-                                    "token": r.get("token"),
-                                    "timestamp": r.get("timestamp"),
-                                    "block_number": r.get("block_number"),
-                                    "confirmations": r.get("confirmations"),
-                                    "direction": direction,
-                                }
-                            )
-                result = {
-                    "nodes": list(nodes.values()),
-                    "edges": edges,
-                    "source": "neo4j",
-                    "hop_limit": 3,
-                    "inbound_hop_limit": 3,
-                }
+            result = _neo4j_hops(driver, wallet_id)
         except Exception:
             # Neo4j is optional here; the fallback is correct, a silent one is not.
             logger.warning("Neo4j hop read failed; answered from the stored case", exc_info=True)

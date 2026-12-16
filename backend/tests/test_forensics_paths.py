@@ -9,6 +9,7 @@ import pytest
 from app import onchain
 from app.graph_store import get_hops, risk
 from app.onchain import UNSCORED
+from app.routers.forensics import NEO4J_MATCH_LABELS, _neo4j_hops
 from app.store import CASES
 
 CASE_ID = "TEST-FORENSICS-PATHS"
@@ -71,6 +72,85 @@ def test_risk_no_data_is_unscored_not_zero():
     assert result["overall_score"] is None
     assert result["risk_level"] == "UNSCORED"
     assert "not in any stored case graph" in result["reason"]
+
+
+class _FakeNode:
+    def __init__(self, nid, labels, address=None, account_number=None, name=None):
+        self.id = nid
+        self.labels = labels
+        self._values = {"address": address, "account_number": account_number, "name": name}
+
+    def get(self, key):
+        return self._values.get(key)
+
+
+class _FakeRel:
+    def __init__(self, rid, start, end, **values):
+        self.id = rid
+        self.start_node = start
+        self.end_node = end
+        self._values = values
+
+    def get(self, key):
+        return self._values.get(key)
+
+
+class _FakePath:
+    def __init__(self, nodes, relationships):
+        self.nodes = nodes
+        self.relationships = relationships
+
+
+class _FakeSession:
+    def __init__(self, rows):
+        self.rows = rows
+        self.queries = []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def run(self, cypher, **params):
+        self.queries.append((cypher, params))
+        return self.rows.pop(0)
+
+
+class _FakeDriver:
+    def __init__(self, rows):
+        self.session_obj = _FakeSession(rows)
+
+    def session(self):
+        return self.session_obj
+
+
+def test_neo4j_hops_label_dedupe_and_explicit_null_block_data():
+    wallet = _FakeNode(1, ["Wallet"], address="W1", name="Wallet One")
+    bank = _FakeNode(2, ["Bank"], account_number="B1")
+    peer = _FakeNode(3, ["Exchange"], address="E1", name="Exchange One")
+    rel = _FakeRel(10, wallet, bank, tx_hash="tx1", amount=50, token="INR", timestamp="2026-01-01T00:00:00Z")
+    rel2 = _FakeRel(11, peer, wallet, tx_hash="tx2", amount=25, token="INR")
+    outbound_rows = [{"path": _FakePath([wallet, bank], [rel])}, {"path": _FakePath([wallet, bank], [rel])}]
+    inbound_rows = [{"path": _FakePath([wallet, peer], [rel2])}]
+    driver = _FakeDriver([outbound_rows, inbound_rows])
+
+    result = _neo4j_hops(driver, "W1", hop_limit=3)
+
+    assert result["source"] == "neo4j"
+    assert result["matched_labels"] == ["Wallet"]
+    assert [edge["id"] for edge in result["edges"]] == ["10", "11"]
+    assert result["edges"][0]["direction"] == "outbound"
+    assert result["edges"][1]["direction"] == "inbound"
+    for edge in result["edges"]:
+        assert "block_number" in edge and edge["block_number"] is None
+        assert "confirmations" in edge and edge["confirmations"] is None
+    assert result["hop_limit"] == 3 and result["inbound_hop_limit"] == 3
+    assert result["nodes"][0]["type"] == "Wallet"
+    queries = driver.session_obj.queries
+    assert len(queries) == 2
+    assert all("SENDS_TO*1..3" in cypher for cypher, _params in queries)
+    assert all(params["labels"] == NEO4J_MATCH_LABELS for _cypher, params in queries)
 
 
 def test_risk_without_a_live_feed_is_unscored(stored_case, monkeypatch):
