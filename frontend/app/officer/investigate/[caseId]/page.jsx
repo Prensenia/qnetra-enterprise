@@ -371,7 +371,7 @@ export default function InvestigatePage() {
           <Card title="P2P / Fiat-Crypto Correlation (hypothesis only)">
             <CorrelationPanel caseId={caseId} />
           </Card>
-          <TimelineOrgan edges={view.edges} onNodeSelect={setSelected} />
+          <TimelineOrgan edges={view.edges} nodes={view.nodes} onNodeSelect={setSelected} />
           <AssistiveCoPilot caseId={caseId} nodes={view.nodes} edges={view.edges} />
         </aside>
       </div>

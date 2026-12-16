@@ -1,68 +1,129 @@
 'use client'
 import { useState } from 'react'
 
-export default function TimelineOrgan({ edges = [], onNodeSelect }) {
+// Why: a hop list is not a timeline. This merges every dated graph artefact
+// (hops and entities) and keeps the exhibit provenance on each row.
+function eventTime(event) {
+  const parsed = Date.parse(event?.timestamp)
+  return Number.isFinite(parsed) ? parsed : null
+}
+
+// Why: every row needs an explicit provenance block, and a missing status is
+// alleged, never "confirmed".
+function provenanceOf(item) {
+  return {
+    evidenceId: item?.evidence_id || '',
+    sourceLocator: item?.source_locator || '',
+    status: item?.verification_status || item?.evidence_type || 'alleged',
+    confidence: item?.confidence,
+  }
+}
+
+// Why: edges and nodes become one event shape so one sort and one filter
+// decide the order an examiner reads.
+function buildEvents(edges, nodes) {
+  const hopEvents = edges.map((edge, index) => ({
+    id: `hop-${edge.id || index}`,
+    kind: 'hop',
+    timestamp: edge.timestamp || '',
+    source: edge.source,
+    target: edge.target,
+    amount: edge.amount,
+    asset: edge.asset || edge.token || '',
+    direction: edge.direction || 'outbound',
+    provenance: provenanceOf(edge),
+    selectId: edge.source,
+  }))
+  const entityEvents = nodes
+    .filter(node => node && node.timestamp)
+    .map((node, index) => ({
+      id: `entity-${node.id || index}`,
+      kind: 'entity',
+      timestamp: node.timestamp || '',
+      source: node.id,
+      target: node.label || node.id,
+      amount: node.amount_inr ?? node.amount_usdt,
+      asset: node.amount_inr != null ? 'INR' : node.amount_usdt != null ? 'USDT' : '',
+      nodeType: node.type || 'NODE',
+      provenance: provenanceOf(node),
+      selectId: node.id,
+    }))
+  return [...hopEvents, ...entityEvents].slice().sort((a, b) => {
+    const ta = eventTime(a)
+    const tb = eventTime(b)
+    if (ta === null && tb === null) return 0
+    if (ta === null) return 1
+    if (tb === null) return -1
+    return ta - tb
+  })
+}
+
+// Why: keeps the screen readable when a case has many artefact rows.
+function matchesFilter(event, filter) {
+  if (filter === 'ALL') return true
+  if (filter === 'ENTITY') return event.kind === 'entity'
+  const isCrypto = String(event.asset || '').toUpperCase() !== 'INR'
+  if (filter === 'BANK') return event.kind === 'hop' && !isCrypto
+  if (filter === 'CRYPTO') return event.kind === 'hop' && isCrypto
+  return true
+}
+
+// Why: elapsed time is only meaningful when both rows carry a readable time.
+function secondsBetween(a, b) {
+  const t1 = eventTime(a)
+  const t2 = eventTime(b)
+  if (t1 === null || t2 === null) return null
+  return Math.max(0, Math.round((t2 - t1) / 1000))
+}
+
+// Why: one UTC label per row makes the displayed order checkable, while the
+// stored timestamp stays visible as the original exhibit value.
+function utcLabel(event) {
+  const time = eventTime(event)
+  return time === null ? 'time not parseable' : new Date(time).toISOString()
+}
+
+export default function TimelineOrgan({ edges = [], nodes = [], onNodeSelect }) {
   const [selected, setSelected] = useState(null)
   const [filter, setFilter] = useState('ALL')
-
-  // Graph edges carry an asset, not a type: INR hops are bank/UPI, anything
-  // else (USDT etc.) is a crypto hop.
-  const isCrypto = e => String(e.asset || '').toUpperCase() !== 'INR'
-  const filtered = edges
-    .filter(e => {
-      if (filter === 'ALL') return true
-      if (filter === 'BANK') return !isCrypto(e)
-      if (filter === 'CRYPTO') return isCrypto(e)
-      return true
-    })
-    // A timeline that never sorts is not a timeline: the seeded and ingested
-    // edges arrive in insertion order. Parse first, then sort; a hop with no
-    // readable timestamp keeps its relative place at the end.
-    .slice()
-    .sort((a, b) => {
-      const ta = Date.parse(a?.timestamp), tb = Date.parse(b?.timestamp)
-      if (!Number.isFinite(ta) && !Number.isFinite(tb)) return 0
-      if (!Number.isFinite(ta)) return 1
-      if (!Number.isFinite(tb)) return -1
-      return ta - tb
-    })
-  const secondsBetween = (a, b) => {
-    const t1 = Date.parse(a?.timestamp), t2 = Date.parse(b?.timestamp)
-    if (!Number.isFinite(t1) || !Number.isFinite(t2)) return null
-    return Math.max(0, Math.round((t2 - t1) / 1000))
-  }
+  const events = buildEvents(edges, nodes)
+  const filtered = events.filter(event => matchesFilter(event, filter))
 
   return (
     <div className="space-y-3 text-xs">
       <div className="flex items-center justify-between mb-2">
-        <div className="text-sm font-bold text-cyan">Chronological Timeline</div>
+        <div className="text-sm font-bold text-cyan">Merged Artefact Timeline</div>
         <select value={filter} onChange={e => setFilter(e.target.value)} className="bg-obsidian border border-edge rounded text-xs px-1">
           <option value="ALL">All Events</option>
           <option value="BANK">Bank Hops</option>
           <option value="CRYPTO">Crypto Hops</option>
+          <option value="ENTITY">Entity Records</option>
         </select>
       </div>
-      {filtered.map((e, i) => (
-        <div key={e.id || i} className={`border-l-2 pl-3 pb-3 cursor-pointer transition-colors ${selected === i ? 'border-cyan bg-cyan/5' : 'border-slate-600 hover:border-slate-400'}`} onClick={() => { setSelected(i); onNodeSelect && onNodeSelect(e.source) }}>
+      {filtered.map((event, i) => (
+        <div key={event.id} className={`border-l-2 pl-3 pb-3 cursor-pointer transition-colors ${selected === event.id ? 'border-cyan bg-cyan/5' : 'border-slate-600 hover:border-slate-400'}`} onClick={() => { setSelected(event.id); onNodeSelect && onNodeSelect(event.selectId) }}>
           <div className="flex items-center gap-2 flex-wrap">
-            <span className={`px-2 py-0.5 rounded text-xs font-bold ${isCrypto(e) ? 'bg-red-900 text-red-300' : 'bg-blue-900 text-blue-300'}`}>
-              {isCrypto(e) ? 'CRYPTO' : 'BANK'}
+            <span className={`px-2 py-0.5 rounded text-xs font-bold ${event.kind === 'entity' ? 'bg-slate-700 text-slate-200' : String(event.asset || '').toUpperCase() === 'INR' ? 'bg-blue-900 text-blue-300' : 'bg-red-900 text-red-300'}`}>
+              {event.kind === 'entity' ? 'ENTITY' : String(event.asset || '').toUpperCase() === 'INR' ? 'BANK' : 'CRYPTO'}
             </span>
-            <span className="text-slate-300 font-medium">{e.source} → {e.target}</span>
-            {i > 0 && secondsBetween(filtered[i - 1], e) !== null && <span className="text-amber-400 text-xs">[+{secondsBetween(filtered[i - 1], e)} sec]</span>}
+            {event.kind === 'hop' && event.direction === 'inbound' && <span className="text-slate-400">inbound</span>}
+            <span className="text-slate-300 font-medium">{event.source} → {event.target}</span>
+            {i > 0 && secondsBetween(filtered[i - 1], event) !== null && <span className="text-amber-400 text-xs">[+{secondsBetween(filtered[i - 1], event)} sec]</span>}
           </div>
           <div className="text-slate-400 mt-1">
-            {e.amount} {e.asset} • {e.timestamp}
+            {event.kind === 'entity' ? `${event.nodeType} • ${event.amount ?? 'amount not recorded'} ${event.asset}` : `${event.amount} ${event.asset}`} • {event.timestamp || 'timestamp not recorded'} • UTC {utcLabel(event)}
           </div>
-          {i > 0 && secondsBetween(filtered[i - 1], e) !== null && <div className="text-xs text-slate-400 mt-1">Elapsed from previous hop: {secondsBetween(filtered[i - 1], e)} seconds</div>}
-          <div className="text-xs text-slate-400 mt-1">Evidence: {e.evidence_type || 'confirmed'} • Hop #{i + 1}</div>
+          <div className="text-xs text-slate-400 mt-1">
+            Provenance: {event.provenance.evidenceId || 'no stored exhibit'} • {event.provenance.sourceLocator || 'no source locator'} • {event.provenance.status}
+            {event.provenance.confidence != null ? ` • confidence ${event.provenance.confidence}` : ''}
+          </div>
         </div>
       ))}
       {filtered.length === 0 && <div className="text-slate-400 text-center py-4">No timeline events</div>}
       <div className="text-xs text-slate-400 pt-2 border-t border-edge">
-        Total hops: {edges.length} • Last event: {edges.length ? edges[edges.length - 1].timestamp : 'N/A'}
+        Total events: {events.length} ({edges.length} hops, {events.length - edges.length} entities) • Showing: {filtered.length}
       </div>
-      <div className="text-xs text-slate-400">Timestamps are IST; elapsed time is computed between adjacent hops.</div>
+      <div className="text-xs text-slate-400">Rows are merged from hops and entity records, sorted by parsed time. Each row names its exhibit and locator.</div>
     </div>
   )
 }
