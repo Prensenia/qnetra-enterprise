@@ -181,7 +181,8 @@ class AuditLogRow(Base):
     action = Column(String)
     details = Column(Text)
     timestamp_utc = Column(String, index=True)
-    payload_sha256 = Column(String)
+    # Not nullable: an audit row without its digest cannot be verified.
+    payload_sha256 = Column(String, nullable=False)
     prev_hash = Column(String)
     # "hmac" for the keyed digest this writer produces, "sha256" for a row from
     # before the key existed. The verifier reads this instead of guessing.
