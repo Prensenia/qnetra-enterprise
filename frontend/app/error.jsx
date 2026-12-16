@@ -1,5 +1,6 @@
 'use client'
 
+/** @param {{ error: Error & { digest?: string }, reset: () => void }} props */
 export default function Error({ error, reset }) {
   // A render error must show the cause and a way back, not a blank page. The
   // message is the server's or the client's own; it is never replaced by demo data.

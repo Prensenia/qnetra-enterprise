@@ -10,6 +10,10 @@ const DEMO_TOKEN = 'qnetra-demo-session-token'
 // A demo session is a deliberate build choice, never a guess made from a timeout.
 const DEMO_ALLOWED = process.env.NEXT_PUBLIC_DEMO_MODE === '1'
 
+/**
+ * @typedef {{ role: string, displayRole: string, name: string, password: string, redirect: string }} DemoAccount
+ */
+/** @type {Record<string, DemoAccount>} */
 const DEMO_ACCOUNTS = {
   'admin@cybernautics.in': { role: 'officer', displayRole: 'Lead Investigator', name: 'IO Pranshu Joshi', password: 'Admin@123', redirect: '/officer/dashboard' },
   'auditor@cybernautics.in': { role: 'officer', displayRole: 'Auditor', name: 'Compliance Auditor', password: 'Auditor@123', redirect: '/officer/dashboard' },
@@ -18,6 +22,7 @@ const DEMO_ACCOUNTS = {
 
 // The backend is unreachable in demo mode, so the session is never validated
 // server-side; these keys only satisfy the client-side session guards.
+/** @param {string} email @param {DemoAccount} demo */
 function persistDemoSession(email, demo) {
   sessionSet('qnetra_token', DEMO_TOKEN)
   sessionSet('qnetra_user', JSON.stringify({ email, role: demo.role, name: demo.name }))
@@ -51,6 +56,7 @@ export default function LoginPage() {
   // behind them stops scrolling.
   useEffect(() => {
     if (!briefOpen) return
+    /** @param {KeyboardEvent} e */
     const onKey = e => { if (e.key === 'Escape') setBriefOpen(false) }
     window.addEventListener('keydown', onKey)
     const prev = document.body.style.overflow
@@ -58,6 +64,7 @@ export default function LoginPage() {
     return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = prev }
   }, [briefOpen])
 
+  /** @param {DemoAccount} demo @param {string} normalizedEmail */
   function signInDemo(demo, normalizedEmail) {
     persistDemoSession(normalizedEmail, demo)
     toast.success('Signed in')
@@ -67,6 +74,7 @@ export default function LoginPage() {
   // The backend exposes the login route under /api/v1/auth; try the bare
   // /api/auth path first (as documented), then the versioned one, and only
   // fall back to a demo session if the host is unreachable at all.
+  /** @param {string} body */
   async function attemptLogin(body) {
     try {
       // No short timeout: a Fly.io cold start is slow but alive, and treating it
@@ -78,6 +86,7 @@ export default function LoginPage() {
     }
   }
 
+  /** @param {import('react').FormEvent} e */
   async function login(e) {
     e.preventDefault()
     if (pending) return
@@ -116,6 +125,7 @@ export default function LoginPage() {
     }
   }
 
+  /** @param {import('react').FormEvent} e */
   async function register(e) {
     e.preventDefault()
     // The API only ever creates Citizen accounts from a public form. Saying so is
@@ -134,7 +144,7 @@ export default function LoginPage() {
       if (res.role === 'Citizen') router.push('/citizen/helpdesk')
       else router.push('/officer/dashboard')
     } catch (err) {
-      let detail = String(err?.message || '').trim()
+      let detail = String(err instanceof Error ? err.message : err || '').trim()
       try { detail = JSON.parse(detail).detail || detail } catch {}
       toast.error(detail ? `Registration failed — ${String(detail).slice(0, 120)}` : 'Registration failed')
     }

@@ -11,10 +11,10 @@ export default function CaseSubmitted() {
   // Digest of the file the helpdesk uploaded for this case, as the server
   // recorded it. There is no case-metadata hash any more: a receipt that certifies
   // something other than the file is not evidence.
-  const [fileReceipt, setFileReceipt] = useState(null)
+  const [fileReceipt, setFileReceipt] = useState(/** @type {{ sha256: string, filename?: string } | null} */ (null))
   const [ts, setTs] = useState('')
   const [lang, setLang] = useState('en')
-  const [record, setRecord] = useState(null)
+  const [record, setRecord] = useState(/** @type {{ victim_bank?: string, complainant?: { bank?: string }, created_at_ist?: string, created_at?: string } | null} */ (null))
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -40,7 +40,7 @@ export default function CaseSubmitted() {
           if (!cancelled) setFileReceipt(saved?.sha256 ? saved : null)
         } catch {}
       })
-      .catch(err => { if (!cancelled) setError(String(err?.message || err).slice(0, 140)) })
+      .catch(err => { if (!cancelled) setError(String(err instanceof Error ? err.message : err).slice(0, 140)) })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
   }, [caseId])

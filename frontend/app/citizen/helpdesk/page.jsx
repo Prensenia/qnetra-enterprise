@@ -16,6 +16,19 @@ import Button from '../../../components/ui/Button'
 import Field from '../../../components/ui/Field'
 import Narrator from '../../../components/Narrator'
 
+/**
+ * @typedef {{ scam_type: string, incident_time: string, narrative: string, victim_bank: string, victim_upi: string, suspect_upi: string, suspect_wallet: string, exchange: string, amount_inr: string, utrs: string[], time_approx: string, complainant_name: string, mobile: string, city: string, ncrp_id: string }} HelpdeskForm
+ * @typedef {{ role: string, text: string }} HelpdeskMessage
+ * @typedef {{ name: string, size: number, type: string }} AttachedFile
+ */
+
+/** @param {unknown} err @returns {{ message: string, status?: number }} */
+function errorInfo(err) {
+  /** @type {{ message?: string, status?: number }} */
+  const e = err && typeof err === 'object' ? /** @type {{ message?: string, status?: number }} */ (err) : {}
+  return { message: String(e.message || err || ''), status: typeof e.status === 'number' ? e.status : undefined }
+}
+
 const DEMO_FORM = {
   // Every field the form binds must exist here: a missing key turned a
   // controlled input into an uncontrolled one when the demo preset loaded.
@@ -76,15 +89,15 @@ export default function CitizenHelpdesk() {
     try { localStorage.setItem('qnetra_lang', lang) } catch {}
     window.dispatchEvent(new Event('qnetra-lang'))
   }, [lang])
-  const [form, setForm] = useState({ scam_type: 'UPI / QR Fraud', incident_time: '', narrative: '', victim_bank: '', victim_upi: '', suspect_upi: '', suspect_wallet: '', exchange: '', amount_inr: '', utrs: [''], time_approx: '', complainant_name: '', mobile: '', city: '', ncrp_id: '' })
+  const [form, setForm] = useState(/** @type {HelpdeskForm} */ ({ scam_type: 'UPI / QR Fraud', incident_time: '', narrative: '', victim_bank: '', victim_upi: '', suspect_upi: '', suspect_wallet: '', exchange: '', amount_inr: '', utrs: [''], time_approx: '', complainant_name: '', mobile: '', city: '', ncrp_id: '' }))
   // One message per rejected field. A blank submit marks the inputs instead of
   // doing nothing; the same map drives aria-describedby on each control.
   const [errors, setErrors] = useState(/** @type {Record<string, string>} */ ({}))
-  const ocrInputRef = useRef(null)
-  const evidenceInputRef = useRef(null)
-  const [files, setFiles] = useState([])
-  const [fileObjects, setFileObjects] = useState([])
-  const [messages, setMessages] = useState([])
+  const ocrInputRef = useRef(/** @type {HTMLInputElement | null} */ (null))
+  const evidenceInputRef = useRef(/** @type {HTMLInputElement | null} */ (null))
+  const [files, setFiles] = useState(/** @type {AttachedFile[]} */ ([]))
+  const [fileObjects, setFileObjects] = useState(/** @type {File[]} */ ([]))
+  const [messages, setMessages] = useState(/** @type {HelpdeskMessage[]} */ ([]))
   const [smsText, setSmsText] = useState('')
   const [ncrpId, setNcrpId] = useState('')
   const [submitError, setSubmitError] = useState('')
@@ -175,6 +188,7 @@ export default function CitizenHelpdesk() {
     setForm(newForm)
   }
 
+  /** @param {File | null | undefined} file */
   async function handleOcrFile(file) {
     if (!file) return
     setOcrLoading(true)
@@ -204,6 +218,7 @@ export default function CitizenHelpdesk() {
     }
   }
 
+  /** @param {File[]} fs */
   function handleFiles(fs) {
     const mapped = fs.map(f => ({ name: f.name, size: f.size, type: f.type }))
     setFiles(prev => [...prev, ...mapped])
@@ -219,6 +234,7 @@ export default function CitizenHelpdesk() {
   function validate(keys) {
     /** @type {Record<string, string>} */
     const nextErrors = {}
+    /** @param {unknown} value */
     const has = value => String(value || '').trim().length > 0
     if (keys.includes('complainant_name') && !has(form.complainant_name)) nextErrors.complainant_name = 'Enter your full name.'
     if (keys.includes('mobile') && !/^\d{10}$/.test(String(form.mobile || '').replace(/\D/g, ''))) nextErrors.mobile = 'Enter a 10-digit mobile number.'
@@ -262,10 +278,11 @@ export default function CitizenHelpdesk() {
       } catch (uploadErr) {
         // 400 TAMPER_DETECTED is the only case that is a tamper claim; every
         // other status is reported as itself.
-        const tampered = uploadErr?.status === 400 && String(uploadErr.message || '').includes('TAMPER_DETECTED')
+        const info = errorInfo(uploadErr)
+        const tampered = info.status === 400 && info.message.includes('TAMPER_DETECTED')
         toast.error(tampered
           ? `Evidence rejected — the digest of ${files[i].name} did not match on the server`
-          : `Case saved, but evidence upload failed (${uploadErr?.status || 'network'}) — retry from My Cases`)
+          : `Case saved, but evidence upload failed (${info.status || 'network'}) — retry from My Cases`)
       }
     }
     return receiptFiles
@@ -279,6 +296,7 @@ export default function CitizenHelpdesk() {
     try {
       // Hash every attachment on the device first: the same digest then travels
       // with the complaint whether it reaches FastAPI or is kept offline.
+      /** @type {{ name: string, size: number, sha256: string }[]} */
       const evidence = []
       for (const f of fileObjects) {
         evidence.push({ name: f.name, size: f.size, sha256: await computeSha256Hex(f) })
@@ -330,7 +348,7 @@ export default function CitizenHelpdesk() {
       router.push(`/citizen/case-submitted/${res.case_id}`)
     } catch (err) {
       // Surface the server's reason (validation, auth) instead of a dead end.
-      let detail = String(err?.message || '').trim()
+      let detail = errorInfo(err).message.trim()
       try { detail = JSON.parse(detail).detail || detail } catch {}
       setSubmitError(detail && detail !== 'Submission failed'
         ? String(detail).slice(0, 160)
@@ -341,12 +359,14 @@ export default function CitizenHelpdesk() {
     }
   }
 
+  /** @param {'suspect_upi' | 'suspect_wallet' | 'exchange' | 'utrs'} field @param {string | string[]} value */
   function setUnknown(field, value) {
-    setForm({ ...form, [field]: value })
+    setForm(/** @type {HelpdeskForm} */ ({ ...form, [field]: value }))
   }
 
   function setNow() {
     const now = new Date()
+    /** @param {number} n */
     const pad = n => String(n).padStart(2,'0')
     const val = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`
     setForm({ ...form, incident_time: val })

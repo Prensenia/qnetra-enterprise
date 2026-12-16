@@ -24,7 +24,7 @@ import { A11Y_EVENT, readA11y, toggleA11y } from '../lib/a11y'
 
 /**
  * @typedef {{ role: string, text: string, content?: string }} ChatMessage
- * @typedef {{ scam_type: string, incident_time: string, narrative: string, victim_bank: string, victim_upi: string, suspect_upi: string, suspect_wallet: string, exchange: string, amount_inr: string, utrs: string[], time_approx: string, complainant_name: string, mobile: string, city: string, ncrp_id: string, utr?: string }} CitizenForm
+ * @typedef {{ scam_type: string, incident_time: string, narrative: string, victim_bank: string, victim_upi: string, suspect_upi: string, suspect_wallet: string, exchange: string, amount_inr: string, utrs: string[], time_approx: string, complainant_name: string, mobile: string, city: string, ncrp_id: string }} CitizenForm
  */
 
 /**
@@ -44,7 +44,7 @@ function fallbackReply(msg, form, lang, history = []) {
   else if (m.includes('helpful') || m.includes('how') || m.includes('work') || m.includes('what will')) reply = 'Q-Netra helps freeze funds during the Golden Hour by structuring your UTR and bank trail for 1930 / CFCFRMS and auto-dispatching BNSS Sec 94 notices to banks and exchanges. Please share your bank name or amount lost next.'
   else if (!form.victim_bank) reply += ' First, which bank or UPI app did you use, and roughly how much money was lost?'
   else if (!form.narrative) reply += ' Can you briefly describe how the scam happened?'
-  else if (!form.utr && !form.suspect_upi) reply += ' Do you have the 12-digit UTR or suspect UPI/wallet? If not, type I don\'t know.'
+  else if (!(form.utrs && form.utrs[0]) && !form.suspect_upi) reply += ' Do you have the 12-digit UTR or suspect UPI/wallet? If not, type I don\'t know.'
   else reply += ' I have captured details. Please review and submit.'
   const lastBot = [...history].reverse().find(h => h.role === 'assistant')?.content
   if (lastBot && reply === lastBot) reply = 'Let us continue. ' + reply

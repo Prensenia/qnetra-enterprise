@@ -64,7 +64,7 @@ export function normalizeBank(value) {
 }
 
 /**
- * @param {string} name
+ * @param {string | null | undefined} name
  * @returns {{ name: string, numbers: string[] } | null}
  */
 export function lookupBank(name) {

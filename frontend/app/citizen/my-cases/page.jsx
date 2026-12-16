@@ -4,8 +4,10 @@ import { api } from '../../../lib/api'
 import ErrorBanner from '../../../components/ErrorBanner'
 import { toast } from 'sonner'
 
+/** @typedef {{ case_id: string, complainant?: { name?: string }, amount_inr?: number | string, scam_type?: string, description?: string, ncrp_id?: string }} CitizenCase */
+
 export default function MyCases() {
-  const [cases, setCases] = useState([])
+  const [cases, setCases] = useState(/** @type {CitizenCase[]} */ ([]))
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
 
@@ -16,7 +18,7 @@ export default function MyCases() {
       .then(rows => setCases(Array.isArray(rows) ? rows : []))
       .catch(err => {
         setCases([])
-        setError(String(err?.message || err).slice(0, 160))
+        setError(String(err instanceof Error ? err.message : err).slice(0, 160))
       })
       .finally(() => setLoading(false))
   }
@@ -31,6 +33,7 @@ export default function MyCases() {
 
   // The packet is a real document: the button used to toast a success message
   // and produce nothing.
+  /** @param {CitizenCase} c */
   function downloadRestorationPacket(c) {
     const text = `APPLICATION FOR RESTORATION OF PROPERTY
 Section 107 BNSS 2023

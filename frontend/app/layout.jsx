@@ -9,6 +9,7 @@ export const metadata = {
   description: 'Cybercrime & Financial Forensics Suite',
 }
 
+/** @param {{ children: import('react').ReactNode }} props */
 export default function RootLayout({ children }) {
   return (
     <html lang="en" dir="ltr">
