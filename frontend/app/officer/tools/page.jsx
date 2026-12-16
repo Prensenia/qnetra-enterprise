@@ -16,6 +16,15 @@ const SAMPLE_CSV = `utr,amount,timestamp,bank_name,upi_id
 420192830196,15000,2026-09-08T10:33:02+05:30,ICICI Bank,victim@okicici
 `
 
+/**
+ * @typedef {{ row: number, utr: string, amount: number | null, when: string, bank: string, ist: string | null, ok: boolean, reason: string }} ValidatedRow
+ * @typedef {{ score?: number, risk_level?: string, score_breakdown?: Record<string, unknown>, rule_points?: Array<{ rule?: string, description?: string, points?: number | string }>, totals?: Record<string, unknown>, score_basis?: string }} RiskResult
+ * @typedef {{ edges?: Array<{ id?: string, verification_status?: string, evidence_id?: string, hop?: number }> }} HopData
+ * @typedef {{ case_id: string, title?: string, scam_type?: string }} CaseOption
+ * @typedef {{ file: string, sha256: string, headerRow?: number, accepted: ValidatedRow[], rejected: ValidatedRow[], total?: number, error: string, serverSha?: string, serverRows?: number }} IngestReport
+ */
+
+/** @param {unknown} value @returns {string} */
 const key = value => String(value || '').toLowerCase().replace(/[^a-z]/g, '')
 
 const COLUMNS = {
@@ -25,6 +34,7 @@ const COLUMNS = {
   bank: ['bankname', 'bank', 'sourcebank', 'sourcename'],
 }
 
+/** @param {Record<string, unknown> | null | undefined} row @param {string[]} aliases @returns {string} */
 function pick(row, aliases) {
   const wanted = new Set(aliases)
   for (const [column, value] of Object.entries(row || {})) {
@@ -39,6 +49,7 @@ function pick(row, aliases) {
 // Bank statements often open with account metadata and blank lines. Find the
 // header row by looking for a line that mentions both a UTR-ish column and an
 // amount column, then parse from there.
+/** @param {string[]} lines @returns {number} */
 function findHeaderRow(lines) {
   for (let i = 0; i < Math.min(lines.length, 40); i++) {
     const lower = lines[i].toLowerCase()
@@ -49,7 +60,9 @@ function findHeaderRow(lines) {
   return -1
 }
 
+/** @param {Record<string, unknown>} row @param {number} index @returns {ValidatedRow} */
 function validateRow(row, index) {
+  /** @type {string[]} */
   const reasons = []
   const utr = pick(row, COLUMNS.utr)
   const amountRaw = pick(row, COLUMNS.amount).replace(/[₹,\s]/g, '')
@@ -89,8 +102,8 @@ function validateRow(row, index) {
 
 function RiskScorer() {
   const [wallet, setWallet] = useState('')
-  const [result, setResult] = useState(null)
-  const [hops, setHops] = useState(null)
+  const [result, setResult] = useState(/** @type {RiskResult | null} */ (null))
+  const [hops, setHops] = useState(/** @type {HopData | null} */ (null))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -108,7 +121,7 @@ function RiskScorer() {
     } catch (err) {
       setResult(null)
       setHops(null)
-      setError(String(err?.message || err).slice(0, 160))
+      setError(String(err instanceof Error ? err.message : err).slice(0, 160))
     } finally {
       setBusy(false)
     }
@@ -116,7 +129,7 @@ function RiskScorer() {
 
   const scored = typeof result?.score === 'number'
   const breakdown = result?.score_breakdown || {}
-  const rulePoints = Array.isArray(result?.rule_points) ? result.rule_points : []
+  const rulePoints = result && Array.isArray(result.rule_points) ? result.rule_points : []
   const totals = result?.totals || {}
 
   return (
@@ -162,13 +175,13 @@ function RiskScorer() {
               </div>
             ))}
           </div>
-          {hops?.edges?.length > 0 && (
+          {hopEdges.length > 0 && (
             <div className="text-xs">
               <div className="font-bold text-slate-300 mb-1">Traced hops (server)</div>
               <table className="w-full">
                 <thead><tr className="text-slate-400 text-left"><th className="py-1">Edge</th><th>Status</th><th>Exhibit</th><th>Hop</th></tr></thead>
                 <tbody className="[&>tr>td]:py-1 [&>tr]:border-t [&>tr]:border-edge">
-                  {hops.edges.slice(0, 10).map(edge => (
+                  {hopEdges.slice(0, 10).map(edge => (
                     <tr key={edge.id}>
                       <td className="font-mono text-slate-300">{String(edge.id).slice(0, 10)}</td>
                       <td className={edge.verification_status === 'confirmed' ? 'text-emerald-300' : 'text-amber-300'}>{edge.verification_status || 'alleged'}</td>
@@ -187,13 +200,13 @@ function RiskScorer() {
 }
 
 export default function OfficerTools() {
-  const [cases, setCases] = useState([])
+  const [cases, setCases] = useState(/** @type {CaseOption[]} */ ([]))
   const [caseId, setCaseId] = useState('')
   const [manualCase, setManualCase] = useState('')
   const [uploading, setUploading] = useState(false)
-  const [report, setReport] = useState(null)
+  const [report, setReport] = useState(/** @type {IngestReport | null} */ (null))
   const [uploadError, setUploadError] = useState('')
-  const lastFile = useRef(null)
+  const lastFile = useRef(/** @type {File | null} */ (null))
   const chosenCase = caseId || manualCase.trim()
 
   useEffect(() => {
@@ -204,6 +217,7 @@ export default function OfficerTools() {
     return () => { cancelled = true }
   }, [])
 
+  /** @param {File | null | undefined} file */
   async function uploadFile(file) {
     if (!file) return
     if (!chosenCase) {
@@ -246,14 +260,15 @@ export default function OfficerTools() {
       setReport(prev => prev && ({ ...prev, serverSha: recorded.sha256 || '', serverRows: recorded.rows }))
       toast.success(`${accepted.length} rows accepted, ${rejected.length} rejected — ${recorded.rows} hop(s) stored`)
     } catch (err) {
-      setUploadError(String(err?.message || err).slice(0, 160))
+      setUploadError(String(err instanceof Error ? err.message : err).slice(0, 160))
     } finally {
       setUploading(false)
     }
   }
 
+  /** @param {import('react').ChangeEvent<HTMLInputElement>} e */
   async function upload(e) {
-    const file = e.target.files[0]
+    const file = e.target.files?.[0] || null
     lastFile.current = file || null
     await uploadFile(file)
     e.target.value = ''
@@ -277,7 +292,7 @@ export default function OfficerTools() {
       })
       toast.success(res.received ? 'Webhook event recorded in the server ledger' : 'Duplicate event — nothing added')
     } catch (err) {
-      toast.error(`Webhook rejected — ${String(err?.message || err).slice(0, 100)}`)
+      toast.error(`Webhook rejected — ${String(err instanceof Error ? err.message : err).slice(0, 100)}`)
     }
   }
 
