@@ -95,7 +95,7 @@ function utcLabel(event) {
   return time === null ? 'time not parseable' : new Date(time).toISOString()
 }
 
-/** @param {{ edges?: GraphItem[], nodes?: GraphItem[], onNodeSelect?: (id?: string) => void }} props */
+/** @param {{ edges?: GraphItem[], nodes?: GraphItem[], onNodeSelect?: (id: string) => void }} props */
 export default function TimelineOrgan({ edges = [], nodes = [], onNodeSelect }) {
   const [selected, setSelected] = useState(/** @type {string | null} */ (null))
   const [filter, setFilter] = useState('ALL')
@@ -114,7 +114,7 @@ export default function TimelineOrgan({ edges = [], nodes = [], onNodeSelect }) 
         </select>
       </div>
       {filtered.map((event, i) => (
-        <div key={event.id} className={`border-l-2 pl-3 pb-3 cursor-pointer transition-colors ${selected === event.id ? 'border-cyan bg-cyan/5' : 'border-slate-600 hover:border-slate-400'}`} onClick={() => { setSelected(event.id); onNodeSelect && onNodeSelect(event.selectId) }}>
+        <div key={event.id} className={`border-l-2 pl-3 pb-3 cursor-pointer transition-colors ${selected === event.id ? 'border-cyan bg-cyan/5' : 'border-slate-600 hover:border-slate-400'}`} onClick={() => { setSelected(event.id); if (onNodeSelect && event.selectId) onNodeSelect(event.selectId) }}>
           <div className="flex items-center gap-2 flex-wrap">
             <span className={`px-2 py-0.5 rounded text-xs font-bold ${event.kind === 'entity' ? 'bg-slate-700 text-slate-200' : String(event.asset || '').toUpperCase() === 'INR' ? 'bg-blue-900 text-blue-300' : 'bg-red-900 text-red-300'}`}>
               {event.kind === 'entity' ? 'ENTITY' : String(event.asset || '').toUpperCase() === 'INR' ? 'BANK' : 'CRYPTO'}

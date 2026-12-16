@@ -31,6 +31,16 @@ const SAMPLE_SBI_CSV = `Txn Date,UTR Number,Narration,Amount (INR),Type,Bank Nam
 2026-09-08 10:31:51,420192830231,UPI/DR/420192830231/P2P-LIQUIDITY/BINANCE-P2P,5000.00,DEBIT,State Bank of India
 `
 
+/**
+ * @typedef {{ id: string, label?: string, type?: string, risk_score?: number }} GraphNodeItem
+ * @typedef {{ id: string, source: string, target: string, amount?: number | string }} GraphEdgeItem
+ * @typedef {{ expected_prev_hash?: string, prev_hash?: string, payload_sha256?: string, action?: string, actor_id?: string, role?: string, timestamp_utc?: string }} AuditEntryLite
+ * @typedef {{ id?: string, filename?: string, sha256?: string, size_bytes?: number }} EvidenceLite
+ * @typedef {{ filename: string, sha256: string, evidenceId?: string | null, verified: boolean }} SealInfo
+ * @typedef {{ url: string, filename: string }} DossierInfo
+ * @typedef {{ query: string, minAmt: string, maxAmt: string, risk: string, limit: number }} GraphFilter
+ */
+
 export default function InvestigatePage() {
   const params = useParams()
   // A route param can be a string or an array in the App Router types; this
@@ -44,29 +54,29 @@ export default function InvestigatePage() {
       localStorage.setItem('qnetra_active_case', String(caseId))
     } catch {}
   }, [caseId])
-  const graphRef = useRef(null)
-  const [nodes, setNodes] = useState([])
-  const [edges, setEdges] = useState([])
-  const [audit, setAudit] = useState([])
-  const [evidence, setEvidence] = useState([])
+  const graphRef = useRef(/** @type {{ getSnapshotBase64: () => string | null, getCy: () => import('cytoscape').Core | null } | null} */ (null))
+  const [nodes, setNodes] = useState(/** @type {GraphNodeItem[]} */ ([]))
+  const [edges, setEdges] = useState(/** @type {GraphEdgeItem[]} */ ([]))
+  const [audit, setAudit] = useState(/** @type {AuditEntryLite[]} */ ([]))
+  const [evidence, setEvidence] = useState(/** @type {EvidenceLite[]} */ ([]))
   const [chainOk, setChainOk] = useState(false)
-  const [selected, setSelected] = useState(null)
-  const [risk, setRisk] = useState(null)
+  const [selected, setSelected] = useState(/** @type {string | null} */ (null))
+  const [risk, setRisk] = useState(/** @type {Record<string, unknown> | null} */ (null))
   // loading | ready | notFound | error
   const [status, setStatus] = useState('loading')
   const [loadError, setLoadError] = useState('')
-  const [dossier, setDossier] = useState(null)
+  const [dossier, setDossier] = useState(/** @type {DossierInfo | null} */ (null))
   const [dossierUrl, setDossierUrl] = useState('')
-  const [filter, setFilter] = useState(null)
+  const [filter, setFilter] = useState(/** @type {GraphFilter | null} */ (null))
   const [ledgerTick, setLedgerTick] = useState(0)
   // What the server stored for the last upload: its digest, its evidence id and
   // whether the bytes match. The old screen printed a browser hash and called it
   // the ledger entry. This holds the server's answer instead.
-  const [seal, setSeal] = useState(null)
+  const [seal, setSeal] = useState(/** @type {SealInfo | null} */ (null))
   const [sealError, setSealError] = useState('')
   const [sealBusy, setSealBusy] = useState(false)
-  const lastFile = useRef(null)
-  const csvInputRef = useRef(null)
+  const lastFile = useRef(/** @type {File | null} */ (null))
+  const csvInputRef = useRef(/** @type {HTMLInputElement | null} */ (null))
   const { hash, mapped, ingest } = useFileIngest()
   const activeWallet = selected
 
@@ -82,14 +92,15 @@ export default function InvestigatePage() {
       setStatus((graph.nodes || []).length ? 'ready' : 'empty')
       await refreshChain()
     } catch (err) {
-      const code = err?.status
+      const errObj = /** @type {{ status?: number, message?: string }} */ (err)
+      const code = errObj.status
       setNodes([])
       setEdges([])
       if (code === 404) {
         setStatus('notFound')
         return
       }
-      setLoadError(String(err?.message || err).slice(0, 160))
+      setLoadError(String(errObj.message || err).slice(0, 160))
       setStatus('error')
     }
   }
@@ -103,7 +114,7 @@ export default function InvestigatePage() {
     setEvidence(d.evidence || [])
     // The server states the predecessor it computed for each row; the screen
     // compares those two server values and never recomputes a digest itself.
-    setChainOk(entries.length > 0 && entries.every(e => !e.expected_prev_hash || e.prev_hash === e.expected_prev_hash))
+    setChainOk(entries.length > 0 && entries.every((/** @type {AuditEntryLite} */ e) => !e.expected_prev_hash || e.prev_hash === e.expected_prev_hash))
     setLedgerTick(t => t + 1)
     return d
   }
@@ -124,6 +135,7 @@ export default function InvestigatePage() {
     if (!dossier) return
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
+    /** @param {KeyboardEvent} e */
     const onKey = e => { if (e.key === 'Escape') setDossier(null) }
     window.addEventListener('keydown', onKey)
     return () => {
@@ -152,7 +164,7 @@ export default function InvestigatePage() {
       toast.success('Dossier issued by the server — review, then print or download')
     } catch (err) {
       // No browser-made certificate: an unsigned lookalike is worse than an error.
-      toast.error(`Dossier not issued — ${String(err?.message || err).slice(0, 140)}`)
+      toast.error(`Dossier not issued — ${String(err instanceof Error ? err.message : err).slice(0, 140)}`)
     }
   }
 
@@ -164,6 +176,7 @@ export default function InvestigatePage() {
 
   // The server records EVIDENCE_UPLOAD in the hash chain when the file lands, so
   // the browser only has to re-read the chain instead of sealing its own entry.
+  /** @param {File} file */
   async function ingestAndSeal(file) {
     setSealError('')
     const result = await ingest(file)
@@ -173,7 +186,8 @@ export default function InvestigatePage() {
     fd.append('client_sha256', result.hash)
     const stored = await uploadForm('/api/v1/ingest/batch', fd)
     const chain = await refreshChain()
-    const row = (chain.evidence || []).find(e => e.filename === file.name)
+    const evidenceRows = /** @type {EvidenceLite[]} */ (chain.evidence || [])
+    const row = evidenceRows.find(e => e.filename === file.name)
     setSeal({
       filename: file.name,
       sha256: stored.sha256 || result.hash,
@@ -191,7 +205,7 @@ export default function InvestigatePage() {
       const result = await ingestAndSeal(file)
       toast.success(`Sample uploaded to case ${caseId}: ${result.mapped.length} rows read`)
     } catch (err) {
-      setSealError(String(err?.message || err).slice(0, 160))
+      setSealError(String(err instanceof Error ? err.message : err).slice(0, 160))
     } finally {
       setSealBusy(false)
     }
@@ -234,7 +248,8 @@ export default function InvestigatePage() {
       }
       return true
     })
-    return { nodes: keptNodes, edges: keptEdges, active: true }
+    const edgesWithId = keptEdges.map(e => ({ ...e, id: e.id || `${e.source}-${e.target}` }))
+    return { nodes: keptNodes, edges: edgesWithId, active: true }
   }, [nodes, edges, filter])
 
   if (status === 'loading') {
@@ -306,7 +321,7 @@ export default function InvestigatePage() {
                 lastFile.current = f
                 setSealBusy(true)
                 setSealError('')
-                try { await ingestAndSeal(f); toast.success(`Statement uploaded to case ${caseId}`) } catch (err) { setSealError(String(err?.message || err).slice(0, 160)) } finally { setSealBusy(false) }
+                try { await ingestAndSeal(f); toast.success(`Statement uploaded to case ${caseId}`) } catch (err) { setSealError(String(err instanceof Error ? err.message : err).slice(0, 160)) } finally { setSealBusy(false) }
               }}
             />
             <button
@@ -333,7 +348,7 @@ export default function InvestigatePage() {
                   title="Upload failed"
                   message={sealError}
                   retrying={sealBusy}
-                  onRetry={async () => { if (!lastFile.current) return; setSealBusy(true); try { await ingestAndSeal(lastFile.current) } catch (err) { setSealError(String(err?.message || err).slice(0, 160)) } finally { setSealBusy(false) } }}
+                  onRetry={async () => { if (!lastFile.current) return; setSealBusy(true); try { await ingestAndSeal(lastFile.current) } catch (err) { setSealError(String(err instanceof Error ? err.message : err).slice(0, 160)) } finally { setSealBusy(false) } }}
                 />
               </div>
             )}
