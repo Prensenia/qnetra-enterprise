@@ -46,7 +46,7 @@ const BANK_OPTIONS = [
 
 /**
  * Maps any bank spelling to the exact option label the form renders.
- * @param {string} value
+ * @param {unknown} value
  * @returns {string}
  */
 export function normalizeBank(value) {

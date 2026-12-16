@@ -58,6 +58,7 @@ export function isAutoNarrative(current, previousForm = {}) {
 
 // The chip row is the first thing a citizen touches; it must match the language
 // picked in the header even before the first model reply arrives.
+/** @type {Record<string, string[]>} */
 export const QUICK_REPLY_DEFAULTS = {
   en: ['I lost money on UPI', 'Muje dar lag raha hai', 'Tell me a quick joke to relax', "I don't know my UTR"],
   hi: ['मेरे साथ UPI फ्रॉड हुआ', 'मुझे डर लग रहा है', 'एक छोटा जोक सुनाएँ', 'मुझे UTR नहीं पता'],

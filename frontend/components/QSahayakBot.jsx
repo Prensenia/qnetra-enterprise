@@ -22,6 +22,17 @@ import { composeNarrative, isAutoNarrative, QUICK_REPLY_DEFAULTS, SEEDED_DEMO_UP
 import GoldenHourBanner from './GoldenHourBanner'
 import { A11Y_EVENT, readA11y, toggleA11y } from '../lib/a11y'
 
+/**
+ * @typedef {{ role: string, text: string, content?: string }} ChatMessage
+ * @typedef {{ scam_type: string, incident_time: string, narrative: string, victim_bank: string, victim_upi: string, suspect_upi: string, suspect_wallet: string, exchange: string, amount_inr: string | number, utrs: string[], time_approx: string, complainant_name: string, mobile: string, city: string, ncrp_id: string, utr?: string }} CitizenForm
+ */
+
+/**
+ * @param {string} msg
+ * @param {CitizenForm} form
+ * @param {string} lang
+ * @param {ChatMessage[]} [history]
+ */
 function fallbackReply(msg, form, lang, history = []) {
   const m = msg.toLowerCase()
   let reply = 'Take a deep breath. You are not alone. Acting within the Golden Hour gives the strongest chance to freeze funds.'
@@ -40,12 +51,15 @@ function fallbackReply(msg, form, lang, history = []) {
   return { reply, extracted_fields: {}, quick_replies: ['I don\'t know the UTR', 'I don\'t have the suspect ID', 'I already called 1930', 'Help me fill the form'], emotion_state: 'calming' }
 }
 
+/**
+ * @param {{ form: CitizenForm, setForm: import('react').Dispatch<import('react').SetStateAction<CitizenForm>>, lang: string, setLang: (lang: string) => void, demoMode?: boolean, initialMessages?: ChatMessage[], onMessagesChange?: (messages: ChatMessage[]) => void }} props
+ */
 export default function QSahayakBot({ form, setForm, lang, setLang, demoMode, initialMessages, onMessagesChange }) {
-  const [chat, setChat] = useState(initialMessages && initialMessages.length ? initialMessages : [{ role: 'assistant', text: 'Namaste! I am Q-Sahayak. Take a deep breath.' }])
+  const [chat, setChat] = useState(/** @type {ChatMessage[]} */ (initialMessages && initialMessages.length ? initialMessages : [{ role: 'assistant', text: 'Namaste! I am Q-Sahayak. Take a deep breath.' }]))
   // Two-way sync with the parent without fighting it: whatever chat we emit is
   // remembered by reference, so the echo coming back is ignored, while an
   // authored list (restored draft, demo reload) replaces the conversation.
-  const lastEmittedRef = useRef(null)
+  const lastEmittedRef = useRef(/** @type {ChatMessage[] | null} */ (null))
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
   const [listening, setListening] = useState(false)
@@ -54,17 +68,18 @@ export default function QSahayakBot({ form, setForm, lang, setLang, demoMode, in
   const [emotion, setEmotion] = useState('calming')
   const [engineMode, setEngineMode] = useState('on-device')
   const [debugReason, setDebugReason] = useState('')
-  const [files, setFiles] = useState([])
+  const [files, setFiles] = useState(/** @type {File[]} */ ([]))
   const [a11y, setA11y] = useState(false)
   useEffect(() => {
     setA11y(readA11y())
-    const onChange = (e) => setA11y(Boolean(e.detail?.on))
+    /** @param {Event} e */
+    const onChange = (e) => setA11y(Boolean(/** @type {CustomEvent} */ (e).detail?.on))
     window.addEventListener(A11Y_EVENT, onChange)
     return () => window.removeEventListener(A11Y_EVENT, onChange)
   }, [])
-  const recRef = useRef(null)
-  const bottomRef = useRef(null)
-  const listRef = useRef(null)
+  const recRef = useRef(/** @type {SpeechRecognitionLike | null} */ (null))
+  const bottomRef = useRef(/** @type {HTMLDivElement | null} */ (null))
+  const listRef = useRef(/** @type {HTMLDivElement | null} */ (null))
   useEffect(() => {
     lastEmittedRef.current = chat
     if (onMessagesChange) onMessagesChange(chat)
@@ -75,7 +90,7 @@ export default function QSahayakBot({ form, setForm, lang, setLang, demoMode, in
     lastEmittedRef.current = initialMessages
     setChat(initialMessages)
   }, [initialMessages])
-  const fileRef = useRef(null)
+  const fileRef = useRef(/** @type {HTMLInputElement | null} */ (null))
 
   const speechLang = (lang === 'hi' ? 'hi-IN' : lang === 'pa' ? 'pa-IN' : lang === 'ta' ? 'ta-IN' : lang === 'te' ? 'te-IN' : lang === 'bn' ? 'bn-IN' : 'en-IN')
 
@@ -112,6 +127,7 @@ export default function QSahayakBot({ form, setForm, lang, setLang, demoMode, in
     }
   }, [chat, voiceMode, speechLang])
 
+  /** @param {string} text */
   function speak(text) {
     if (!canSpeak()) { toast.error('Voice readout is unavailable in this browser'); return }
     try {
@@ -147,7 +163,7 @@ export default function QSahayakBot({ form, setForm, lang, setLang, demoMode, in
     rec.onend = () => setListening(false)
     rec.onerror = (e) => {
       setListening(false)
-      const denied = ['not-allowed', 'service-not-allowed'].includes(e?.error)
+      const denied = ['not-allowed', 'service-not-allowed'].includes(String(e?.error || ''))
       toast.error(denied ? 'Microphone permission blocked — allow it in the browser, or type instead' : 'Voice input failed — type your message instead')
     }
     recRef.current = rec
@@ -161,24 +177,25 @@ export default function QSahayakBot({ form, setForm, lang, setLang, demoMode, in
   }
 
   // Server fields use API names (bank_name, suspect_id); the form uses its own.
+  /** @param {Record<string, string | number | undefined> | null | undefined} fields */
   function applyExtracted(fields) {
     if (!fields) return
     setForm(f => {
       const next = { ...f }
-      if (fields.scam_type) next.scam_type = fields.scam_type
+      if (fields.scam_type) next.scam_type = String(fields.scam_type)
       const detectedBank = normalizeBank(fields.bank_name) || normalizeBank(fields.victim_bank)
       if (detectedBank) next.victim_bank = detectedBank
       if (fields.amount_inr) next.amount_inr = String(fields.amount_inr)
-      if (fields.suspect_upi) next.suspect_upi = fields.suspect_upi
-      if (fields.suspect_wallet) next.suspect_wallet = fields.suspect_wallet
-      if (fields.vasp_name) next.exchange = fields.vasp_name
-      if (fields.utr && !String(fields.utr).startsWith('UNKNOWN')) next.utrs = [fields.utr]
+      if (fields.suspect_upi) next.suspect_upi = String(fields.suspect_upi)
+      if (fields.suspect_wallet) next.suspect_wallet = String(fields.suspect_wallet)
+      if (fields.vasp_name) next.exchange = String(fields.vasp_name)
+      if (fields.utr && !String(fields.utr).startsWith('UNKNOWN')) next.utrs = [String(fields.utr)]
       // A 14-digit NCRP acknowledgement typed into chat has to reach the form's
       // own field, or the receipt and payload would drop what the citizen said.
       if (fields.ncrp_id && /^\d{14}$/.test(String(fields.ncrp_id))) next.ncrp_id = String(fields.ncrp_id)
       if (fields.suspect_id) {
-        if (String(fields.suspect_id).includes('@')) next.suspect_upi = fields.suspect_id
-        else next.suspect_wallet = fields.suspect_id
+        if (String(fields.suspect_id).includes('@')) next.suspect_upi = String(fields.suspect_id)
+        else next.suspect_wallet = String(fields.suspect_id)
       }
       // The seeded story must never sit under a recap of the sentence the citizen
       // just typed: rebuild the narrative from the extracted facts.
@@ -188,6 +205,7 @@ export default function QSahayakBot({ form, setForm, lang, setLang, demoMode, in
     })
   }
 
+  /** @param {string} [msgOverride] */
   async function send(msgOverride) {
     const msg = msgOverride || input
     if (!msg.trim() && files.length === 0) return
@@ -240,6 +258,7 @@ export default function QSahayakBot({ form, setForm, lang, setLang, demoMode, in
     }
   }
 
+  /** @param {import('react').ChangeEvent<HTMLInputElement>} e */
   function handleFiles(e) {
     const fs = Array.from(e.target.files || [])
     setFiles(prev => [...prev, ...fs])
