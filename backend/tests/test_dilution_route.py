@@ -139,6 +139,40 @@ def test_hop_read_on_unknown_wallet_is_audited(client, token):
     assert any(row["action"] == "READ_HOPS" and "WALLET_NOT_IN_ANY_CASE" in row["details"] for row in new_rows)
 
 
+def test_known_good_exclusion_clears_risk_with_reason_and_audit(client, token):
+    case_id, _ = _filed_case(client)
+    headers = {"Authorization": f"Bearer {token}"}
+    wallet = "KG_WALLET_" + case_id.replace("-", "_")
+    hook = client.post(
+        "/api/v1/ingest/webhook",
+        headers=headers,
+        json={"case_id": case_id, "source_id": wallet, "target_id": wallet + "_T", "amount": 10, "asset": "INR"},
+    )
+    assert hook.status_code == 200, hook.text
+    before = client.get(f"/api/risk/{wallet}", headers=headers).json()
+    assert before["risk_level"] == "UNSCORED"
+    marked = client.post(
+        f"/api/v1/cases/{case_id}/known-good",
+        headers=headers,
+        json={"wallet_id": wallet, "reason": "verified salary account, bank letter on file"},
+    )
+    assert marked.status_code == 200, marked.text
+    assert marked.json()["author"] == "admin@cybernautics.in"
+    after = client.get(f"/api/risk/{wallet}", headers=headers).json()
+    assert after["risk_level"] == "CLEARED"
+    assert after["overall_score"] is None
+    assert "excluded: verified salary account, bank letter on file" in after["score_basis"]
+    assert after["exclusion"]["reason"] == "verified salary account, bank letter on file"
+    trail = client.get(f"/api/v1/cases/{case_id}/audit-trail", headers=headers).json()
+    assert any(e["action"] == "MARK_KNOWN_GOOD" and wallet in e["details"] for e in trail["entries"])
+    blank = client.post(
+        f"/api/v1/cases/{case_id}/known-good",
+        headers=headers,
+        json={"wallet_id": wallet, "reason": "   "},
+    )
+    assert blank.status_code == 422
+
+
 def test_invalid_ratio_and_negative_balance_are_422(client, token):
     headers = {"Authorization": f"Bearer {token}"}
     bad_ratio = client.post(

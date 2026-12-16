@@ -29,6 +29,7 @@ PATH_ROUTES = {
     ("GET", "/api/v1/cases/{case_id}/evidence/{evidence_id}/download"),
     ("GET", "/api/v1/cases/{case_id}/correlations"),
     ("POST", "/api/v1/cases/{case_id}/generate-notice"),
+    ("POST", "/api/v1/cases/{case_id}/known-good"),
     ("GET", "/api/v1/citizen/cases/{case_id}"),
     ("POST", "/api/v1/citizen/cases/{case_id}/evidence"),
 }

@@ -137,6 +137,25 @@ def risk(wallet_id: str) -> dict:
             "reason": "wallet is not in any stored case graph",
             "legal_disclaimer": LEGAL_DISCLAIMER,
         }
+    exclusion = next(
+        (item for item in case.get("known_good", []) if item.get("wallet_address") == wallet_id),
+        None,
+    )
+    if exclusion is not None:
+        return {
+            "wallet_address": wallet_id,
+            "overall_score": None,
+            "score": "CLEARED — KNOWN-GOOD EXCLUSION",
+            "risk_level": "CLEARED",
+            "score_breakdown": {},
+            "score_basis": f"excluded: {exclusion.get('reason', 'no reason recorded')} (by {exclusion.get('author', 'unknown')} at {exclusion.get('recorded_at_utc', 'unknown')})",
+            "exclusion": exclusion,
+            "totals": {},
+            "hop_limit": HOP_LIMIT,
+            "case_id": case.get("case_id"),
+            "source": "stored_exhibits",
+            "legal_disclaimer": LEGAL_DISCLAIMER,
+        }
     trace = trace_taint(case.get("edges", []), wallet_id, hop_limit=HOP_LIMIT)
     scored = score_from_trace(trace)
     numeric = isinstance(scored["score"], int)

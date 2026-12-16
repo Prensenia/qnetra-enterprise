@@ -6,7 +6,7 @@ from neo4j import Driver
 from pydantic import BaseModel, Field
 
 from ..access import assert_case_access
-from ..auth import require_staff
+from ..auth import require_staff, require_writer
 from ..config import NEO4J_PASSWORD, NEO4J_URI, NEO4J_USER, USE_NEO4J
 from ..db import commit_case_event
 from ..graph_store import DILUTION_METHOD, dilution, get_hops, risk
@@ -177,6 +177,44 @@ def calc_dilution(req: DilutionRequest, user=Depends(require_staff)):
         return record
     add_audit("*", user["email"], user["role"], "CALCULATE_DILUTION", details)
     return result
+
+
+class KnownGoodRequest(BaseModel):
+    wallet_id: str = Field(max_length=200)
+    reason: str = Field(max_length=500)
+
+
+@router.post("/api/v1/cases/{case_id}/known-good")
+def mark_known_good(case_id: str, req: KnownGoodRequest, user=Depends(require_writer)):
+    """Record a reasoned benign-entity exclusion on the case and audit it."""
+    assert_case_access(case_id, user)
+    reason = req.reason.strip()
+    if not reason:
+        raise HTTPException(status_code=422, detail="A reason is required to clear an entity")
+    wallet_id = req.wallet_id.strip()
+    if not wallet_id:
+        raise HTTPException(status_code=422, detail="wallet_id is required")
+    record = {
+        "wallet_address": wallet_id,
+        "reason": reason,
+        "author": user["email"],
+        "recorded_at_utc": utc_now(),
+    }
+    with locked_case(case_id) as case:
+        entries = [item for item in case.get("known_good", []) if item.get("wallet_address") != wallet_id]
+        entries.append(record)
+        case["known_good"] = entries
+        commit_case_event(
+            case=case,
+            audit={
+                "case_id": case_id,
+                "user_email": user["email"],
+                "role": user["role"],
+                "action": "MARK_KNOWN_GOOD",
+                "details": f"wallet={wallet_id} reason={reason}",
+            },
+        )
+    return record
 
 
 @router.get("/api/risk/{wallet_id}")
