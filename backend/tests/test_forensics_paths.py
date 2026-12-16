@@ -82,6 +82,51 @@ def test_risk_without_a_live_feed_is_unscored(stored_case, monkeypatch):
     assert result["overall_score"] is None
 
 
+def test_inbound_hops_are_traced_with_their_own_cap():
+    case_id = "TEST-FORENSICS-INBOUND"
+    edges = [
+        {"id": f"in{i}", "source": f"UP{i}", "target": f"UP{i + 1}", "amount": 10, "asset": "INR"} for i in range(4)
+    ]
+    CASES[case_id] = {
+        "case_id": case_id,
+        "nodes": [{"id": f"UP{i}", "type": "BankAccount", "label": f"UP{i}"} for i in range(5)],
+        "edges": edges,
+    }
+    try:
+        result = get_hops("UP4", hop_limit=2)
+    finally:
+        CASES.pop(case_id, None)
+    inbound = [edge for edge in result["edges"] if edge.get("direction") == "inbound"]
+    assert [edge["id"] for edge in inbound] == ["in3", "in2"]
+    assert [edge["hop"] for edge in inbound] == [1, 2]
+    assert result["inbound_hop_limit"] == 2
+    assert result["hop_limit"] == 2
+    assert {node["id"] for node in result["nodes"]} == {"UP2", "UP3", "UP4"}
+
+
+def test_outbound_and_inbound_caps_are_independent():
+    case_id = "TEST-FORENSICS-BOTH-WAYS"
+    CASES[case_id] = {
+        "case_id": case_id,
+        "nodes": [{"id": n, "type": "BankAccount", "label": n} for n in ("C", "P1", "P2", "N1", "N2")],
+        "edges": [
+            {"id": "o1", "source": "C", "target": "N1", "amount": 10, "asset": "INR"},
+            {"id": "o2", "source": "N1", "target": "N2", "amount": 10, "asset": "INR"},
+            {"id": "i1", "source": "P1", "target": "C", "amount": 10, "asset": "INR"},
+            {"id": "i2", "source": "P2", "target": "P1", "amount": 10, "asset": "INR"},
+        ],
+    }
+    try:
+        result = get_hops("C", hop_limit=2)
+    finally:
+        CASES.pop(case_id, None)
+    by_dir = {
+        "outbound": [e["id"] for e in result["edges"] if e["direction"] == "outbound"],
+        "inbound": [e["id"] for e in result["edges"] if e["direction"] == "inbound"],
+    }
+    assert by_dir == {"outbound": ["o1", "o2"], "inbound": ["i1", "i2"]}
+
+
 def test_risk_with_a_live_feed_scores_from_the_fixed_hop_depth(stored_case, monkeypatch):
     monkeypatch.setattr(onchain, "live_feed_configured", lambda: True)
     result = risk("FP_W1")

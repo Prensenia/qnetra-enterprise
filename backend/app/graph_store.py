@@ -32,6 +32,48 @@ def _case_for_wallet(wallet_id: str) -> dict | None:
     return None
 
 
+def _inbound_hops(edges: list[dict], wallet_id: str, hop_limit: int) -> list[dict]:
+    """Walk stored edges backwards from the wallet, one cap for this direction.
+
+    Outgoing taint tracing never shows who paid the wallet; an examiner needs
+    both sides, so inbound hops get their own depth cap and edge list.
+    """
+    incoming: dict[str, list[dict]] = {}
+    for edge in edges:
+        target = str(edge.get("target") or "")
+        if target:
+            incoming.setdefault(target, []).append(edge)
+    hops: list[dict] = []
+    frontier = [wallet_id]
+    seen_edges: set[str] = set()
+    seen_nodes: set[str] = {wallet_id}
+    for depth in range(1, hop_limit + 1):
+        next_frontier: list[str] = []
+        for node in frontier:
+            for edge in incoming.get(node, []):
+                edge_id = str(edge.get("id"))
+                if edge_id in seen_edges:
+                    continue
+                seen_edges.add(edge_id)
+                source = str(edge.get("source") or "")
+                hops.append(
+                    {
+                        "hop": depth,
+                        "node": node,
+                        "direction": "inbound",
+                        "path": [wallet_id, node, source] if node != wallet_id else [wallet_id, source],
+                        "edges": [{**edge, "token": edge.get("asset"), "hop": depth, "direction": "inbound"}],
+                    }
+                )
+                if source and source not in seen_nodes:
+                    seen_nodes.add(source)
+                    next_frontier.append(source)
+        frontier = next_frontier
+        if not frontier:
+            break
+    return hops
+
+
 def get_hops(wallet_id: str, hop_limit: int = HOP_LIMIT) -> dict:
     """Traced hop view for one wallet, from stored edges only."""
     case = _case_for_wallet(wallet_id)
@@ -45,11 +87,14 @@ def get_hops(wallet_id: str, hop_limit: int = HOP_LIMIT) -> dict:
             "hop_limit": hop_limit,
             "reason": "wallet is not in any stored case graph",
         }
-    trace = trace_taint(case.get("edges", []), wallet_id, hop_limit=hop_limit)
+    case_edges = case.get("edges", [])
+    trace = trace_taint(case_edges, wallet_id, hop_limit=hop_limit)
+    inbound_hops = _inbound_hops(case_edges, wallet_id, hop_limit)
     by_id = {node.get("id"): node for node in case.get("nodes", [])}
     nodes = []
     seen: set[str] = set()
     for hop in trace["hops"]:
+        hop["direction"] = "outbound"
         for node_id in [hop["node"], *[edge["target"] for edge in hop["edges"]]]:
             if node_id in by_id and node_id not in seen:
                 seen.add(node_id)
@@ -57,14 +102,22 @@ def get_hops(wallet_id: str, hop_limit: int = HOP_LIMIT) -> dict:
     edges = []
     for hop in trace["hops"]:
         for edge in hop["edges"]:
-            edges.append({**edge, "token": edge["asset"], "hop": hop["hop"]})
+            edges.append({**edge, "token": edge["asset"], "hop": hop["hop"], "direction": "outbound"})
+    for hop in inbound_hops:
+        for edge in hop["edges"]:
+            for node_id in (edge.get("source"), edge.get("target")):
+                if node_id in by_id and node_id not in seen:
+                    seen.add(node_id)
+                    nodes.append(by_id[node_id])
+            edges.append(edge)
     return {
         "nodes": nodes,
         "edges": edges,
-        "hops": trace["hops"],
+        "hops": trace["hops"] + inbound_hops,
         "totals": trace["totals"],
         "source": "stored_exhibits",
         "hop_limit": hop_limit,
+        "inbound_hop_limit": hop_limit,
         "case_id": case.get("case_id"),
     }
 

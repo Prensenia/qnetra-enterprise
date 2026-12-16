@@ -46,30 +46,51 @@ def hops(wallet_id: str, user=Depends(require_staff)):
     if USE_NEO4J and driver is not None and neo4j_available():
         try:
             with driver.session() as session:
-                res = session.run(
+                # Each direction has its own depth and row cap, so inbound funds
+                # are traced without letting outbound rows crowd them out.
+                outbound = session.run(
                     "MATCH path = (start {address: $w})-[r:SENDS_TO*1..3]->(downstream) RETURN path LIMIT 500",
                     w=wallet_id,
                 )
+                inbound = session.run(
+                    "MATCH path = (start {address: $w})<-[r:SENDS_TO*1..3]-(upstream) RETURN path LIMIT 500",
+                    w=wallet_id,
+                )
                 nodes, edges = {}, []
-                for record in res:
-                    path = record["path"]
-                    for n in path.nodes:
-                        nid = n.get("address") or n.get("account_number") or str(n.id)
-                        ntype = list(n.labels)[0] if n.labels else "NODE"
-                        nodes[nid] = {"id": nid, "type": ntype, "label": n.get("name") or n.get("label") or nid}
-                    for r in path.relationships:
-                        edges.append(
-                            {
-                                "id": str(r.id),
-                                "source": r.start_node.get("address") or r.start_node.get("account_number"),
-                                "target": r.end_node.get("address") or r.end_node.get("account_number"),
-                                "tx_hash": r.get("tx_hash"),
-                                "amount": r.get("amount"),
-                                "token": r.get("token"),
-                                "timestamp": r.get("timestamp"),
-                            }
-                        )
-                result = {"nodes": list(nodes.values()), "edges": edges, "source": "neo4j"}
+                seen_edges: set[str] = set()
+                for direction, rows in (("outbound", outbound), ("inbound", inbound)):
+                    for record in rows:
+                        path = record["path"]
+                        for n in path.nodes:
+                            nid = n.get("address") or n.get("account_number") or str(n.id)
+                            ntype = list(n.labels)[0] if n.labels else "NODE"
+                            nodes[nid] = {"id": nid, "type": ntype, "label": n.get("name") or n.get("label") or nid}
+                        for r in path.relationships:
+                            rid = str(r.id)
+                            if rid in seen_edges:
+                                continue
+                            seen_edges.add(rid)
+                            edges.append(
+                                {
+                                    "id": rid,
+                                    "source": r.start_node.get("address") or r.start_node.get("account_number"),
+                                    "target": r.end_node.get("address") or r.end_node.get("account_number"),
+                                    "tx_hash": r.get("tx_hash"),
+                                    "amount": r.get("amount"),
+                                    "token": r.get("token"),
+                                    "timestamp": r.get("timestamp"),
+                                    "block_number": r.get("block_number"),
+                                    "confirmations": r.get("confirmations"),
+                                    "direction": direction,
+                                }
+                            )
+                result = {
+                    "nodes": list(nodes.values()),
+                    "edges": edges,
+                    "source": "neo4j",
+                    "hop_limit": 3,
+                    "inbound_hop_limit": 3,
+                }
         except Exception:
             # Neo4j is optional here; the fallback is correct, a silent one is not.
             logger.warning("Neo4j hop read failed; answered from the stored case", exc_info=True)
