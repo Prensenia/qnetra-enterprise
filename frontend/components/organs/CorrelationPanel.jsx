@@ -172,8 +172,7 @@ export default function CorrelationPanel({ caseId = '' }) {
         <summary className="cursor-pointer text-slate-300">Conversion rate (optional, needs source and date)</summary>
         <div className="mt-2 space-y-2">
           <Field id="corr-rate" label="USDT to INR rate">
-            <input
-              id="corr-rate"
+            <input id="corr-rate"
               type="number"
               min="0"
               step="0.0001"
@@ -184,8 +183,7 @@ export default function CorrelationPanel({ caseId = '' }) {
             />
           </Field>
           <Field id="corr-rate-source" label="Rate source">
-            <input
-              id="corr-rate-source"
+            <input id="corr-rate-source"
               value={rateSource}
               onChange={e => setRateSource(e.target.value)}
               placeholder="e.g. exchange daily average"
@@ -193,8 +191,7 @@ export default function CorrelationPanel({ caseId = '' }) {
             />
           </Field>
           <Field id="corr-rate-date" label="Rate date">
-            <input
-              id="corr-rate-date"
+            <input id="corr-rate-date"
               type="date"
               value={rateDate}
               onChange={e => setRateDate(e.target.value)}
