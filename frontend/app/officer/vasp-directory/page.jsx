@@ -4,6 +4,11 @@ import { api, isBackendUnreachable } from '../../../lib/api'
 import { Search } from 'lucide-react'
 import { VASP_FALLBACK } from '../../../lib/vaspFallback'
 
+/**
+ * @typedef {{ name: string, platform?: string, fiu_registered?: boolean, fiu_status?: string | null, re_id?: string | null, lea_email?: string, freeze_sla?: string, kyc?: string, risk_tier?: string, notes?: string }} VaspEntry
+ */
+
+/** @type {Record<string, string>} */
 const TIER_CLASS = {
   LOW: 'bg-emerald-900 text-emerald-300 border-emerald-700',
   MEDIUM: 'bg-amber-900 text-amber-300 border-amber-700',
@@ -12,7 +17,7 @@ const TIER_CLASS = {
 }
 
 export default function VaspDirectoryPage() {
-  const [data, setData] = useState({ vasps: [], banks: [] })
+  const [data, setData] = useState(/** @type {{ vasps: VaspEntry[], banks: unknown[] }} */ ({ vasps: [], banks: [] }))
   const [source, setSource] = useState('loading')
   const [error, setError] = useState('')
   const [q, setQ] = useState('')
@@ -30,7 +35,7 @@ export default function VaspDirectoryPage() {
         // A bundled copy is a fallback, not the directory. Say so on screen.
         setData({ vasps: VASP_FALLBACK, banks: [] })
         setSource('bundled')
-        setError(isBackendUnreachable(err) ? 'The server did not answer. Showing the bundled copy.' : String(err?.message || err).slice(0, 160))
+        setError(isBackendUnreachable(err) ? 'The server did not answer. Showing the bundled copy.' : String(err instanceof Error ? err.message : err).slice(0, 160))
       })
     return () => { live = false }
   }, [])
@@ -51,7 +56,7 @@ export default function VaspDirectoryPage() {
           <div key={v.name} className="min-w-0 bg-panel border border-edge rounded p-4 space-y-1">
             <div className="flex justify-between items-start gap-2">
               <div className="font-bold text-cyan min-w-0 break-words">{v.name}</div>
-              <span className={`text-xs px-2 py-0.5 rounded border ${TIER_CLASS[v.risk_tier] || TIER_CLASS.MEDIUM}`}>{v.risk_tier || 'MEDIUM'}</span>
+              <span className={`text-xs px-2 py-0.5 rounded border ${TIER_CLASS[v.risk_tier || ''] || TIER_CLASS.MEDIUM}`}>{v.risk_tier || 'MEDIUM'}</span>
             </div>
             <div className={`text-xs ${v.fiu_registered ? 'text-emerald-400' : 'text-red-400'}`}>
               {v.fiu_registered ? `FIU-IND Registered (${v.re_id})` : 'FIU-IND: Not Registered'}

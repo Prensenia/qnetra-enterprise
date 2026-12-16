@@ -9,6 +9,13 @@ import Badge from '../../../../components/ui/Badge'
 import Field from '../../../../components/ui/Field'
 import EmptyState from '../../../../components/ui/EmptyState'
 
+/**
+ * @typedef {{ id: string, name: string, company: string }} ProviderMeta
+ * @typedef {{ provider: string, configured: boolean, enabled?: boolean, source?: string, masked_hint?: string, created_by?: string, created_at?: string, updated_at?: string, key_fingerprint?: string }} ProviderRow
+ * @typedef {{ providers?: ProviderRow[], llm_enabled?: boolean, active_provider?: string }} ProviderState
+ * @typedef {{ provider: string, configured: boolean, source: string, masked_hint?: string, created_by?: string, updated_at?: string, key_fingerprint?: string }} ChainProviderRow
+ */
+
 const PROVIDERS = [
   { id: 'gemini', name: 'Google Gemini', company: 'Google LLC, United States' },
   { id: 'groq', name: 'Groq', company: 'Groq, Inc., United States' },
@@ -28,7 +35,7 @@ const WARNING = 'This sends case data to a company outside India. It needs a law
  * over the API, and cleared from the screen; only the server's mask comes back.
  */
 export default function ProviderKeysPage() {
-  const [state, setState] = useState(null)
+  const [state, setState] = useState(/** @type {ProviderState | null} */ (null))
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [openProvider, setOpenProvider] = useState('')
@@ -38,8 +45,8 @@ export default function ProviderKeysPage() {
   const [keyValue, setKeyValue] = useState('')
   const [ack, setAck] = useState(false)
   const [busy, setBusy] = useState('')
-  const [role, setRole] = useState(null)
-  const [chainProviders, setChainProviders] = useState([])
+  const [role, setRole] = useState(/** @type {string | null} */ (null))
+  const [chainProviders, setChainProviders] = useState(/** @type {ChainProviderRow[]} */ ([]))
   const [openChain, setOpenChain] = useState('')
   const [chainKey, setChainKey] = useState('')
   const [chainAck, setChainAck] = useState(false)
@@ -57,7 +64,7 @@ export default function ProviderKeysPage() {
       setState(providerState)
       setChainProviders(chainState?.providers || [])
     } catch (err) {
-      setError(String(err?.message || err).slice(0, 160))
+      setError(String(err instanceof Error ? err.message : err).slice(0, 160))
     } finally {
       setLoading(false)
     }
@@ -68,6 +75,7 @@ export default function ProviderKeysPage() {
     load()
   }, [])
 
+  /** @param {string} path @param {RequestInit & { timeoutMs?: number }} [options] */
   async function call(path, options) {
     setBusy(path)
     try {
@@ -78,13 +86,14 @@ export default function ProviderKeysPage() {
       load()
       return true
     } catch (err) {
-      setError(String(err?.message || err).slice(0, 160))
+      setError(String(err instanceof Error ? err.message : err).slice(0, 160))
       return false
     } finally {
       setBusy('')
     }
   }
 
+  /** @param {string} provider */
   async function save(provider) {
     const ok = await call(`/api/v1/settings/providers/${provider}`, {
       method: 'PUT',
@@ -93,6 +102,7 @@ export default function ProviderKeysPage() {
     if (ok) toast.success('Key saved. It is encrypted on the server and will not be shown again.')
   }
 
+  /** @param {string} provider @param {boolean} enabled */
   async function toggle(provider, enabled) {
     const ok = await call(`/api/v1/settings/providers/${provider}/enabled`, {
       method: 'PUT',
@@ -101,12 +111,14 @@ export default function ProviderKeysPage() {
     if (ok) toast.success(enabled ? 'Provider enabled. Model calls still need LLM_ENABLED on the server.' : 'Provider disabled. The stored key is kept.')
   }
 
+  /** @param {string} provider */
   async function remove(provider) {
     if (!window.confirm(`Remove the stored ${provider} key? This cannot be undone.`)) return
     const ok = await call(`/api/v1/settings/providers/${provider}`, { method: 'DELETE' })
     if (ok) toast.success('Stored key removed')
   }
 
+  /** @param {string} id */
   async function saveChain(id) {
     setBusy(`chain-${id}`)
     setError('')
@@ -118,12 +130,13 @@ export default function ProviderKeysPage() {
       await load()
       toast.success('Chain key saved. It is encrypted on the server and is never shown again.')
     } catch (err) {
-      setError(String(err?.message || err).slice(0, 160))
+      setError(String(err instanceof Error ? err.message : err).slice(0, 160))
     } finally {
       setBusy('')
     }
   }
 
+  /** @param {string} id */
   async function removeChain(id) {
     if (!window.confirm(`Remove the stored ${id} key? Address lookup for this provider turns off.`)) return
     setBusy(`chain-${id}`)
@@ -133,7 +146,7 @@ export default function ProviderKeysPage() {
       await load()
       toast.success('Chain key removed')
     } catch (err) {
-      setError(String(err?.message || err).slice(0, 160))
+      setError(String(err instanceof Error ? err.message : err).slice(0, 160))
     } finally {
       setBusy('')
     }
@@ -287,7 +300,7 @@ export default function ProviderKeysPage() {
         )}
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
           {CHAIN_PROVIDERS.map(meta => {
-            const provider = chainProviders.find(p => p.provider === meta.id) || { provider: meta.id, configured: false, source: 'none' }
+            const provider = chainProviders.find(p => p.provider === meta.id) || /** @type {ChainProviderRow} */ ({ provider: meta.id, configured: false, source: 'none' })
             const open = openChain === meta.id
             const busyKey = `chain-${meta.id}`
             return (
