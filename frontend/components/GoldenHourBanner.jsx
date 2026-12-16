@@ -7,6 +7,7 @@ import GoldenHourAnnouncement from './GoldenHourAnnouncement'
 const GOLDEN_HOUR_SECONDS = 2 * 60 * 60
 
 /** Formats seconds as hh:mm:ss for the visual clock. */
+/** @param {number} total */
 function format(total) {
   const s = Math.max(0, total)
   const hh = String(Math.floor(s / 3600)).padStart(2, '0')
@@ -22,6 +23,7 @@ function format(total) {
  * urgency band changes, so a screen reader is not interrupted sixty times a
  * minute.
  */
+/** @param {{ compact?: boolean, incidentTime?: string, lang?: string }} props */
 export default function GoldenHourBanner({ compact = false, incidentTime = '', lang = 'en' }) {
   const [left, setLeft] = useState(GOLDEN_HOUR_SECONDS)
 

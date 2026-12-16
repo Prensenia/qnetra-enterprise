@@ -7,6 +7,7 @@ import { A11Y_EVENT, readA11y, toggleA11y } from '../lib/a11y'
 import { t } from '../lib/translations'
 import { clearSession } from '../lib/session'
 
+/** @param {{ children: import('react').ReactNode }} props */
 export default function CitizenShell({ children }) {
   const pathname = usePathname()
   const router = useRouter()
@@ -17,12 +18,14 @@ export default function CitizenShell({ children }) {
     // Tailwind sizes are rem-based, so the 115% "large text" scale has to live on
     // the root element to reach every label. Reset it when the citizen shell
     // unmounts so the officer workbench keeps its design width.
+    /** @param {boolean} on */
     const applyScale = on => { document.documentElement.style.fontSize = on ? '115%' : '' }
     const initial = readA11y()
     setA11y(initial)
     applyScale(initial)
+    /** @param {Event} e */
     const onChange = (e) => {
-      const on = Boolean(e.detail?.on)
+      const on = Boolean(/** @type {CustomEvent} */ (e).detail?.on)
       setA11y(on)
       applyScale(on)
     }

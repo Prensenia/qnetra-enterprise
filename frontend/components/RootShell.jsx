@@ -19,6 +19,7 @@ function applyDocumentLanguage() {
   } catch {}
 }
 
+/** @param {{ children: import('react').ReactNode }} props */
 export default function RootShell({ children }) {
   const pathname = usePathname()
   const router = useRouter()

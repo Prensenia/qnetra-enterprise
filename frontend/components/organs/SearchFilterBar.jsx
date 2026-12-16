@@ -1,6 +1,9 @@
 'use client'
 import { useState } from 'react'
 
+/**
+ * @param {{ onFilter?: (filters: { query: string, minAmt: string, maxAmt: string, risk: string, limit: number }) => void }} props
+ */
 export default function SearchFilterBar({ onFilter }) {
   const [query, setQuery] = useState('')
   const [minAmt, setMinAmt] = useState('')

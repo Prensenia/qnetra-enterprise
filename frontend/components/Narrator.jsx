@@ -3,8 +3,10 @@ import { useEffect, useRef, useState } from 'react'
 import { Play, Pause, Square, Volume2, ChevronDown, ChevronUp } from 'lucide-react'
 import { getNarration } from '../lib/narration'
 
+/** @type {Record<string, string>} */
 const SPEECH_LANG = { en: 'en-IN', hi: 'hi-IN', pa: 'pa-IN', ta: 'ta-IN', te: 'te-IN', bn: 'bn-IN' }
 
+/** @param {string} code @returns {SpeechSynthesisVoice | null} */
 function pickVoice(code) {
   if (typeof window === 'undefined' || !window.speechSynthesis) return null
   const voices = window.speechSynthesis.getVoices() || []
@@ -20,6 +22,7 @@ function pickVoice(code) {
  * officer (or a judge) can understand the screen without being told about it.
  * Falls back to captions only when the browser has no speech engine.
  */
+/** @param {{ screen: string, lang?: string, className?: string }} props */
 export default function Narrator({ screen, lang = 'en', className = '' }) {
   const beats = getNarration(screen, lang)
   const [index, setIndex] = useState(0)
@@ -27,12 +30,12 @@ export default function Narrator({ screen, lang = 'en', className = '' }) {
   const [supported, setSupported] = useState(true)
   const [showScript, setShowScript] = useState(false)
   const statusRef = useRef('idle')
-  const timerRef = useRef(null)
+  const timerRef = useRef(/** @type {ReturnType<typeof setTimeout> | null} */ (null))
 
   useEffect(() => {
     setSupported(typeof window !== 'undefined' && 'speechSynthesis' in window && typeof window.SpeechSynthesisUtterance === 'function')
     return () => {
-      clearTimeout(timerRef.current)
+      if (timerRef.current) clearTimeout(timerRef.current)
       try { window.speechSynthesis?.cancel() } catch {}
     }
   }, [])
@@ -44,6 +47,7 @@ export default function Narrator({ screen, lang = 'en', className = '' }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screen, lang])
 
+  /** @param {number} i */
   function speakAt(i) {
     if (!beats[i]) return
     const synth = window.speechSynthesis
@@ -74,6 +78,7 @@ export default function Narrator({ screen, lang = 'en', className = '' }) {
     synth.speak(utterance)
   }
 
+  /** @param {number} [from] */
   function play(from = index) {
     if (!supported) return
     statusRef.current = 'playing'
@@ -97,7 +102,7 @@ export default function Narrator({ screen, lang = 'en', className = '' }) {
   }
 
   function stop() {
-    clearTimeout(timerRef.current)
+    if (timerRef.current) clearTimeout(timerRef.current)
     try { window.speechSynthesis?.cancel() } catch {}
     statusRef.current = 'idle'
     setStatus('idle')

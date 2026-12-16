@@ -9,11 +9,17 @@ import Field from '../ui/Field'
  * screen only sends the hops the officer typed. A case id stores the result
  * on that case so the dossier prints the same numbers.
  */
+/**
+ * @typedef {{ wallet_address: string, pre_balance: number, received_amount: number }} DilutionHop
+ * @typedef {{ steps?: Array<DilutionHop & { new_ratio: number }>, legal_disclaimer?: string }} DilutionResult
+ */
+
+/** @param {{ caseId?: string | null }} props */
 export default function DilutionCalculator({ caseId = null }) {
   const [initial, setInitial] = useState(0.5)
-  const [hops, setHops] = useState([{ wallet_address: 'W1', pre_balance: 1000, received_amount: 500 }])
+  const [hops, setHops] = useState(/** @type {DilutionHop[]} */ ([{ wallet_address: 'W1', pre_balance: 1000, received_amount: 500 }]))
   const [show, setShow] = useState(false)
-  const [result, setResult] = useState(null)
+  const [result, setResult] = useState(/** @type {DilutionResult | null} */ (null))
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
 
@@ -38,7 +44,7 @@ export default function DilutionCalculator({ caseId = null }) {
       setResult(await calculateDilution({ initial_taint_ratio: initial, hops, ...(caseId ? { case_id: caseId } : {}) }))
     } catch (err) {
       setResult(null)
-      setError(String(err?.message || err).slice(0, 160))
+      setError(String(err instanceof Error ? err.message : err).slice(0, 160))
     } finally {
       setPending(false)
     }

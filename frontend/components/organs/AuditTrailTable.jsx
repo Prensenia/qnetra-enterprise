@@ -60,7 +60,7 @@ export default function AuditTrailTable({ caseId, entries: controlledEntries, ev
     } catch (e) {
       setOwnEntries([])
       setOwnEvidence([])
-      setOwnError(String(e?.message || e).slice(0, 120))
+      setOwnError(String(e instanceof Error ? e.message : e).slice(0, 120))
     } finally {
       setOwnLoading(false)
     }

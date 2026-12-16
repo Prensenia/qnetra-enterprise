@@ -4,6 +4,7 @@ import CommandBar from './CommandBar'
 import NavRail from './NavRail'
 import { Toaster } from 'sonner'
 
+/** @param {{ children: import('react').ReactNode }} props */
 export default function AppShell({ children }) {
   const pathname = usePathname()
   const isLogin = pathname === '/login'
