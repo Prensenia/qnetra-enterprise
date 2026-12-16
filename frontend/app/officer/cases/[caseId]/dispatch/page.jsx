@@ -8,8 +8,18 @@ import { toast } from 'sonner'
 
 // Which institution a node belongs to, read from the case graph. The screen used
 // to name HDFC, ICICI and CoinDCX for every case, including SBI-WazirX cases.
+/**
+ * @typedef {{ type?: string, label?: string, id?: string, metadata?: { bank?: string, exchange?: string, lea_email?: string, fiu_status?: string } }} GraphNode
+ * @typedef {{ name: string, kind: string, contact: string, status?: string }} Addressee
+ * @typedef {{ id?: string, filename?: string, sha256?: string, size_bytes?: number }} EvidenceItem
+ * @typedef {{ nodes?: GraphNode[], edges?: unknown[] }} CaseGraph
+ */
+
+/** @param {GraphNode[]} [nodes] @returns {Addressee[]} */
 function addressees(nodes = []) {
+  /** @type {Addressee[]} */
   const rows = []
+  /** @type {Set<string>} */
   const seen = new Set()
   for (const node of nodes) {
     const type = String(node.type || '').toLowerCase()
@@ -40,6 +50,7 @@ function addressees(nodes = []) {
   return rows
 }
 
+/** @param {string} caseId @param {Addressee[]} rows @returns {string} */
 function restorationPacket(caseId, rows) {
   return `APPLICATION FOR RESTORATION OF PROPERTY
 Section 107, Bharatiya Nagarik Suraksha Sanhita, 2023
@@ -65,11 +76,11 @@ This is an analytical lead, not a final finding of guilt. Output generated requi
 export default function DispatchPage() {
   const params = useParams()
   const caseId = String(params.caseId)
-  const [caseData, setCaseData] = useState(null)
-  const [evidence, setEvidence] = useState([])
+  const [caseData, setCaseData] = useState(/** @type {CaseGraph | null} */ (null))
+  const [evidence, setEvidence] = useState(/** @type {EvidenceItem[]} */ ([]))
   const [loadError, setLoadError] = useState('')
   const [msg, setMsg] = useState('')
-  const [role, setRole] = useState(null)
+  const [role, setRole] = useState(/** @type {string | null} */ (null))
   useEffect(() => {
     try { setRole(sessionGet('qnetra_role')) } catch {}
   }, [])
@@ -83,7 +94,7 @@ export default function DispatchPage() {
       .then(setCaseData)
       .catch(err => {
         setCaseData(null)
-        setLoadError(String(err?.message || err).slice(0, 140))
+        setLoadError(String(err instanceof Error ? err.message : err).slice(0, 140))
       })
     fetchCaseAuditTrail(caseId)
       .then(d => setEvidence(d.evidence || []))
@@ -112,6 +123,7 @@ This is an analytical lead, not a final finding of guilt. Output generated requi
 
   // Read-only means refused, not hidden: the auditor sees the control, presses
   // it, and gets an explicit refusal instead of a dead grey button.
+  /** @param {() => void} action @returns {() => void} */
   function guard(action) {
     return () => {
       if (isAuditor) { toast.error('Refused — read-only compliance auditor mode'); return }
@@ -137,7 +149,7 @@ This is an analytical lead, not a final finding of guilt. Output generated requi
         toast.error('Backend unreachable — this is an unsigned draft, not a served notice')
         return
       }
-      toast.error(`Dispatch rejected — ${String(err?.message || err).slice(0, 100)}`)
+      toast.error(`Dispatch rejected — ${String(err instanceof Error ? err.message : err).slice(0, 100)}`)
     }
   }
 
@@ -190,7 +202,7 @@ This is an analytical lead, not a final finding of guilt. Output generated requi
       <div className="bg-panel border border-edge rounded p-4">
         <div className="font-bold mb-2">Case Graph</div>
         <div className="text-xs text-slate-400">
-          {caseData ? `${caseData.nodes.length} nodes · ${caseData.edges.length} edges` : loadError ? 'Not available' : 'Loading…'}
+          {caseData ? `${(caseData.nodes || []).length} nodes · ${(caseData.edges || []).length} edges` : loadError ? 'Not available' : 'Loading…'}
         </div>
       </div>
 
