@@ -20,6 +20,7 @@ from ..config import DEFAULT_INTAKE_UNIT, LLM_ENABLED, MAX_UPLOAD_MB, usdt_inr_r
 from ..credentials import enabled_provider_key
 from ..onchain import score_from_trace, trace_taint
 from ..db import EVIDENCE_DIR, commit_case_event, next_case_sequence
+from ..evidence_types import CITIZEN_EVIDENCE_TYPES, type_allowed
 from ..models import EvidenceFile
 from ..net import client_ip as resolve_client_ip
 from ..store import CASES, add_audit, locked_case, utc_now
@@ -216,6 +217,12 @@ class EvidenceReceipt(BaseModel):
     server_sha256: str
     filename: str
     size_bytes: int
+
+
+def _optional_text(value: Optional[str], limit: int = 200) -> Optional[str]:
+    """Trim a caller-supplied acquisition field; empty stays None."""
+    text = (value or "").strip()
+    return text[:limit] or None
 
 
 @router.post("/cases", response_model=CitizenCaseCreated)
@@ -508,6 +515,13 @@ async def upload_evidence(
     file: UploadFile = File(...),
     client_sha256: str = Form(...),
     upload_token: str = Form(None),
+    # Optional acquisition record fields (FF-09/FF-10).
+    exhibit_number: Optional[str] = Form(None),
+    source_custodian: Optional[str] = Form(None),
+    acquisition_tool: Optional[str] = Form(None),
+    acquisition_tool_version: Optional[str] = Form(None),
+    captured_at: Optional[str] = Form(None),
+    hash_before: Optional[str] = Form(None),
     authorization: str = Header(None),
 ):
     case = CASES.get(case_id)
@@ -536,6 +550,18 @@ async def upload_evidence(
         raise HTTPException(status_code=413, detail=f"File exceeds {MAX_UPLOAD_MB} MB")
     server_hash = hashlib.sha256(content).hexdigest()
     filename = file.filename or "evidence"
+    # The type comes from the bytes, and this route accepts only its allowlist.
+    allowed, detected = type_allowed(content, filename, CITIZEN_EVIDENCE_TYPES)
+    if not allowed:
+        add_audit(
+            case_id,
+            user["email"],
+            user["role"],
+            "EVIDENCE_REJECTED",
+            f"type not allowed {filename} detected={detected}",
+            client_ip=ip,
+        )
+        raise HTTPException(status_code=400, detail=f"File type not allowed on this route: detected {detected}")
     if client_sha256 != server_hash:
         add_audit(
             case_id,
@@ -570,20 +596,34 @@ async def upload_evidence(
         id=str(uuid.uuid4()),
         case_id=case_id,
         filename=filename,
-        file_type=file.content_type,
+        file_type=detected,
         client_sha256=client_sha256,
         server_sha256=server_hash,
         storage_path=str(blob),
         size_bytes=len(content),
         uploaded_by=user["email"],
         uploaded_at_ist=stamp,
+        exhibit_number=_optional_text(exhibit_number),
+        source_custodian=_optional_text(source_custodian),
+        acquisition_tool=_optional_text(acquisition_tool),
+        acquisition_tool_version=_optional_text(acquisition_tool_version),
+        captured_at=_optional_text(captured_at),
+        hash_before=_optional_text(hash_before, 128),
+    )
+    acquisition = (
+        f" exhibit={_optional_text(exhibit_number) or '-'}"
+        f" custodian={_optional_text(source_custodian) or '-'}"
+        f" tool={_optional_text(acquisition_tool) or '-'}"
+        f" tool_version={_optional_text(acquisition_tool_version) or '-'}"
+        f" captured_at={_optional_text(captured_at) or '-'}"
+        f" hash_before={_optional_text(hash_before, 128) or '-'}"
     )
     audit = {
         "case_id": case_id,
         "user_email": user["email"],
         "role": user["role"],
         "action": "EVIDENCE_UPLOAD",
-        "details": f"{filename} sha256={server_hash} bytes={len(content)}",
+        "details": f"{filename} sha256={server_hash} bytes={len(content)} type={detected}{acquisition}",
         "client_ip": ip,
     }
     # The check, the burn, the row and the custody entry are one critical section:

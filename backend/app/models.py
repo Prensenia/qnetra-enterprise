@@ -128,6 +128,14 @@ class EvidenceFile(Base):
     size_bytes = Column(Integer)
     uploaded_by = Column(String)
     uploaded_at_ist = Column(String)
+    # Acquisition record: who handed the exhibit over, what it is, and how it
+    # was captured. Nullable so rows stored before these fields still load.
+    exhibit_number = Column(String)
+    source_custodian = Column(String)
+    acquisition_tool = Column(String)
+    acquisition_tool_version = Column(String)
+    captured_at = Column(String)
+    hash_before = Column(String)
 
 
 class GeneratedReport(Base):
