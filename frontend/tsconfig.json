@@ -26,6 +26,7 @@
   },
   "include": [
     "next-env.d.ts",
+    "types/**/*.d.ts",
     "**/*.js",
     "**/*.jsx",
     ".next/types/**/*.ts"

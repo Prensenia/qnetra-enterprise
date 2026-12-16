@@ -11,6 +11,10 @@
 
 const SESSION_KEYS = ['qnetra_token', 'qnetra_role', 'qnetra_user', 'qnetra_user_email', 'qnetra_demo_mode']
 
+/**
+ * @param {'session' | 'local'} kind
+ * @returns {Storage | null}
+ */
 function storage(kind) {
   try {
     return kind === 'session' ? window.sessionStorage : window.localStorage
@@ -19,6 +23,7 @@ function storage(kind) {
   }
 }
 
+/** @param {string} key @returns {string | null} */
 export function sessionGet(key) {
   if (typeof window === 'undefined') return null
   const session = storage('session')
@@ -37,6 +42,7 @@ export function sessionGet(key) {
   }
 }
 
+/** @param {string} key @param {unknown} value */
 export function sessionSet(key, value) {
   if (typeof window === 'undefined') return
   const session = storage('session')
@@ -48,6 +54,7 @@ export function sessionSet(key, value) {
   } catch {}
 }
 
+/** @param {string} key */
 function sessionRemove(key) {
   if (typeof window === 'undefined') return
   const session = storage('session')

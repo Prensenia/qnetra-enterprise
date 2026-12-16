@@ -13,6 +13,19 @@ export const SEEDED_DEMO_UPI = 'arjun.sharma@okhdfcbank'
  * Used for the review screen, the officer queue and the court packet, so they
  * can never disagree about what was reported.
  */
+/**
+ * @typedef {{
+ *   amount_inr?: number | string,
+ *   victim_bank?: string,
+ *   utrs?: string[],
+ *   suspect_upi?: string,
+ *   suspect_wallet?: string,
+ *   exchange?: string,
+ *   scam_type?: string,
+ * }} ComplaintForm
+ */
+
+/** @param {ComplaintForm} [form] @returns {string} */
 export function composeNarrative(form = {}) {
   const amount = Number(form.amount_inr)
   const hasAmount = Number.isFinite(amount) && amount > 0
@@ -36,6 +49,7 @@ export function composeNarrative(form = {}) {
  * True when the narrative is still ours to rewrite: empty, the seeded demo
  * story, or text this helper generated from the previous form state.
  */
+/** @param {unknown} [current] @param {ComplaintForm} [previousForm] @returns {boolean} */
 export function isAutoNarrative(current, previousForm = {}) {
   const text = String(current || '').trim()
   if (!text) return true

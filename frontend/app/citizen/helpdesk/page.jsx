@@ -543,7 +543,7 @@ export default function CitizenHelpdesk() {
               />
               <div id="ncrp-help" className="text-[11px]">
                 {ncrpId.length === 0 && <span className="text-slate-400">{t(lang,'ncrpHint')}</span>}
-                {ncrpId.length > 0 && !ncrpValid && <span className="text-red-400">{t(lang,'ncrpInvalid').replace('{n}', ncrpId.length)}</span>}
+                {ncrpId.length > 0 && !ncrpValid && <span className="text-red-400">{t(lang,'ncrpInvalid').replace('{n}', String(ncrpId.length))}</span>}
                 {ncrpValid && ncrpI4C && <span className="text-emerald-300">{t(lang,'ncrpI4c')}</span>}
                 {ncrpValid && !ncrpI4C && <span className="text-amber-300">{t(lang,'ncrpOk')}</span>}
               </div>

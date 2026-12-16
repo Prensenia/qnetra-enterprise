@@ -14,6 +14,7 @@ const QUICK_REPLIES = [
 ]
 
 // Canonical display names, so extraction never title-cases "Hdfc" into the form.
+/** @type {Array<[string, string]>} */
 const BANKS = [
   ['sbi', 'SBI'], ['state bank', 'SBI'], ['hdfc', 'HDFC Bank'], ['icici', 'ICICI Bank'],
   ['axis', 'Axis Bank'], ['kotak', 'Kotak Mahindra Bank'], ['pnb', 'Punjab National Bank'],
@@ -21,6 +22,10 @@ const BANKS = [
   ['phonepe', 'PhonePe'], ['google pay', 'Google Pay'], ['gpay', 'Google Pay'],
 ]
 
+/**
+ * @typedef {{ ask: string, call1930: string, prepare: string, bankDesk: string, neverShare: string, next: string, unknown: string }} Helper
+ */
+/** @type {Record<string, Helper>} */
 const HELPERS = {
   en: {
     ask: 'First — which bank or UPI app was used, and roughly how much money went out?',
@@ -78,6 +83,7 @@ const HELPERS = {
   },
 }
 
+/** @type {Record<string, string[]>} */
 const SCRIPT_LANGS = {
   hi: ['मुझे UTR नहीं पता', 'मेरे पास संदिग्ध की जानकारी नहीं', 'मैंने 1930 पर कॉल कर लिया', 'फॉर्म भरने में मदद करें', 'एक छोटा जोक सुनाएँ'],
 }
@@ -86,9 +92,27 @@ const SCRIPT_LANGS = {
  * Deterministic extraction. Runs on the device before any model is considered;
  * a hallucinated amount can never overwrite a value the citizen typed.
  */
+/**
+ * @typedef {{
+ *   utr?: string,
+ *   utrs?: string[],
+ *   suspect_wallet?: string,
+ *   suspect_upi?: string,
+ *   victim_bank?: string,
+ *   amount_inr?: number | string,
+ *   ncrp_id?: string,
+ * }} QSahayakForm
+ */
+
+/**
+ * @param {string | undefined} message
+ * @param {QSahayakForm} [currentForm]
+ * @returns {Record<string, string | number>}
+ */
 export function extractFields(message, currentForm = {}) {
   const msg = String(message || '')
   const lower = msg.toLowerCase()
+  /** @type {Record<string, string | number>} */
   const out = {}
 
   const utr = msg.match(/\b\d{12}\b/)
@@ -142,6 +166,11 @@ export function extractFields(message, currentForm = {}) {
   return out
 }
 
+/**
+ * @param {string | undefined} language
+ * @param {string | undefined} message
+ * @returns {string}
+ */
 function langKey(language, message) {
   const code = String(language || '').toLowerCase().slice(0, 2)
   if (HELPERS[code]) return code
@@ -179,6 +208,10 @@ function langKey(language, message) {
  * @param {{ message?: string, history?: Array<{ role: string, content: string }>, currentForm?: CitizenFormDraft, language?: string }} args
  * @returns {{ reply: string, extracted_fields: ExtractedFields, quick_replies: string[], emotion_state: string, engine_mode: string }}
  */
+/**
+ * @param {{ message?: string, history?: Array<{ role?: string, content?: string }>, currentForm?: QSahayakForm, language?: string }} args
+ * @returns {{ reply: string, extracted_fields: Record<string, string | number>, quick_replies: string[], emotion_state: string, engine_mode: string }}
+ */
 export function buildLocalReply({ message, history = [], currentForm = {}, language }) {
   const msg = String(message || '').toLowerCase()
   const code = langKey(language, message)
@@ -202,7 +235,9 @@ export function buildLocalReply({ message, history = [], currentForm = {}, langu
   const thanks = /thank|dhanyavad|shukriya|shukria|thanks/.test(msg)
   const formHelp = /form|fill|bharo|kaise bhare|bhar na/.test(msg)
 
+  /** @type {string[]} */
   const said = []
+  /** @param {string} line */
   const say = line => { if (line && !said.includes(line)) said.push(line) }
 
   if (otp) {

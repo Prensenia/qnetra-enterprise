@@ -21,11 +21,14 @@ const getToken = () => (typeof window !== 'undefined' ? sessionGet('qnetra_token
 
 // True only when the backend could not be reached at all (API host down,
 // request aborted/timed out) — not for 4xx/5xx responses.
+/** @param {unknown} err @returns {boolean} */
 export function isBackendUnreachable(err) {
   if (!err) return false
-  if (err.name === 'AbortError') return true
+  /** @type {{ name?: string, message?: string }} */
+  const e = err instanceof Error ? err : typeof err === 'object' ? /** @type {{ name?: string, message?: string }} */ (err) : { message: String(err) }
+  if (e.name === 'AbortError') return true
   if (err instanceof TypeError) return true
-  return /failed to fetch|networkerror|network error|load failed|fetch failed|timed? ?out|aborted|econnrefused/i.test(String(err.message || err))
+  return /failed to fetch|networkerror|network error|load failed|fetch failed|timed? ?out|aborted|econnrefused/i.test(String(e.message || err))
 }
 
 // Tells the shell that a real backend answered, so the "sandbox" chip is derived
@@ -34,13 +37,18 @@ function markBackendLive() {
   if (typeof window !== 'undefined') window.dispatchEvent(new Event('qnetra:backend-live'))
 }
 
+/**
+ * @param {string} path
+ * @param {RequestInit & { timeoutMs?: number }} [options]
+ */
 async function tryFetch(path, options) {
   const controller = new AbortController()
   const { timeoutMs, ...rest } = options || {}
   const id = setTimeout(() => controller.abort(), Number(timeoutMs) || DEFAULT_TIMEOUT_MS)
   try {
     const token = getToken()
-    const headers = { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(rest.headers || {}) }
+    const headerRecord = /** @type {Record<string, string>} */ (rest.headers || {})
+    const headers = { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headerRecord }
     const res = await fetch(`${requireApi()}${path}`, { ...rest, headers, signal: controller.signal })
     clearTimeout(id)
     if (!res.ok) {
@@ -68,22 +76,27 @@ async function tryFetch(path, options) {
 // Every network failure reaches the caller as an error. There is no client-side
 // stand-in case, graph or ledger: a caller that cannot reach the server shows an
 // error with a retry, because a made-up record is worse than no record.
+/** @param {string} path @param {RequestInit & { timeoutMs?: number }} [options] */
 export async function api(path, options = {}) {
   return tryFetch(path, options)
 }
 
+/** @param {string} walletId */
 export async function fetchWalletHops(walletId) {
   return api(`/api/hops/${encodeURIComponent(walletId)}`)
 }
 
+/** @param {string} walletId */
 export async function fetchWalletRisk(walletId) {
   return api(`/api/risk/${encodeURIComponent(walletId)}`)
 }
 
+/** @param {unknown} payload */
 export async function calculateDilution(payload) {
   return api('/api/dilution/calculate', { method: 'POST', body: JSON.stringify(payload) })
 }
 
+/** @param {unknown} payload */
 export async function correlateP2P(payload) {
   return api('/api/v1/correlate/p2p', { method: 'POST', body: JSON.stringify(payload), timeoutMs: LONG_TIMEOUT_MS })
 }
@@ -92,6 +105,7 @@ export async function correlateP2P(payload) {
 // holds. There is no browser-made certificate: a fabricated court document is
 // worse than an error message, so a failure here is reported and nothing is
 // downloaded.
+/** @param {{ case_id?: string } & Record<string, unknown>} [payload] */
 export async function exportBsaPdf(payload = {}) {
   const caseId = payload.case_id || 'case'
   const token = getToken()
@@ -119,6 +133,7 @@ export async function exportBsaPdf(payload = {}) {
   }
 }
 
+/** @param {string} caseId */
 export async function fetchCaseAuditTrail(caseId) {
   const data = await api(`/api/v1/cases/${encodeURIComponent(caseId)}/audit-trail`)
   return {
@@ -133,6 +148,7 @@ export async function fetchCaseAuditTrail(caseId) {
 
 // Multipart upload (evidence, CSV batch). Kept next to `api` so every request
 // carries the same token, base URL and timeout.
+/** @param {string} path @param {FormData} formData */
 export async function uploadForm(path, formData) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), LONG_TIMEOUT_MS)
@@ -157,6 +173,7 @@ export async function uploadForm(path, formData) {
   }
 }
 
+/** @param {string} caseId @param {string} [receiptToken] */
 export async function fetchCitizenCase(caseId, receiptToken = '') {
   // A visitor who filed without an account has no token to present, so the case
   // is opened with the receipt token issued with the case id.
@@ -164,6 +181,7 @@ export async function fetchCitizenCase(caseId, receiptToken = '') {
   return api(`/api/v1/citizen/cases/${encodeURIComponent(caseId)}${query}`)
 }
 
+/** @param {Record<string, unknown>} [payload] */
 export async function createCitizenCase(payload = {}) {
   const res = await api('/api/v1/citizen/cases', { method: 'POST', body: JSON.stringify(payload), timeoutMs: LONG_TIMEOUT_MS })
   return { ...res, demo: false }

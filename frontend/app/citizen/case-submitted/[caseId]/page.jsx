@@ -7,7 +7,7 @@ import { t } from '../../../../lib/translations'
 
 export default function CaseSubmitted() {
   const params = useParams()
-  const caseId = params.caseId
+  const caseId = String(params.caseId)
   // Digest of the file the helpdesk uploaded for this case, as the server
   // recorded it. There is no case-metadata hash any more: a receipt that certifies
   // something other than the file is not evidence.

@@ -3,10 +3,24 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { clearSession, sessionGet, sessionSet } from '../lib/session.js'
 
 // A tiny in-memory Storage stand-in, enough for the session helpers.
+/**
+ * @typedef {{
+ *   getItem: (key: string) => string | null,
+ *   setItem: (key: string, value: string) => void,
+ *   removeItem: (key: string) => boolean,
+ *   key: (index: number) => string | null,
+ *   clear: () => void,
+ *   length: number,
+ *   _store: Map<string, string>,
+ * }} FakeStorage
+ */
+
+/** @returns {FakeStorage} */
 function fakeStorage() {
+  /** @type {Map<string, string>} */
   const store = new Map()
   return {
-    getItem: key => (store.has(key) ? store.get(key) : null),
+    getItem: key => (store.has(key) ? store.get(key) ?? null : null),
     setItem: (key, value) => store.set(key, String(value)),
     removeItem: key => store.delete(key),
     key: index => Array.from(store.keys())[index] ?? null,
@@ -19,8 +33,10 @@ function fakeStorage() {
 }
 
 describe('session helpers', () => {
-  let session
-  let local
+  /** @type {FakeStorage} */
+  let session = fakeStorage()
+  /** @type {FakeStorage} */
+  let local = fakeStorage()
 
   beforeEach(() => {
     session = fakeStorage()

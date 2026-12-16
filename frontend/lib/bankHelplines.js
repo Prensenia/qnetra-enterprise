@@ -63,11 +63,17 @@ export function normalizeBank(value) {
   return ''
 }
 
+/**
+ * @param {string} name
+ * @returns {{ name: string, numbers: string[] } | null}
+ */
 export function lookupBank(name) {
   if (!name) return null
-  const key = name.toUpperCase().replace(/\s/g, '')
-  for (const k in BANK_HELPLINES) {
-    if (key.includes(k) || BANK_HELPLINES[k].name.toUpperCase().replace(/\s/g,'').includes(key)) return BANK_HELPLINES[k]
+  const key = String(name).toUpperCase().replace(/\s/g, '')
+  /** @type {Record<string, { name: string, numbers: string[] }>} */
+  const table = BANK_HELPLINES
+  for (const k in table) {
+    if (key.includes(k) || table[k].name.toUpperCase().replace(/\s/g,'').includes(key)) return table[k]
   }
   return null
 }

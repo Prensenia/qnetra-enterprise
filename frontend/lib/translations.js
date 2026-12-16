@@ -558,6 +558,11 @@ const EXTRA = {
   },
 }
 
+/** @param {string} lang @param {string} key @returns {string} */
 export function t(lang, key) {
-  return (EXTRA[lang] && EXTRA[lang][key]) || (T[lang] && T[lang][key]) || T.en[key] || EXTRA.en[key] || key
+  /** @type {Record<string, Record<string, string>>} */
+  const extra = EXTRA
+  /** @type {Record<string, Record<string, string>>} */
+  const table = T
+  return (extra[lang] && extra[lang][key]) || (table[lang] && table[lang][key]) || table.en[key] || extra.en[key] || key
 }

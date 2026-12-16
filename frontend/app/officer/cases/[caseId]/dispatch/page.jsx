@@ -64,7 +64,7 @@ This is an analytical lead, not a final finding of guilt. Output generated requi
 
 export default function DispatchPage() {
   const params = useParams()
-  const caseId = params.caseId
+  const caseId = String(params.caseId)
   const [caseData, setCaseData] = useState(null)
   const [evidence, setEvidence] = useState([])
   const [loadError, setLoadError] = useState('')

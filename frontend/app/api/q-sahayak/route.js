@@ -15,20 +15,26 @@ const MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.0-flash-lite',
 // isolate), and if none answer, stop retrying for a few minutes — otherwise each
 // chat message pays four failed round trips before the local engine replies.
 const MODEL_TTL_MS = 5 * 60 * 1000
+/** @typedef {{ checkedAt: number, models: string[], dead: boolean }} ModelState */
+/** @type {ModelState} */
 let modelState = { checkedAt: 0, models: [], dead: false }
 
+/** @param {string} apiKey @returns {Promise<string[]>} */
 async function listUsableModels(apiKey) {
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`, { signal: AbortSignal.timeout(15000) })
   if (!r.ok) throw new Error(`HTTP ${r.status}`)
+  /** @type {{ models?: Array<{ name?: string, supportedGenerationMethods?: string[] }> }} */
   const data = await r.json()
   const names = (data.models || [])
     .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
     .map(m => String(m.name || '').replace(/^models\//, ''))
     .filter(Boolean)
+  /** @param {string} n @returns {number} */
   const rank = n => (/flash/i.test(n) ? 2 : 0) + (/2\.5|3/.test(n) ? 1 : 0)
   return names.sort((a, b) => rank(b) - rank(a)).slice(0, 4)
 }
 
+/** @param {string} apiKey @returns {Promise<string[]>} */
 async function modelCandidates(apiKey) {
   if (modelState.models.length) return modelState.models
   try {
@@ -49,6 +55,12 @@ function geminiKey() {
   return (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim()
 }
 
+/**
+ * @typedef {{ reply?: string, response?: string, message?: string, answer?: string, extracted_fields?: Record<string, string>, quick_replies?: string[], emotion_state?: string }} GeminiParsed
+ * @typedef {{ ok: boolean, model?: string, parsed?: GeminiParsed, text?: string, error?: string }} GeminiResult
+ */
+
+/** @param {string} apiKey @param {string} prompt @returns {Promise<GeminiResult>} */
 async function callGemini(apiKey, prompt) {
   if (modelState.dead && Date.now() - modelState.checkedAt < MODEL_TTL_MS) {
     return { ok: false, error: 'no usable model for this key (cached) — local engine answered' }
@@ -63,9 +75,11 @@ async function callGemini(apiKey, prompt) {
         body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }] }),
       })
       if (r.ok) {
+        /** @type {{ candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> }} */
         const data = await r.json()
         const raw = data.candidates?.[0]?.content?.parts?.[0]?.text || ''
         const text = raw.replace(/```json|```/gi, '').trim()
+        /** @type {GeminiParsed} */
         let parsed = {}
         try { parsed = JSON.parse(text) } catch { parsed = {} }
         return { ok: true, model, parsed, text }
@@ -101,7 +115,9 @@ export async function GET() {
   }
 }
 
+/** @param {Request} req */
 export async function POST(req) {
+  /** @type {{ message?: string, history?: Array<{ role?: string, content?: string }>, current_form?: import('../../../lib/qsahayakEngine').QSahayakForm, language?: string }} */
   let body = {}
   try {
     body = await req.json()
@@ -135,7 +151,7 @@ export async function POST(req) {
         }
       }
       const fb = buildLocalReply({ message, history, currentForm, language })
-      return NextResponse.json({ ...fb, debug_reason: res.error || 'model returned no text' })
+      return NextResponse.json({ ...fb, debug_reason: res.ok ? 'model returned no text' : res.error })
     }
 
     return NextResponse.json({ ...buildLocalReply({ message, history, currentForm, language }), debug_reason: 'on-device engine (remote model disabled)' })

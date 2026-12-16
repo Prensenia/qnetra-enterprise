@@ -1,9 +1,11 @@
 'use client'
 import { createContext, useContext, useEffect, useState } from 'react'
 
-/** @type {import('react').Context<{ isDemoMode: boolean, setIsDemoMode: import('react').Dispatch<import('react').SetStateAction<boolean>> }>} */
-const DemoModeContext = createContext({ isDemoMode: true, setIsDemoMode: /** @type {import('react').Dispatch<import('react').SetStateAction<boolean>>} */ (() => {}) })
+const DemoModeContext = createContext(
+  /** @type {{ isDemoMode: boolean, setIsDemoMode: import('react').Dispatch<import('react').SetStateAction<boolean>> }} */ ({ isDemoMode: true, setIsDemoMode: () => {} })
+)
 
+/** @param {{ children: import('react').ReactNode }} props */
 export function DemoModeProvider({ children }) {
   // Starts true because nothing has been proven yet. The first successful API
   // response clears it, so a live build never carries a "sandbox" label and a

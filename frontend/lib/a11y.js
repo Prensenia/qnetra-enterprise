@@ -10,6 +10,7 @@ export function readA11y() {
   }
 }
 
+/** @param {boolean} on */
 function writeA11y(on) {
   if (typeof window === 'undefined') return
   try {
@@ -18,6 +19,7 @@ function writeA11y(on) {
   window.dispatchEvent(new CustomEvent(A11Y_EVENT, { detail: { on } }))
 }
 
+/** @param {boolean} current @returns {boolean} */
 export function toggleA11y(current) {
   const next = !current
   writeA11y(next)

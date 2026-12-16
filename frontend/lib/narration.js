@@ -113,7 +113,16 @@ const NARRATION_HI = {
   ],
 }
 
+/**
+ * @param {string} screen
+ * @param {string} [lang]
+ * @returns {{ title: string, text: string }[]}
+ */
 export function getNarration(screen, lang) {
-  if (lang === 'hi' && NARRATION_HI[screen]) return NARRATION_HI[screen]
-  return NARRATIONS[screen] || []
+  /** @type {Record<string, { title: string, text: string }[]>} */
+  const narr = NARRATIONS
+  /** @type {Record<string, { title: string, text: string }[]>} */
+  const hi = NARRATION_HI
+  if (lang === 'hi' && hi[screen]) return hi[screen]
+  return narr[screen] || []
 }
