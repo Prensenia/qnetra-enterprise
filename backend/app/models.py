@@ -24,8 +24,9 @@ class Node(BaseModel):
     id: str
     type: str
     label: str
-    risk_score: int = 0
-    risk_tier: str = "LOW"
+    # Null until a method computes a score: a constant is not a finding.
+    risk_score: Optional[int] = None
+    risk_tier: str = "UNSCORED"
     amount_inr: Optional[float] = None
     amount_usdt: Optional[float] = None
     timestamp: Optional[str] = None
