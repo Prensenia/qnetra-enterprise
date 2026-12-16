@@ -1,9 +1,9 @@
 """Alembic revision: HMAC chain anchors and non-null evidence digests.
 
 Additive except for one tightening: an evidence row may no longer exist without
-the client digest it was checked against. Existing nulls are filled from the
-server digest that was computed from the bytes on disk, then the column is made
-NOT NULL. Downgrade reverses every step.
+the client digest it was checked against. An evidence row is never back-filled
+or edited here; the NOT NULL alter fails loudly if a row has no digest, and the
+operator must account for it. Downgrade reverses every step.
 """
 
 from alembic import op
@@ -16,9 +16,7 @@ depends_on = None
 
 
 def upgrade() -> None:
-    # A null client digest cannot be re-checked at export; the server digest came
-    # from the same bytes, so it is the only honest value to carry over.
-    op.execute("UPDATE evidence_files SET client_sha256 = server_sha256 WHERE client_sha256 IS NULL")
+    # No UPDATE on an evidence row: the NOT NULL alter fails instead.
     op.alter_column("evidence_files", "client_sha256", existing_type=sa.String(), nullable=False)
 
     op.create_table(

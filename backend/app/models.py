@@ -142,7 +142,8 @@ class GeneratedReport(Base):
     __tablename__ = "generated_reports"
     report_id = Column(String, primary_key=True)
     case_id = Column(String, index=True)
-    pdf_sha256 = Column(String)
+    # Not nullable: a report row without its PDF digest cannot be verified.
+    pdf_sha256 = Column(String, nullable=False)
     generated_by = Column(String)
     is_demo = Column(Boolean, default=False)
     generated_at_ist = Column(String)

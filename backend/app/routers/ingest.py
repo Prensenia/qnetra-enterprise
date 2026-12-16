@@ -12,7 +12,7 @@ from ..access import assert_case_access as _assert_case_access
 from ..access import claim_case
 from ..auth import machine_or_staff
 from ..config import MAX_UPLOAD_MB
-from ..db import EVIDENCE_DIR, SessionLocal, commit_case_event, get_case, lock_evidence_blob
+from ..db import EVIDENCE_DIR, commit_case_event, get_case, lock_evidence_blob
 from ..evidence_types import INGEST_EVIDENCE_TYPES, type_allowed
 from ..models import EvidenceFile
 from ..net import client_ip as resolve_client_ip
@@ -229,18 +229,6 @@ def _provenance(evidence_id: str, locator: str, utr: str) -> dict:
     }
 
 
-def _discard_evidence(evidence_id: str) -> None:
-    """Remove an evidence row whose graph was never written.
-
-    The blob stays: it is content addressed and may back another case's upload.
-    """
-    with SessionLocal() as session:
-        row = session.get(EvidenceFile, evidence_id)
-        if row is not None:
-            session.delete(row)
-            session.commit()
-
-
 @router.post("/batch", response_model=IngestResult)
 async def ingest_batch(
     request: Request,
@@ -321,9 +309,6 @@ async def ingest_batch(
         uploaded_by=user["email"],
         uploaded_at_ist=utc_now(),
     )
-    # A failed save raises out of this call, so no graph is written.
-    commit_case_event(evidence=evidence)
-
     rows_added = 0
     added_inr = 0.0
     with locked_case(case_id) as case:
@@ -331,7 +316,6 @@ async def ingest_batch(
         claim_case(case, user)
         seen = case.setdefault("ingest_hashes", [])
         if file_hash in seen:
-            _discard_evidence(evidence.id)
             add_audit(
                 case_id,
                 user["email"],
@@ -341,6 +325,9 @@ async def ingest_batch(
                 client_ip=_client_ip(request),
             )
             return IngestResult(status="duplicate", filename=filename, sha256=file_hash, rows=0)
+        # The evidence row is written only after the duplicate check, and a failed
+        # save raises out of this call, so no graph is written without its file.
+        commit_case_event(evidence=evidence)
 
         for values in rows:
             src = values["src"]
