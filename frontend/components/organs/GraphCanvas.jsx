@@ -12,6 +12,7 @@ if (typeof window !== 'undefined') {
 // Entity type as several sources spell it: the seed data uses BankAccount / UPI /
 // VASPExchange, the Neo4j fallback uses VICTIM / BANK / WALLET. One lowercase
 // lookup means a live graph is never drawn entirely grey.
+/** @type {Record<string, string>} */
 const NODE_COLOR = {
   victim: '#10b981',
   bank: '#3b82f6',
@@ -26,8 +27,10 @@ const NODE_COLOR = {
   bridge: '#f97316',
 }
 
+/** @param {unknown} type @returns {string} */
 const colorFor = type => NODE_COLOR[String(type || '').toLowerCase()] || '#6b6579'
 
+/** @type {Array<[string, string]>} */
 const LEGEND = [
   ['Victim', 'victim'],
   ['Bank / UPI', 'bank'],
@@ -38,24 +41,34 @@ const LEGEND = [
 ]
 
 // One short label for the provenance the server sent with a node or edge.
+/** @param {{ verification_status?: string, evidence_id?: string, hop?: number | string } | null | undefined} item @returns {string} */
 const provenanceLabel = item => {
   const status = item?.verification_status || 'alleged'
   const exhibit = item?.evidence_id ? `ev ${String(item.evidence_id).slice(0, 8)}` : 'no exhibit'
-  const hop = Number.isFinite(Number(item?.hop)) ? ` · hop ${Number(item.hop)}` : ''
+  const hop = Number.isFinite(Number(item?.hop)) ? ` · hop ${Number(item?.hop)}` : ''
   return `${status} · ${exhibit}${hop}`
 }
 
 // Walk the trail from the victim so the graph draws in the order the money moved
 // instead of appearing all at once.
+/**
+ * @param {GraphNode[]} nodes
+ * @param {GraphEdge[]} edges
+ * @returns {string[]}
+ */
 function trailOrder(nodes, edges) {
+  /** @type {Map<string, string[]>} */
   const forward = new Map()
   edges.forEach(e => {
     if (!forward.has(e.source)) forward.set(e.source, [])
-    forward.get(e.source).push(e.target)
+    forward.get(e.source)?.push(e.target)
   })
   const start = nodes.find(n => /victim/i.test(String(n.type || '')))?.id || nodes[0]?.id
+  /** @type {string[]} */
   const order = []
+  /** @type {Set<string>} */
   const seen = new Set()
+  /** @param {string | undefined} id */
   const walk = id => {
     if (!id || seen.has(id)) return
     seen.add(id)
@@ -94,10 +107,11 @@ const GraphCanvas = forwardRef(
    */
   function GraphCanvas(props, ref) {
   const { nodes, edges, onNodeSelect, selectedId } = props
-  const boxRef = useRef(null)
-  const cyRef = useRef(null)
-  const rafRef = useRef(null)
+  const boxRef = useRef(/** @type {HTMLDivElement | null} */ (null))
+  const cyRef = useRef(/** @type {import('cytoscape').Core | null} */ (null))
+  const rafRef = useRef(/** @type {number | null} */ (null))
 
+  /** @param {number} factor */
   const zoomBy = factor => {
     const cy = cyRef.current
     if (!cy) return
@@ -125,8 +139,10 @@ const GraphCanvas = forwardRef(
 
   useEffect(() => {
     if (!boxRef.current) return
+    /** @type {import('cytoscape').Core | undefined} */
     let cy
     let cancelled = false
+    /** @type {(() => void) | null} */
     let resizeCleanup = null
 
     import('cytoscape').then(mod => {
@@ -199,8 +215,11 @@ const GraphCanvas = forwardRef(
         layout: /** @type {import('cytoscape').LayoutOptions} */ (/** @type {unknown} */ ({ name: 'cose-bilkent', idealEdgeLength: 110, nodeRepulsion: 6000 })),
       })
 
-      cy.on('tap', 'node', evt => onNodeSelect && onNodeSelect(evt.target.id()))
-      cy.on('dblclick', 'node', async evt => {
+      const core = cy
+
+
+      core.on('tap', 'node', evt => onNodeSelect && onNodeSelect(evt.target.id()))
+      core.on('dblclick', 'node', async evt => {
         const id = evt.target.id()
         try {
           const data = await fetchWalletHops(id)
@@ -209,38 +228,39 @@ const GraphCanvas = forwardRef(
             return
           }
           let added = 0
-          data.nodes?.forEach(n => {
-            if (cy.getElementById(n.id).empty()) {
-              cy.add({ data: { id: n.id, label: n.label || n.id, type: n.type, verify: n.verification_status || 'alleged', evidence: n.evidence_id || '', hop: n.hop } })
+          data.nodes?.forEach((/** @type {GraphNode} */ n) => {
+            if (core.getElementById(n.id).empty()) {
+              core.add({ data: { id: n.id, label: n.label || n.id, type: n.type, verify: n.verification_status || 'alleged', evidence: n.evidence_id || '', hop: n.hop } })
               added += 1
             }
           })
-          data.edges?.forEach(e => {
-            if (cy.getElementById(e.id).empty()) {
-              cy.add({ data: { id: e.id, source: e.source, target: e.target, label: provenanceLabel(e), amount: e.amount, asset: e.asset, verify: e.verification_status || 'alleged', evidence: e.evidence_id || '', hop: e.hop } })
+          data.edges?.forEach((/** @type {GraphEdge} */ e) => {
+            if (core.getElementById(e.id).empty()) {
+              core.add({ data: { id: e.id, source: e.source, target: e.target, label: provenanceLabel(e), amount: e.amount, asset: e.asset, verify: e.verification_status || 'alleged', evidence: e.evidence_id || '', hop: e.hop } })
               added += 1
             }
           })
           if (!added) { toast('No further hops recorded for this identifier'); return }
-          cy.layout(/** @type {import('cytoscape').LayoutOptions} */ (/** @type {unknown} */ ({ name: 'cose-bilkent', animate: true }))).run()
+          core.layout(/** @type {import('cytoscape').LayoutOptions} */ (/** @type {unknown} */ ({ name: 'cose-bilkent', animate: true }))).run()
           toast.success(`${added} additional element${added === 1 ? '' : 's'} loaded`)
         } catch (err) {
-          toast.error(`Could not expand this node — ${String(err?.message || err).slice(0, 90)}`)
+          toast.error(`Could not expand this node — ${String(err instanceof Error ? err.message : err).slice(0, 90)}`)
         }
       })
 
       cyRef.current = cy
-      const fitTrail = () => { try { cy.resize(); cy.fit(undefined, 45) } catch {} }
+      const fitTrail = () => { try { core.resize(); core.fit(undefined, 45) } catch {} }
+      /** @type {ReturnType<typeof setTimeout> | null} */
       let resizeTimer = null
       const ro = typeof ResizeObserver !== 'undefined'
         ? new ResizeObserver(() => {
-            clearTimeout(resizeTimer)
-            resizeTimer = setTimeout(() => { if (cy && !cy.destroyed()) fitTrail() }, 120)
+            if (resizeTimer) clearTimeout(resizeTimer)
+            resizeTimer = setTimeout(() => { if (core && !core.destroyed()) fitTrail() }, 120)
           })
         : null
       if (ro && boxRef.current) ro.observe(boxRef.current)
       resizeCleanup = () => {
-        clearTimeout(resizeTimer)
+        if (resizeTimer) clearTimeout(resizeTimer)
         if (ro) ro.disconnect()
       }
       fitTrail()
@@ -255,26 +275,27 @@ const GraphCanvas = forwardRef(
       const revealMs = order.length * 230
       const endAt = revealMs + 1500
 
-      cy.nodes().forEach(n => { n.style('opacity', 0) })
-      cy.edges().forEach(e => { e.style('opacity', 0) })
+      core.nodes().forEach(n => { n.style('opacity', 0) })
+      core.edges().forEach(e => { e.style('opacity', 0) })
 
       const start = performance.now()
       let dash = 0
 
+      /** @param {number} now */
       const frame = now => {
-        if (!cy || cy.destroyed()) return
+        if (!cy || core.destroyed()) return
         const elapsed = now - start
         const shown = Math.min(order.length, Math.floor(elapsed / 230) + 1)
 
         order.slice(0, shown).forEach(id => {
-          const n = cy.getElementById(id)
+          const n = core.getElementById(id)
           if (n.nonempty() && !revealedAt.has(id)) {
             revealedAt.set(id, now)
             n.style('opacity', 1)
           }
-          if (n.nonempty() && n.style('opacity') < 1) n.style('opacity', 1)
+          if (n.nonempty() && Number(n.style('opacity')) < 1) n.style('opacity', 1)
         })
-        cy.edges().forEach(e => {
+        core.edges().forEach(e => {
           const from = position.get(e.data('source'))
           if (from !== undefined && from < shown) {
             e.style('opacity', 1)
@@ -283,7 +304,7 @@ const GraphCanvas = forwardRef(
         })
 
         dash = (dash + 0.6) % 24
-        cy.edges('.qs-lit').style('line-dash-offset', dash)
+        core.edges('.qs-lit').style('line-dash-offset', dash)
 
         if (elapsed >= endAt) {
           rafRef.current = null
