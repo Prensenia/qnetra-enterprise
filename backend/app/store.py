@@ -7,7 +7,6 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Any
 from sqlalchemy import func, select
-from .config import APP_ENV
 from .db import SessionLocal, commit_case_event, get_case, init_db, seed_users
 from .models import CaseRow, AuditLogRow, ApiKeyRow
 from .vasp_intel import enrich_node
@@ -30,15 +29,6 @@ def locked_case(case_id: str):
         if case is None:
             raise KeyError(case_id)
         yield case
-
-
-def _demo_seed_allowed(app_env: str) -> bool:
-    """Demo accounts are seeded only in a dev/test environment or when asked."""
-    return app_env.strip().lower() in {"development", "dev", "test"} or os.getenv("SEED_DEMO_USERS", "").strip().lower() in {
-        "1",
-        "true",
-        "yes",
-    }
 
 
 def sha256(s: str) -> str:
@@ -572,8 +562,9 @@ def bootstrap() -> None:
     lifespan: importing this module used to migrate and seed the database, so a
     linter or a test collector changed the schema by accident."""
     init_db()
-    # Production asks for its first admin; only APP_ENV dev/test or the flag seeds.
-    if _demo_seed_allowed(APP_ENV): seed_users()
+    # seed_users() still repairs existing seeded rows in production; it creates
+    # demo accounts only when APP_ENV dev/test or SEED_DEMO_USERS allows it.
+    seed_users()
     # seed if empty
     with SessionLocal() as _session:
         _case_count = _session.scalar(select(func.count()).select_from(CaseRow)) or 0

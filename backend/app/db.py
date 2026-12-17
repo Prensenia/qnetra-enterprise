@@ -191,49 +191,21 @@ def _seed_password(env_name: str, role: str) -> str:
 
 
 def seed_users() -> None:
-    """Create the demo accounts only where a demo account is allowed."""
+    """Repair seeded accounts on every environment, and create demo accounts only where allowed."""
     demo_allowed = APP_ENV.strip().lower() in {"development", "dev", "test"} or os.getenv("SEED_DEMO_USERS", "").strip().lower() in {
         "1",
         "true",
         "yes",
     }
-    if not demo_allowed:
-        # Production asks for its first admin; it does not ship one.
-        return
     admin_email = os.getenv("SEED_ADMIN_EMAIL", "").strip() or "admin@cybernautics.in"
-    seed = [
-        (
-            admin_email,
-            hash_password(_seed_password("SEED_ADMIN_PASSWORD", "the admin")),
-            "Lead Investigator",
-            "Admin User",
-            "BADGE-001",
-            "Cyber Cell Chandigarh",
-        ),
-        (
-            "auditor@cybernautics.in",
-            hash_password(_seed_password("SEED_AUDITOR_PASSWORD", "the auditor")),
-            "Auditor",
-            "Auditor User",
-            "BADGE-002",
-            "FIU-IND Sandbox",
-        ),
-        (
-            "victim.demo@citizen.in",
-            hash_password(_seed_password("SEED_CITIZEN_PASSWORD", "the demo citizen")),
-            "Citizen",
-            "Demo Victim",
-            "",
-            "Chandigarh",
-        ),
-    ]
+    seeded_emails = (admin_email, "auditor@cybernautics.in", "victim.demo@citizen.in")
     with SessionLocal() as session:
         if session.scalar(select(UserRow.email).limit(1)):
             # Existing installs can predate verification on the seeded accounts.
-            # Restore the flag on those exact operator-created rows; leave
-            # passwords, roles and every other user untouched.
+            # Restore the flag on those exact operator-created rows in every
+            # environment; leave passwords, roles and every other user untouched.
             changed = False
-            for email, *_ in seed:
+            for email in seeded_emails:
                 row = session.get(UserRow, email)
                 if row is not None and not row.email_verified:
                     row.email_verified = True
@@ -241,6 +213,35 @@ def seed_users() -> None:
             if changed:
                 session.commit()
             return
+        if not demo_allowed:
+            # Production asks for its first admin; it does not ship one.
+            return
+        seed = [
+            (
+                admin_email,
+                hash_password(_seed_password("SEED_ADMIN_PASSWORD", "the admin")),
+                "Lead Investigator",
+                "Admin User",
+                "BADGE-001",
+                "Cyber Cell Chandigarh",
+            ),
+            (
+                "auditor@cybernautics.in",
+                hash_password(_seed_password("SEED_AUDITOR_PASSWORD", "the auditor")),
+                "Auditor",
+                "Auditor User",
+                "BADGE-002",
+                "FIU-IND Sandbox",
+            ),
+            (
+                "victim.demo@citizen.in",
+                hash_password(_seed_password("SEED_CITIZEN_PASSWORD", "the demo citizen")),
+                "Citizen",
+                "Demo Victim",
+                "",
+                "Chandigarh",
+            ),
+        ]
         # The seeded accounts are created by the operator, so their addresses are
         # treated as proved; a public registration is not.
         session.add_all(

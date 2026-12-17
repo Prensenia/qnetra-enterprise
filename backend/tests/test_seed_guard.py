@@ -101,3 +101,35 @@ def test_existing_seeded_accounts_are_verified_without_a_password_reset(monkeypa
             assert row.password == "original-hash"
     finally:
         _drop_temp_db(name, admin, engine)
+
+
+def test_production_repairs_existing_seeded_accounts_without_creating_demos(monkeypatch):
+    name, admin, engine = _create_temp_db()
+    factory = sessionmaker(bind=engine, expire_on_commit=False, future=True)
+    try:
+        with factory() as session:
+            session.add(
+                UserRow(
+                    email="victim.demo@citizen.in",
+                    password="original-hash",
+                    role="Citizen",
+                    name="Demo Victim",
+                    agency="Chandigarh",
+                    email_verified=False,
+                )
+            )
+            session.commit()
+        monkeypatch.setattr(db, "SessionLocal", factory)
+        monkeypatch.setattr(db, "APP_ENV", "production")
+        monkeypatch.delenv("SEED_DEMO_USERS", raising=False)
+
+        db.seed_users()
+
+        with factory() as session:
+            row = session.get(UserRow, "victim.demo@citizen.in")
+            assert row is not None
+            assert row.email_verified is True
+            assert row.password == "original-hash"
+            assert session.scalar(select(func.count()).select_from(UserRow)) == 1
+    finally:
+        _drop_temp_db(name, admin, engine)
