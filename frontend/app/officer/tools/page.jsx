@@ -8,12 +8,12 @@ import ErrorBanner from '../../../components/ErrorBanner'
 import Narrator from '../../../components/Narrator'
 import { toast } from 'sonner'
 
-const SAMPLE_CSV = `utr,amount,timestamp,bank_name,upi_id
-420192830192,470000,2026-09-08T10:31:04+05:30,State Bank of India,victim@oksbi
-420192830193,120000,2026-09-08T10:31:40+05:30,State Bank of India,victim@oksbi
-420192830194,80000,2026-09-08T10:32:10+05:30,HDFC Bank,victim@okhdfc
-420192830195,45000,2026-09-08T10:32:44+05:30,HDFC Bank,victim@okhdfc
-420192830196,15000,2026-09-08T10:33:02+05:30,ICICI Bank,victim@okicici
+const SAMPLE_CSV = `source_id,target_id,amount,asset,timestamp,utr,bank_name
+SBI_ACC_001,WAZIRX_ESCROW_01,470000,INR,2026-09-08T10:31:04+05:30,420192830192,State Bank of India
+SBI_ACC_001,HDFC_MULE_01,120000,INR,2026-09-08T10:31:40+05:30,420192830193,State Bank of India
+SBI_ACC_001,HDFC_MULE_02,80000,INR,2026-09-08T10:32:10+05:30,420192830194,HDFC Bank
+SBI_ACC_001,HDFC_MULE_03,45000,INR,2026-09-08T10:32:44+05:30,420192830195,HDFC Bank
+SBI_ACC_001,ICICI_MULE_01,15000,INR,2026-09-08T10:33:02+05:30,420192830196,ICICI Bank
 `
 
 /**
@@ -28,6 +28,8 @@ const SAMPLE_CSV = `utr,amount,timestamp,bank_name,upi_id
 const key = value => String(value || '').toLowerCase().replace(/[^a-z]/g, '')
 
 const COLUMNS = {
+  source: ['sourceid', 'source'],
+  target: ['targetid', 'target'],
   utr: ['utr', 'utrnumber', 'utrno', 'rrn', 'transactionid', 'refno'],
   amount: ['amount', 'amountinr', 'debit', 'credit', 'value', 'txnamount'],
   timestamp: ['timestamp', 'txndate', 'txndatetime', 'datetime', 'date', 'transactiondate', 'valuedate'],
@@ -64,11 +66,15 @@ function findHeaderRow(lines) {
 function validateRow(row, index) {
   /** @type {string[]} */
   const reasons = []
+  const source = pick(row, COLUMNS.source)
+  const target = pick(row, COLUMNS.target)
   const utr = pick(row, COLUMNS.utr)
   const amountRaw = pick(row, COLUMNS.amount).replace(/[₹,\s]/g, '')
   const when = pick(row, COLUMNS.timestamp)
   const bank = pick(row, COLUMNS.bank)
 
+  if (!source) reasons.push('Missing source_id or source')
+  if (!target) reasons.push('Missing target_id or target')
   if (!utr) reasons.push('Missing UTR / RRN')
   else if (!/^\d{12}$/.test(utr)) reasons.push(`Invalid ${utr.length}-digit UTR (${utr})`)
 
