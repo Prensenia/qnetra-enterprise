@@ -229,6 +229,17 @@ def seed_users() -> None:
     ]
     with SessionLocal() as session:
         if session.scalar(select(UserRow.email).limit(1)):
+            # Existing installs can predate verification on the seeded accounts.
+            # Restore the flag on those exact operator-created rows; leave
+            # passwords, roles and every other user untouched.
+            changed = False
+            for email, *_ in seed:
+                row = session.get(UserRow, email)
+                if row is not None and not row.email_verified:
+                    row.email_verified = True
+                    changed = True
+            if changed:
+                session.commit()
             return
         # The seeded accounts are created by the operator, so their addresses are
         # treated as proved; a public registration is not.

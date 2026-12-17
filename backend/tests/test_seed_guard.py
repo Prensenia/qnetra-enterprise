@@ -68,3 +68,36 @@ def test_a_demo_environment_still_seeds_so_the_guard_test_is_not_vacuous(monkeyp
             assert session.scalar(select(func.count()).select_from(UserRow)) == 3
     finally:
         _drop_temp_db(name, admin, engine)
+
+
+def test_existing_seeded_accounts_are_verified_without_a_password_reset(monkeypatch):
+    name, admin, engine = _create_temp_db()
+    factory = sessionmaker(bind=engine, expire_on_commit=False, future=True)
+    try:
+        with factory() as session:
+            session.add(
+                UserRow(
+                    email="victim.demo@citizen.in",
+                    password="original-hash",
+                    role="Citizen",
+                    name="Demo Victim",
+                    agency="Chandigarh",
+                    email_verified=False,
+                )
+            )
+            session.commit()
+        monkeypatch.setattr(db, "SessionLocal", factory)
+        monkeypatch.setattr(db, "APP_ENV", "test")
+        monkeypatch.setenv("SEED_ADMIN_PASSWORD", "TestAdmin@9123")
+        monkeypatch.setenv("SEED_AUDITOR_PASSWORD", "TestAuditor@9123")
+        monkeypatch.setenv("SEED_CITIZEN_PASSWORD", "TestCitizen@9123")
+
+        db.seed_users()
+
+        with factory() as session:
+            row = session.get(UserRow, "victim.demo@citizen.in")
+            assert row is not None
+            assert row.email_verified is True
+            assert row.password == "original-hash"
+    finally:
+        _drop_temp_db(name, admin, engine)
