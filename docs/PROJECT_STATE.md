@@ -269,6 +269,14 @@ Four items are not fixed. Each reason is in `docs/FIX_PLAN.md` or below.
   citizen helper, the demo footer, the login hint, one Fit button). Body copy is
   12 px. Listing them in `docs/UI_CHECK.md` was judged better than a blind bump.
 
+Free-tier hosting limit: the live demo API runs on Render's free plan, which has
+no persistent disk. Evidence files uploaded to the disk are lost when the service
+restarts or redeploys. The database still keeps the evidence rows and SHA-256
+digests, and the audit chain is not rewritten. A missing blob returns 409 with a
+plain message that says the stored file is missing from the server disk, so the
+app never serves or certifies bytes it cannot verify. For real use, mount a
+persistent volume or an object store (see `docs/DEPLOY.md` section 7).
+
 Limits that are known and accepted:
 
 * The rate limiter is per process (see F-36).
