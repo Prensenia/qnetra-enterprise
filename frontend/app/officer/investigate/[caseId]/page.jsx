@@ -50,6 +50,8 @@ export default function InvestigatePage() {
   const [audit, setAudit] = useState(/** @type {AuditEntryLite[]} */ ([]))
   const [evidence, setEvidence] = useState(/** @type {EvidenceLite[]} */ ([]))
   const [chainOk, setChainOk] = useState(false)
+  const [chainLoading, setChainLoading] = useState(false)
+  const [chainError, setChainError] = useState('')
   const [selected, setSelected] = useState(/** @type {string | null} */ (null))
   const [risk, setRisk] = useState(/** @type {Record<string, unknown> | null} */ (null))
   // loading | ready | notFound | error
@@ -80,7 +82,6 @@ export default function InvestigatePage() {
       setNodes(graph.nodes || [])
       setEdges(graph.edges || [])
       setStatus((graph.nodes || []).length ? 'ready' : 'empty')
-      await refreshChain()
     } catch (err) {
       const errObj = /** @type {{ status?: number, message?: string }} */ (err)
       const code = errObj.status
@@ -96,17 +97,27 @@ export default function InvestigatePage() {
   }
 
   // One read path for the ledger: the inspector's evidence count and the chain
-  // badge must agree after an ingest appends an entry.
+  // badge must agree after an ingest appends an entry. A failure is shown by the
+  // ledger table instead of blanking the whole investigation screen.
   async function refreshChain() {
-    const d = await fetchCaseAuditTrail(caseId)
-    const entries = d.entries || []
-    setAudit(entries)
-    setEvidence(d.evidence || [])
-    // The server states the predecessor it computed for each row; the screen
-    // compares those two server values and never recomputes a digest itself.
-    setChainOk(entries.length > 0 && entries.every((/** @type {AuditEntryLite} */ e) => !e.expected_prev_hash || e.prev_hash === e.expected_prev_hash))
-    setLedgerTick(t => t + 1)
-    return d
+    setChainLoading(true)
+    setChainError('')
+    try {
+      const d = await fetchCaseAuditTrail(caseId)
+      const entries = d.entries || []
+      setAudit(entries)
+      setEvidence(d.evidence || [])
+      // The server states the predecessor it computed for each row; the screen
+      // compares those two server values and never recomputes a digest itself.
+      setChainOk(entries.length > 0 && entries.every((/** @type {AuditEntryLite} */ e) => !e.expected_prev_hash || e.prev_hash === e.expected_prev_hash))
+      setLedgerTick(t => t + 1)
+      return d
+    } catch (err) {
+      setChainError(String(err instanceof Error ? err.message : err).slice(0, 160))
+      return null
+    } finally {
+      setChainLoading(false)
+    }
   }
 
   useEffect(() => {
@@ -176,7 +187,7 @@ export default function InvestigatePage() {
     fd.append('client_sha256', result.hash)
     const stored = await uploadForm('/api/v1/ingest/batch', fd)
     const chain = await refreshChain()
-    const evidenceRows = /** @type {EvidenceLite[]} */ (chain.evidence || [])
+    const evidenceRows = /** @type {EvidenceLite[]} */ (chain?.evidence || [])
     const row = evidenceRows.find(e => e.filename === file.name)
     setSeal({
       filename: file.name,
@@ -355,7 +366,7 @@ export default function InvestigatePage() {
           </Card>
           {/* One trail read per case view: the table renders the entries this page
               already fetched instead of asking the server a second time. */}
-          <AuditTrailTable caseId={caseId} entries={audit} evidence={evidence} loading={status === 'loading'} error={loadError} onRefresh={refreshChain} />
+          <AuditTrailTable caseId={caseId} entries={audit} evidence={evidence} loading={chainLoading} error={chainError} onRefresh={refreshChain} />
         </aside>
         <main className="lg:col-span-6 relative min-w-0 min-h-[360px] lg:min-h-0 overflow-hidden">
           <GraphCanvas ref={graphRef} nodes={view.nodes} edges={view.edges} onNodeSelect={setSelected} selectedId={selected} />

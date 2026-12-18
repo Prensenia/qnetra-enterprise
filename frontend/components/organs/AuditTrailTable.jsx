@@ -1,5 +1,5 @@
 'use client'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchCaseAuditTrail } from '../../lib/api'
 import Badge from '../ui/Badge'
 import Table from '../ui/Table'
@@ -66,9 +66,22 @@ export default function AuditTrailTable({ caseId, entries: controlledEntries, ev
     }
   }, [caseId, controlled, onRefresh])
 
+  // Keep the latest parent callback without re-running the auto-load effect on
+  // every render; the parent passes a new function each time.
+  const onRefreshRef = useRef(onRefresh)
+  useEffect(() => { onRefreshRef.current = onRefresh })
+
+  // Uncontrolled mode reads its own chain whenever the case changes.
   useEffect(() => {
     if (!controlled) load()
   }, [controlled, load])
+
+  // Controlled mode also reads the chain on page open, so a parent that did not
+  // fetch on mount never leaves the ledger at "No entries" until a click.
+  useEffect(() => {
+    if (!caseId || !controlled) return
+    if (onRefreshRef.current) Promise.resolve(onRefreshRef.current()).catch(() => {})
+  }, [caseId, controlled])
 
   const entries = controlled ? (controlledEntries || []) : ownEntries
   const evidence = controlled ? (controlledEvidence || []) : ownEvidence
