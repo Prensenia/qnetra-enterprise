@@ -9,7 +9,7 @@ def _bank(amount=470000, timestamp="2026-09-08T10:31:04Z", direction="debit", ut
     return {"timestamp": timestamp, "amount": amount, "utr": utr, "counterparty": "WazirX", "direction": direction}
 
 
-def _chain(amount=5200, timestamp="2026-09-08T10:34:23Z", tx_hash="0xabc", to="0xdeposit", exchange="WazirX"):
+def _chain(amount=5200.0, timestamp="2026-09-08T10:34:23Z", tx_hash="0xabc", to="0xdeposit", exchange="WazirX"):
     return {
         "tx_hash": tx_hash,
         "timestamp": timestamp,

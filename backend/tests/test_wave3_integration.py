@@ -106,11 +106,11 @@ def _case_with_evidence(client) -> tuple[str, str]:
         data={"client_sha256": hashlib.sha256(CSV).hexdigest(), "upload_token": token},
     )
     assert uploaded.status_code == 200, uploaded.text
-    evidence_id = None
+    evidence_id = ""
     trail = client.get(f"/api/v1/cases/{case_id}/audit-trail", headers=_auth(_TOKEN["admin"]))
     if trail.status_code == 200:
         rows = trail.json().get("evidence") or []
-        evidence_id = rows[0]["id"] if rows else None
+        evidence_id = rows[0]["id"] if rows else ""
     return case_id, evidence_id
 
 

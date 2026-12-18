@@ -203,7 +203,7 @@ def correlations(case_id: str, user=Depends(get_current_user)):
     shared = []
     for other in list_cases():
         other_id = other.get("case_id")
-        if other_id == case_id:
+        if not isinstance(other_id, str) or other_id == case_id:
             continue
         try:
             # A shared node is useful intelligence, but another unit's case id is

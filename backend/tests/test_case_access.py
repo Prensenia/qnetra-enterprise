@@ -172,7 +172,9 @@ def test_every_case_route_names_the_scope_guard(client):
             None,
         )
         assert route is not None, f"{method} {path} is missing"
-        source = inspect.getsource(route.endpoint)
+        endpoint = getattr(route, "endpoint", None)
+        assert endpoint is not None, f"{method} {path} has no endpoint"
+        source = inspect.getsource(endpoint)
         assert "assert_case_access" in source, f"{method} {path} has no case-scope guard"
 
 

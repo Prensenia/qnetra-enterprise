@@ -125,7 +125,7 @@ def test_saving_a_key_leaves_the_llm_off(client, admin_token, citizen_token, mon
 
     calls = []
 
-    def refuse(*args, **kwargs):
+    def refuse(*args, **_kwargs):
         calls.append(args)
         raise AssertionError("a remote model call went out with the LLM off")
 
@@ -156,7 +156,7 @@ def test_enabled_provider_with_llm_on_reaches_the_call_path(client, admin_token,
                 "choices": [{"message": {"content": '{"reply": "from the model", "extracted_fields": {}, "suggested_quick_replies": []}'}}]
             }
 
-    def fake_post(url, headers=None, json=None, timeout=None):
+    def fake_post(url, headers=None, json=None, _timeout=None):
         calls.append({"url": url, "headers": headers or {}})
         return _FakeResponse()
 

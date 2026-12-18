@@ -295,7 +295,7 @@ class TronscanAdapter(ChainAdapter):
         for row in rows:
             if not isinstance(row, dict):
                 continue
-            token_info = row.get("tokenInfo") if isinstance(row.get("tokenInfo"), dict) else {}
+            token_info = _as_dict(row.get("tokenInfo"))
             token = str(token_info.get("tokenSymbol") or row.get("tokenSymbol") or "TRX")
             decimals = token_info.get("tokenDecimal", row.get("tokenDecimal", 6))
             amount = _token_amount(row.get("amount"), decimals)
@@ -337,6 +337,11 @@ query AddressTransfers($address: String!, $limit: Int!) {
 """
 
 
+def _as_dict(value: Any) -> dict[str, Any]:
+    """Return a nested JSON object, or an empty dict when the field is absent."""
+    return value if isinstance(value, dict) else {}
+
+
 def _dict_amount(value: Any) -> Any:
     """Accept an amount as a scalar or as {Amount: ...}."""
     if isinstance(value, dict):
@@ -373,10 +378,10 @@ class BitqueryAdapter(ChainAdapter):
         for row in rows:
             if not isinstance(row, dict):
                 continue
-            transfer = row.get("Transfer") if isinstance(row.get("Transfer"), dict) else {}
-            tx = row.get("Transaction") if isinstance(row.get("Transaction"), dict) else {}
-            block = row.get("Block") if isinstance(row.get("Block"), dict) else {}
-            currency = transfer.get("Currency") if isinstance(transfer.get("Currency"), dict) else {}
+            transfer = _as_dict(row.get("Transfer"))
+            tx = _as_dict(row.get("Transaction"))
+            block = _as_dict(row.get("Block"))
+            currency = _as_dict(transfer.get("Currency"))
             try:
                 amount = float(str(_dict_amount(transfer.get("Amount"))))
             except (TypeError, ValueError):

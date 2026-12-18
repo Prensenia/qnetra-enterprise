@@ -37,7 +37,7 @@ def test_triage_makes_no_remote_call_while_the_llm_is_off(client, monkeypatch):
 
     calls = []
 
-    def refuse(*args, **kwargs):
+    def refuse(*args, **_kwargs):
         calls.append(args)
         raise AssertionError("a remote call went out with the LLM off")
 
@@ -57,7 +57,7 @@ def test_triage_labels_the_model_when_the_llm_is_on(client, monkeypatch):
 
     calls = []
 
-    def fake_post(*args, **kwargs):
+    def fake_post(*args, **_kwargs):
         calls.append(args)
         return _FakeResponse('{"reply": "from the model", "extracted_fields": {}, "suggested_quick_replies": []}')
 

@@ -51,7 +51,7 @@ def _audit(case_id: str) -> dict:
 def test_failed_audit_leaves_no_case_or_evidence(monkeypatch):
     case_id = "ATOMIC-" + uuid.uuid4().hex[:10]
 
-    def boom(*args, **kwargs):
+    def boom(*args, **_kwargs):
         raise RuntimeError("audit insert failed")
 
     monkeypatch.setattr(db, "append_audit_row", boom)
@@ -75,7 +75,7 @@ def test_failed_report_audit_leaves_no_report_row(monkeypatch):
         generated_at_ist="2026-12-12T00:00:00Z",
     )
 
-    def boom(*args, **kwargs):
+    def boom(*args, **_kwargs):
         raise RuntimeError("audit insert failed")
 
     monkeypatch.setattr(db, "append_audit_row", boom)
@@ -90,6 +90,7 @@ def test_failed_report_audit_leaves_no_report_row(monkeypatch):
 def test_committed_event_has_one_anchor_per_audit_row():
     case_id = "ANCHOR-" + uuid.uuid4().hex[:10]
     entry = db.commit_case_event(case=_case(case_id), evidence=_evidence(case_id), audit=_audit(case_id))
+    assert entry is not None
 
     with db.SessionLocal() as session:
         anchors = session.scalars(select(ChainAnchor).where(ChainAnchor.audit_id == entry["id"])).all()

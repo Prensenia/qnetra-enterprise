@@ -31,8 +31,6 @@ def _fresh_limits():
 
 
 def test_citizen_edges_stay_alleged_without_an_exhibit(client):
-    from app import ratelimit  # noqa: F401  (fixture resets the window above)
-
     created = client.post(
         "/api/v1/citizen/cases",
         json={

@@ -36,8 +36,11 @@ def _asset(edge: dict) -> str:
 
 
 def _amount(edge: dict) -> float:
+    value = edge.get("amount")
+    if value is None:
+        return 0.0
     try:
-        return float(edge.get("amount"))
+        return float(value)
     except (TypeError, ValueError):
         return 0.0
 

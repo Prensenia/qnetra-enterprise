@@ -185,6 +185,7 @@ def test_evidence_download_refuses_altered_bytes(client, officer_token):
 
     with SessionLocal() as db:
         row = db.get(EvidenceFile, evidence_id)
+        assert row is not None
         path = Path(str(row.storage_path))
     original = path.read_bytes()
     try:

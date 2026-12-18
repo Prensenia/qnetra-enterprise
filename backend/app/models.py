@@ -1,10 +1,12 @@
 from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
-from sqlalchemy import Boolean, Column, Integer, String, Text, UniqueConstraint
-from sqlalchemy.orm import declarative_base
+from sqlalchemy import Boolean, Integer, String, Text, UniqueConstraint
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-Base = declarative_base()
+
+class Base(DeclarativeBase):
+    pass
 
 
 # Pydantic models below...
@@ -109,44 +111,45 @@ class DashboardSummary(BaseModel):
     bridge_queue: List[Dict[str, Any]]
 
 
-# SQLAlchemy ORM models
+# SQLAlchemy ORM models. Columns use Mapped[...] so type checkers read the
+# attribute type (str, bool) instead of the descriptor object.
 class EvidenceFile(Base):
     __tablename__ = "evidence_files"
-    id = Column(String, primary_key=True)
-    case_id = Column(String, index=True)
-    filename = Column(String)
-    file_type = Column(String)
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    case_id: Mapped[str] = mapped_column(String, index=True)
+    filename: Mapped[str | None] = mapped_column(String)
+    file_type: Mapped[str | None] = mapped_column(String)
     # Not nullable: an evidence row without the client digest cannot be checked
     # against the bytes on export.
-    client_sha256 = Column(String, nullable=False)
+    client_sha256: Mapped[str] = mapped_column(String, nullable=False)
     # Also not nullable: without the server digest there is nothing to compare
     # the stored bytes with, so the row could not be verified at all.
-    server_sha256 = Column(String, nullable=False)
+    server_sha256: Mapped[str] = mapped_column(String, nullable=False)
     # Content-addressed blob on disk: the bytes are kept so the digest can be
     # re-computed at export instead of trusted from the same row.
-    storage_path = Column(String)
-    size_bytes = Column(Integer)
-    uploaded_by = Column(String)
-    uploaded_at_ist = Column(String)
+    storage_path: Mapped[str | None] = mapped_column(String)
+    size_bytes: Mapped[int | None] = mapped_column(Integer)
+    uploaded_by: Mapped[str | None] = mapped_column(String)
+    uploaded_at_ist: Mapped[str | None] = mapped_column(String)
     # Acquisition record: who handed the exhibit over, what it is, and how it
     # was captured. Nullable so rows stored before these fields still load.
-    exhibit_number = Column(String)
-    source_custodian = Column(String)
-    acquisition_tool = Column(String)
-    acquisition_tool_version = Column(String)
-    captured_at = Column(String)
-    hash_before = Column(String)
+    exhibit_number: Mapped[str | None] = mapped_column(String)
+    source_custodian: Mapped[str | None] = mapped_column(String)
+    acquisition_tool: Mapped[str | None] = mapped_column(String)
+    acquisition_tool_version: Mapped[str | None] = mapped_column(String)
+    captured_at: Mapped[str | None] = mapped_column(String)
+    hash_before: Mapped[str | None] = mapped_column(String)
 
 
 class GeneratedReport(Base):
     __tablename__ = "generated_reports"
-    report_id = Column(String, primary_key=True)
-    case_id = Column(String, index=True)
+    report_id: Mapped[str] = mapped_column(String, primary_key=True)
+    case_id: Mapped[str] = mapped_column(String, index=True)
     # Not nullable: a report row without its PDF digest cannot be verified.
-    pdf_sha256 = Column(String, nullable=False)
-    generated_by = Column(String)
-    is_demo = Column(Boolean, default=False)
-    generated_at_ist = Column(String)
+    pdf_sha256: Mapped[str] = mapped_column(String, nullable=False)
+    generated_by: Mapped[str | None] = mapped_column(String)
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
+    generated_at_ist: Mapped[str | None] = mapped_column(String)
 
 
 # Tables that used to be created by CREATE TABLE strings in db.py. They are ORM
@@ -154,51 +157,51 @@ class GeneratedReport(Base):
 # session factory against Postgres.
 class UserRow(Base):
     __tablename__ = "users"
-    email = Column(String, primary_key=True)
-    password = Column(String, nullable=False)
-    role = Column(String, nullable=False)
-    name = Column(String)
-    badge = Column(String)
-    agency = Column(String)
+    email: Mapped[str] = mapped_column(String, primary_key=True)
+    password: Mapped[str] = mapped_column(String, nullable=False)
+    role: Mapped[str] = mapped_column(String, nullable=False)
+    name: Mapped[str | None] = mapped_column(String)
+    badge: Mapped[str | None] = mapped_column(String)
+    agency: Mapped[str | None] = mapped_column(String)
     # Registration proves control of a mailbox to nobody, so a self-registered
     # account starts unverified and cannot read a complaint by email match.
-    email_verified = Column(Boolean, nullable=False, default=False)
+    email_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
 
 class CaseRow(Base):
     __tablename__ = "cases"
-    case_id = Column(String, primary_key=True)
-    data = Column(Text, nullable=False)
+    case_id: Mapped[str] = mapped_column(String, primary_key=True)
+    data: Mapped[str] = mapped_column(Text, nullable=False)
 
 
 class AuditLogRow(Base):
     __tablename__ = "audit_logs"
-    id = Column(String, primary_key=True)
-    case_id = Column(String, index=True)
-    user_email = Column(String)
-    role = Column(String)
-    client_ip = Column(String)
-    action = Column(String)
-    details = Column(Text)
-    timestamp_utc = Column(String, index=True)
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    case_id: Mapped[str | None] = mapped_column(String, index=True)
+    user_email: Mapped[str | None] = mapped_column(String)
+    role: Mapped[str | None] = mapped_column(String)
+    client_ip: Mapped[str | None] = mapped_column(String)
+    action: Mapped[str | None] = mapped_column(String)
+    details: Mapped[str | None] = mapped_column(Text)
+    timestamp_utc: Mapped[str | None] = mapped_column(String, index=True)
     # Not nullable: an audit row without its digest cannot be verified.
-    payload_sha256 = Column(String, nullable=False)
-    prev_hash = Column(String)
+    payload_sha256: Mapped[str] = mapped_column(String, nullable=False)
+    prev_hash: Mapped[str | None] = mapped_column(String)
     # "hmac" for the keyed digest this writer produces, "sha256" for a row from
     # before the key existed. The verifier reads this instead of guessing.
-    digest_scheme = Column(String, nullable=False, default="hmac", server_default="hmac")
+    digest_scheme: Mapped[str] = mapped_column(String, nullable=False, default="hmac", server_default="hmac")
 
 
 class ApiKeyRow(Base):
     __tablename__ = "api_keys"
-    id = Column(String, primary_key=True)
-    name = Column(String)
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    name: Mapped[str | None] = mapped_column(String)
     # The raw key is shown once at creation and never stored.
-    key_sha256 = Column(String, unique=True, index=True)
-    created_at = Column(String)
-    revoked = Column(Boolean, nullable=False, default=False)
+    key_sha256: Mapped[str | None] = mapped_column(String, unique=True, index=True)
+    created_at: Mapped[str | None] = mapped_column(String)
+    revoked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     # The unit that issued the key. A machine key works inside one unit's cases.
-    agency = Column(String)
+    agency: Mapped[str | None] = mapped_column(String)
 
 
 class ProviderCredentialRow(Base):
@@ -209,16 +212,16 @@ class ProviderCredentialRow(Base):
     """
 
     __tablename__ = "provider_credentials"
-    id = Column(String, primary_key=True)
-    provider = Column(String, nullable=False, index=True)
-    owner_email = Column(String, nullable=False, index=True)
-    encrypted_key = Column(Text, nullable=False)
-    masked_hint = Column(String, nullable=False)
-    key_fingerprint = Column(String, nullable=False)
-    created_by = Column(String, nullable=False)
-    created_at = Column(String, nullable=False)
-    updated_at = Column(String, nullable=False)
-    enabled = Column(Boolean, nullable=False, default=False)
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    provider: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    owner_email: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    encrypted_key: Mapped[str] = mapped_column(Text, nullable=False)
+    masked_hint: Mapped[str] = mapped_column(String, nullable=False)
+    key_fingerprint: Mapped[str] = mapped_column(String, nullable=False)
+    created_by: Mapped[str] = mapped_column(String, nullable=False)
+    created_at: Mapped[str] = mapped_column(String, nullable=False)
+    updated_at: Mapped[str] = mapped_column(String, nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
     __table_args__ = (UniqueConstraint("provider", "owner_email", name="uq_provider_owner"),)
 
@@ -231,20 +234,20 @@ class ChainKeyRow(Base):
     """
 
     __tablename__ = "chain_provider_keys"
-    id = Column(String, primary_key=True)
-    provider = Column(String, nullable=False, unique=True, index=True)
-    encrypted_key = Column(Text, nullable=False)
-    masked_hint = Column(String, nullable=False)
-    key_fingerprint = Column(String, nullable=False)
-    created_by = Column(String, nullable=False)
-    created_at = Column(String, nullable=False)
-    updated_at = Column(String, nullable=False)
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    provider: Mapped[str] = mapped_column(String, nullable=False, unique=True, index=True)
+    encrypted_key: Mapped[str] = mapped_column(Text, nullable=False)
+    masked_hint: Mapped[str] = mapped_column(String, nullable=False)
+    key_fingerprint: Mapped[str] = mapped_column(String, nullable=False)
+    created_by: Mapped[str] = mapped_column(String, nullable=False)
+    created_at: Mapped[str] = mapped_column(String, nullable=False)
+    updated_at: Mapped[str] = mapped_column(String, nullable=False)
 
 
 class CaseNote(Base):
     __tablename__ = "notes"
-    case_id = Column(String, primary_key=True)
-    notes = Column(Text)
+    case_id: Mapped[str] = mapped_column(String, primary_key=True)
+    notes: Mapped[str | None] = mapped_column(Text)
 
 
 class ChainAnchor(Base):
@@ -255,9 +258,9 @@ class ChainAnchor(Base):
     """
 
     __tablename__ = "chain_anchors"
-    sequence = Column(Integer, primary_key=True, autoincrement=False)
-    case_id = Column(String, index=True, nullable=False)
-    hmac = Column(String, nullable=False)
-    previous_hmac = Column(String, nullable=False)
-    timestamp_utc = Column(String, nullable=False)
-    audit_id = Column(String, nullable=False, unique=True)
+    sequence: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    case_id: Mapped[str] = mapped_column(String, index=True, nullable=False)
+    hmac: Mapped[str] = mapped_column(String, nullable=False)
+    previous_hmac: Mapped[str] = mapped_column(String, nullable=False)
+    timestamp_utc: Mapped[str] = mapped_column(String, nullable=False)
+    audit_id: Mapped[str] = mapped_column(String, nullable=False, unique=True)

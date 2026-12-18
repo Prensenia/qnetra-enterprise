@@ -60,6 +60,7 @@ def test_hops_no_data_returns_empty_with_a_reason():
 
 
 def test_hops_from_stored_case_follow_the_edges(stored_case):
+    assert stored_case["case_id"] == CASE_ID
     result = get_hops("FP_W1")
     assert result["source"] == "stored_exhibits"
     assert result["case_id"] == CASE_ID
@@ -74,6 +75,7 @@ def test_hops_from_stored_case_follow_the_edges(stored_case):
 
 
 def test_hops_respects_the_hop_limit(stored_case):
+    assert stored_case["case_id"] == CASE_ID
     result = get_hops("FP_W1", hop_limit=1)
     assert result["hop_limit"] == 1
     assert [edge["target"] for edge in result["edges"]] == ["FP_W2"]
@@ -168,6 +170,7 @@ def test_neo4j_hops_label_dedupe_and_explicit_null_block_data():
 
 
 def test_risk_without_a_live_feed_is_unscored(stored_case, monkeypatch):
+    assert stored_case["case_id"] == CASE_ID
     monkeypatch.setattr(onchain, "live_feed_configured", lambda: False)
     result = risk("FP_W1")
     assert result["source"] == "stored_exhibits"
@@ -224,6 +227,7 @@ def test_outbound_and_inbound_caps_are_independent():
 
 
 def test_risk_with_a_live_feed_scores_from_the_fixed_hop_depth(stored_case, monkeypatch):
+    assert stored_case["case_id"] == CASE_ID
     monkeypatch.setattr(onchain, "live_feed_configured", lambda: True)
     result = risk("FP_W1")
     # Two stored hops give depth 2, so the fixed rule gives 20 + 10 * 2.
@@ -239,6 +243,7 @@ def test_risk_with_a_live_feed_scores_from_the_fixed_hop_depth(stored_case, monk
 
 
 def test_unscored_risk_has_no_rule_points(stored_case, monkeypatch):
+    assert stored_case["case_id"] == CASE_ID
     monkeypatch.setattr(onchain, "live_feed_configured", lambda: False)
     result = risk("FP_W1")
     assert result["rule_points"] == []
