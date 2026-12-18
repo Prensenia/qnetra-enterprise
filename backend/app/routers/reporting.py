@@ -233,7 +233,11 @@ def sec63_pdf(req: Sec63Request, request: Request, user=Depends(require_writer))
     line("re-computed every digest from the stored object for this export. Digests in Annexure I are those", gap=12, size=8.5)
     line("re-computed now.", gap=12, size=8.5)
     line(f"Examiner: {examiner_name} ({user['email']}, badge {user.get('badge') or 'not recorded'})", gap=13)
-    line(f"Examiner registration: {req.examiner_registration or 'not provided'}; Lab case number: {req.lab_case_number or 'not provided'}", gap=13, size=8.5)
+    line(
+        f"Examiner registration: {req.examiner_registration or 'not provided'}; Lab case number: {req.lab_case_number or 'not provided'}",
+        gap=13,
+        size=8.5,
+    )
     line("DSC stamp block: signed by hand on the printed copy; no signature is embedded here.", gap=13, size=8.5)
 
     # SHA table

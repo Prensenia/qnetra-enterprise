@@ -60,8 +60,14 @@ def _neo4j_hops(driver, wallet_id: str, hop_limit: int = NEO4J_HOP_CAP) -> dict:
     matched_labels: set[str] = set()
     with driver.session() as session:
         queries = (
-            ("outbound", f"MATCH path = (start)-[r:SENDS_TO*1..{hop_limit}]->(downstream) WHERE (start.address = $w OR start.account_number = $w) AND any(lbl IN labels(start) WHERE lbl IN $labels) RETURN path LIMIT 500"),
-            ("inbound", f"MATCH path = (start)<-[r:SENDS_TO*1..{hop_limit}]-(upstream) WHERE (start.address = $w OR start.account_number = $w) AND any(lbl IN labels(start) WHERE lbl IN $labels) RETURN path LIMIT 500"),
+            (
+                "outbound",
+                f"MATCH path = (start)-[r:SENDS_TO*1..{hop_limit}]->(downstream) WHERE (start.address = $w OR start.account_number = $w) AND any(lbl IN labels(start) WHERE lbl IN $labels) RETURN path LIMIT 500",
+            ),
+            (
+                "inbound",
+                f"MATCH path = (start)<-[r:SENDS_TO*1..{hop_limit}]-(upstream) WHERE (start.address = $w OR start.account_number = $w) AND any(lbl IN labels(start) WHERE lbl IN $labels) RETURN path LIMIT 500",
+            ),
         )
         for direction, cypher in queries:
             for record in session.run(cypher, w=wallet_id, labels=NEO4J_MATCH_LABELS):

@@ -178,9 +178,7 @@ def test_risk_without_a_live_feed_is_unscored(stored_case, monkeypatch):
 
 def test_inbound_hops_are_traced_with_their_own_cap():
     case_id = "TEST-FORENSICS-INBOUND"
-    edges = [
-        {"id": f"in{i}", "source": f"UP{i}", "target": f"UP{i + 1}", "amount": 10, "asset": "INR"} for i in range(4)
-    ]
+    edges = [{"id": f"in{i}", "source": f"UP{i}", "target": f"UP{i + 1}", "amount": 10, "asset": "INR"} for i in range(4)]
     _store_case(
         {
             "case_id": case_id,

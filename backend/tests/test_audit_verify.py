@@ -147,7 +147,6 @@ def test_verify_route_requires_staff_and_returns_chain_counts():
         from fastapi.testclient import TestClient
 
         from app.main import app
-        from app.routers import audit_verify
     except Exception as exc:  # database down, migrations failed
         pytest.skip(f"backend could not start: {exc}")
     with TestClient(app) as client:

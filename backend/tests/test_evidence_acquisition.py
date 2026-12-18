@@ -134,4 +134,3 @@ def test_citizen_upload_rejects_disallowed_type_with_audit(client, token):
     trail = client.get(f"/api/v1/cases/{case_id}/audit-trail", headers=headers).json()
     rejected = [e for e in trail.get("entries", []) if e["action"] == "EVIDENCE_REJECTED" and "detected=unknown" in e["details"]]
     assert rejected, "a blocked type must leave a reason in the audit trail"
-
