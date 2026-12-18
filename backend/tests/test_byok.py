@@ -156,7 +156,9 @@ def test_enabled_provider_with_llm_on_reaches_the_call_path(client, admin_token,
                 "choices": [{"message": {"content": '{"reply": "from the model", "extracted_fields": {}, "suggested_quick_replies": []}'}}]
             }
 
-    def fake_post(url, headers=None, json=None, _timeout=None):
+    # The route calls httpx.post with timeout=; keep that keyword name so the stub accepts it.
+    def fake_post(url, headers=None, json=None, timeout=None):
+        _ = timeout  # the stub ignores the timeout but must accept the keyword
         calls.append({"url": url, "headers": headers or {}})
         return _FakeResponse()
 
@@ -192,7 +194,7 @@ def test_disabling_keeps_the_key_and_refuses_calls(client, admin_token, monkeypa
     assert enabled_provider_key() is None
 
     calls = []
-    monkeypatch.setattr(citizen.httpx, "post", lambda *a, **k: calls.append(a))
+    monkeypatch.setattr(citizen.httpx, "post", lambda *a, **_kwargs: calls.append(a))
     monkeypatch.setattr(citizen, "LLM_ENABLED", True)
 
     res = client.post("/api/v1/citizen/ai-helper", json={"message": "I lost 5000 rupees on UPI"})
