@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { api, isBackendUnreachable } from '../lib/api.js'
+import { api, errorDetail, isBackendUnreachable } from '../lib/api.js'
 
 describe('isBackendUnreachable', () => {
   it('treats an aborted request and a network TypeError as unreachable', () => {
@@ -15,6 +15,14 @@ describe('isBackendUnreachable', () => {
     httpError.status = 500
     expect(isBackendUnreachable(httpError)).toBe(false)
     expect(isBackendUnreachable(null)).toBe(false)
+  })
+})
+
+describe('errorDetail', () => {
+  it('shows the FastAPI detail text instead of raw JSON', () => {
+    expect(errorDetail('{"detail":"The stored evidence file is missing"}', 409)).toBe('The stored evidence file is missing')
+    expect(errorDetail('plain text', 400)).toBe('plain text')
+    expect(errorDetail('', 503)).toBe('HTTP 503')
   })
 })
 

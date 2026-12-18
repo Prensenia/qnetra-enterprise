@@ -290,6 +290,34 @@ def test_sec63_refuses_when_the_stored_blob_was_altered(client, officer_token):
     assert os.stat(path).st_size == len(EVIDENCE)
 
 
+def test_missing_blob_gives_a_clear_message_not_a_raw_code(client, officer_token):
+    """A blob lost from disk (free-tier restart) must explain itself in plain words."""
+    from app.db import SessionLocal
+    from app.models import EvidenceFile
+
+    case_id = _filed_case_with_evidence(client)
+    headers = {"Authorization": f"Bearer {officer_token}"}
+    trail = client.get(f"/api/v1/cases/{case_id}/audit-trail", headers=headers).json()
+    evidence = trail["evidence"]
+    assert evidence, "the filed case must expose its evidence row"
+    evidence_id = evidence[0]["id"]
+    with SessionLocal() as db:
+        row = db.query(EvidenceFile).filter(EvidenceFile.case_id == case_id).first()
+        assert row is not None
+        path = Path(str(row.storage_path))
+    backup = path.with_suffix(path.suffix + ".missing-test")
+    path.rename(backup)
+    try:
+        download = client.get(f"/api/v1/cases/{case_id}/evidence/{evidence_id}/download", headers=headers)
+        assert download.status_code == 409
+        assert "missing from the server disk" in download.json()["detail"]
+        export = client.post("/api/report/sec63-pdf", json={"case_id": case_id}, headers=headers)
+        assert export.status_code == 409
+        assert "missing from the server disk" in export.json()["detail"]
+    finally:
+        backup.rename(path)
+
+
 def test_certificate_states_what_was_not_verified(client, officer_token):
     """The dossier must not imply the server verified caller-supplied labels or the graph snapshot."""
     case_id = _filed_case_with_evidence(client)

@@ -19,6 +19,17 @@ const LONG_TIMEOUT_MS = 30000
 
 const getToken = () => (typeof window !== 'undefined' ? sessionGet('qnetra_token') : null)
 
+// FastAPI puts the human message in a JSON `detail` field. Show that text so a
+// 409 or a header mismatch does not reach the screen as raw JSON.
+/** @param {string} body @param {number} status @returns {string} */
+export function errorDetail(body, status) {
+  try {
+    const parsed = JSON.parse(body)
+    if (parsed && typeof parsed.detail === 'string' && parsed.detail.trim()) return parsed.detail
+  } catch {}
+  return body || `HTTP ${status}`
+}
+
 // True only when the backend could not be reached at all (API host down,
 // request aborted/timed out) — not for 4xx/5xx responses.
 /** @param {unknown} err @returns {boolean} */
@@ -60,7 +71,7 @@ async function tryFetch(path, options) {
         window.location.assign('/login')
       }
       const body = await res.text()
-      const error = /** @type {Error & { status?: number }} */ (new Error(body || `HTTP ${res.status}`))
+      const error = /** @type {Error & { status?: number }} */ (new Error(errorDetail(body, res.status)))
       error.status = res.status
       throw error
     }
@@ -120,9 +131,7 @@ export async function exportBsaPdf(payload = {}) {
     })
     if (!res.ok) {
       const body = await res.text()
-      let detail = body
-      try { detail = JSON.parse(body).detail || body } catch {}
-      const error = /** @type {Error & { status?: number }} */ (new Error(detail || `HTTP ${res.status}`))
+      const error = /** @type {Error & { status?: number }} */ (new Error(errorDetail(body, res.status)))
       error.status = res.status
       throw error
     }
@@ -162,7 +171,7 @@ export async function uploadForm(path, formData) {
     })
     if (!res.ok) {
       const body = await res.text()
-      const error = /** @type {Error & { status?: number }} */ (new Error(body || `HTTP ${res.status}`))
+      const error = /** @type {Error & { status?: number }} */ (new Error(errorDetail(body, res.status)))
       error.status = res.status
       throw error
     }

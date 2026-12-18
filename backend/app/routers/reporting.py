@@ -75,7 +75,11 @@ def verified_evidence(case_id: str) -> list[dict]:
             if not stored or not path.is_file():
                 raise HTTPException(
                     status_code=409,
-                    detail=f"Evidence blob missing for {row.filename}; cannot certify",
+                    detail=(
+                        f"The stored evidence file for {row.filename} is missing from the server disk, so the "
+                        "Section 63 certificate cannot be issued. The SHA-256 digest in the case record is unchanged. "
+                        "On the free hosting tier, the disk resets when the server restarts or redeploys."
+                    ),
                 )
             actual = _file_sha256(path)
             if actual != row.server_sha256:

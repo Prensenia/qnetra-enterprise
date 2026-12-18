@@ -169,7 +169,14 @@ def download_evidence(
             f"evidence={evidence_id} {filename} blob missing",
             client_ip=_client_ip(request),
         )
-        raise HTTPException(status_code=409, detail="Stored evidence file is missing; cannot verify it")
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "The stored evidence file is missing from the server disk, so it cannot be downloaded or verified. "
+                "The SHA-256 digest in the case record is unchanged. On the free hosting tier, the disk resets when "
+                "the server restarts or redeploys."
+            ),
+        )
 
     raw = Path(stored).read_bytes()
     actual = hashlib.sha256(raw).hexdigest()
