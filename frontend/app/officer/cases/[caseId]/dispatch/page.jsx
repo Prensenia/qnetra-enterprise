@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { api, fetchCaseAuditTrail, isBackendUnreachable } from '../../../../../lib/api'
 import { lookupBank } from '../../../../../lib/bankHelplines'
 import { sessionGet } from '../../../../../lib/session'
+import { restorationPacketFilename } from '../../../../../lib/restoration'
 import { useParams } from 'next/navigation'
 import { toast } from 'sonner'
 
@@ -158,7 +159,7 @@ This is an analytical lead, not a final finding of guilt. Output generated requi
     const blob = new Blob([restorationPacket(caseId, rows)], { type: 'text/plain' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
-    a.href = url; a.download = `${caseId}_sec106_restoration.txt`; a.click()
+    a.href = url; a.download = restorationPacketFilename(caseId); a.click()
     URL.revokeObjectURL(url)
   }
 

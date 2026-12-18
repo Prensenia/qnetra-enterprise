@@ -7,6 +7,7 @@ import Narrator from '../../../components/Narrator'
 import { toast } from 'sonner'
 import { Upload, Play } from 'lucide-react'
 import { sessionGet } from '../../../lib/session'
+import { SAMPLE_HOP_AMOUNT } from '../../../lib/samples'
 import Link from 'next/link'
 import Badge from '../../../components/ui/Badge'
 import EmptyState from '../../../components/ui/EmptyState'
@@ -86,12 +87,12 @@ export default function OfficerDashboard() {
           case_id: ledgerCase,
           source_id: 'WEBHOOK_SRC',
           target_id: target,
-          amount: 10000,
+          amount: SAMPLE_HOP_AMOUNT,
           asset: 'INR',
         }),
       })
       if (res.received) {
-        toast.success(`₹10,000 hop recorded — ${target}`)
+        toast.success(`₹${SAMPLE_HOP_AMOUNT.toLocaleString('en-IN')} hop recorded — ${target}`)
       } else {
         toast('Duplicate event — nothing added')
       }
@@ -165,7 +166,7 @@ export default function OfficerDashboard() {
       )}
       <div className="flex justify-between items-center flex-wrap gap-2">
         <h1 className="text-2xl font-bold text-cyan">Officer Command Dashboard</h1>
-        <button onClick={() => { if (isAuditor) { toast.error('Refused — read-only compliance auditor mode'); return } webhook() }} aria-disabled={isAuditor} className={`px-3 py-2 bg-panel border border-edge rounded flex items-center gap-2 ${isAuditor ? 'opacity-40 cursor-not-allowed' : ''}`}><Play size={14} /> Add sample hop (₹50,000)</button>
+        <button onClick={() => { if (isAuditor) { toast.error('Refused — read-only compliance auditor mode'); return } webhook() }} aria-disabled={isAuditor} className={`px-3 py-2 bg-panel border border-edge rounded flex items-center gap-2 ${isAuditor ? 'opacity-40 cursor-not-allowed' : ''}`}><Play size={14} /> Add sample hop (₹{SAMPLE_HOP_AMOUNT.toLocaleString('en-IN')})</button>
       </div>
       <Narrator screen="dashboard" />
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
