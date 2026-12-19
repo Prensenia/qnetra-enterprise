@@ -20,6 +20,7 @@ from ..auth import require_writer
 from ..config import AUDIT_HMAC_KEY, HOSTING_LOCATION
 from ..db import SessionLocal, commit_report_event, load_audit_rows, load_chain_anchors
 from ..models import EvidenceFile, GeneratedReport
+from ..net import client_ip as resolve_client_ip
 from ..store import utc_now
 
 router = APIRouter(tags=["reporting"])
@@ -426,7 +427,7 @@ def sec63_pdf(req: Sec63Request, request: Request, user=Depends(require_writer))
             "role": user["role"],
             "action": "EXPORT_PDF",
             "details": f"report={report_id} sha256={pdf_hash} evidence={len(files)}",
-            "client_ip": request.client.host if request.client else "",
+            "client_ip": resolve_client_ip(request),
         },
     )
 
