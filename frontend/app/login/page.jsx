@@ -1,35 +1,10 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { api, isBackendUnreachable } from '../../lib/api'
+import { api, demoLogin, isBackendUnreachable } from '../../lib/api'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { sessionSet } from '../../lib/session'
 import { Shield, Lock, User } from 'lucide-react'
-
-const DEMO_TOKEN = 'qnetra-demo-session-token'
-// A demo session is a deliberate build choice, never a guess made from a timeout.
-const DEMO_ALLOWED = process.env.NEXT_PUBLIC_DEMO_MODE === '1'
-
-/**
- * @typedef {{ role: string, displayRole: string, name: string, password: string, redirect: string }} DemoAccount
- */
-/** @type {Record<string, DemoAccount>} */
-const DEMO_ACCOUNTS = {
-  'admin@cybernautics.in': { role: 'officer', displayRole: 'Lead Investigator', name: 'IO Pranshu Joshi', password: 'Admin@123', redirect: '/officer/dashboard' },
-  'auditor@cybernautics.in': { role: 'officer', displayRole: 'Auditor', name: 'Compliance Auditor', password: 'Auditor@123', redirect: '/officer/dashboard' },
-  'victim.demo@citizen.in': { role: 'citizen', displayRole: 'Citizen', name: 'Demo Victim', password: 'Citizen@123', redirect: '/citizen/helpdesk' },
-}
-
-// The backend is unreachable in demo mode, so the session is never validated
-// server-side; these keys only satisfy the client-side session guards.
-/** @param {string} email @param {DemoAccount} demo */
-function persistDemoSession(email, demo) {
-  sessionSet('qnetra_token', DEMO_TOKEN)
-  sessionSet('qnetra_user', JSON.stringify({ email, role: demo.role, name: demo.name }))
-  sessionSet('qnetra_role', demo.displayRole)
-  sessionSet('qnetra_user_email', email)
-  sessionSet('qnetra_demo_mode', 'true')
-}
 
 export default function LoginPage() {
   const router = useRouter()
@@ -64,11 +39,29 @@ export default function LoginPage() {
     return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = prev }
   }, [briefOpen])
 
-  /** @param {DemoAccount} demo @param {string} normalizedEmail */
-  function signInDemo(demo, normalizedEmail) {
-    persistDemoSession(normalizedEmail, demo)
-    toast.success('Signed in')
-    router.push(demo.redirect)
+  // Demo sign-in calls the server route, which holds the seeded passwords from
+  // server environment variables; no password ships in the browser bundle. The
+  // email is prefilled so the user can still type a password if demo login is off.
+  /** @param {string} demoEmail @param {string} demoPortal */
+  async function handleDemoLogin(demoEmail, demoPortal) {
+    setEmail(demoEmail)
+    setPortal(demoPortal)
+    if (pending) return
+    setPending(true)
+    try {
+      const res = await demoLogin(demoEmail)
+      sessionSet('qnetra_token', res.access_token)
+      sessionSet('qnetra_role', res.role)
+      sessionSet('qnetra_user_email', res.email)
+      sessionSet('qnetra_user', JSON.stringify({ email: res.email, role: res.role, name: res.name || '' }))
+      toast.success('Signed in')
+      if (res.role === 'Citizen') router.push('/citizen/helpdesk')
+      else router.push('/officer/dashboard')
+    } catch (err) {
+      toast.error(String(err instanceof Error ? err.message : err).slice(0, 160) || 'Demo sign-in failed')
+    } finally {
+      setPending(false)
+    }
   }
 
   // The backend exposes the login route under /api/v1/auth; try the bare
@@ -103,18 +96,7 @@ export default function LoginPage() {
       if (res.role === 'Citizen') router.push('/citizen/helpdesk')
       else router.push('/officer/dashboard')
     } catch (err) {
-      // Vercel deployment without a reachable FastAPI host: fall back to a demo
-      // session for the three seeded accounts only — and only with that account's
-      // own demo password, so the fallback cannot become a password bypass.
-      const demo = DEMO_ACCOUNTS[String(email).trim().toLowerCase()]
-      if (DEMO_ALLOWED && isBackendUnreachable(err) && demo && password === demo.password) {
-        signInDemo(demo, String(email).trim().toLowerCase())
-        return
-      }
-      if (DEMO_ALLOWED && isBackendUnreachable(err) && demo) {
-        toast.error('Demo sign-in failed — use the password for this seeded account')
-        return
-      }
+      // No fake client session is minted: a real token can come only from the API.
       if (isBackendUnreachable(err)) {
         toast.error('Server not reachable. It may be starting — wait a moment and press Sign In again.')
         return
@@ -150,9 +132,9 @@ export default function LoginPage() {
     }
   }
 
-  function demoCitizen() { setEmail('victim.demo@citizen.in'); setPassword('Citizen@123'); setPortal('citizen') }
-  function demoOfficer() { setEmail('admin@cybernautics.in'); setPassword('Admin@123'); setPortal('officer') }
-  function demoAuditor() { setEmail('auditor@cybernautics.in'); setPassword('Auditor@123'); setPortal('officer') }
+  function demoCitizen() { handleDemoLogin('victim.demo@citizen.in', 'citizen') }
+  function demoOfficer() { handleDemoLogin('admin@cybernautics.in', 'officer') }
+  function demoAuditor() { handleDemoLogin('auditor@cybernautics.in', 'officer') }
 
   return (
     <div className="min-h-screen bg-obsidian flex flex-col items-center justify-center p-6 pb-16">
@@ -185,7 +167,7 @@ export default function LoginPage() {
 
           {/* Demo accounts: always visible, so no portal card has to be found first. */}
           <div className="mb-4">
-            <div className="text-[11px] uppercase tracking-widest text-slate-400 mb-1">Demo access — one click, then Sign In</div>
+            <div className="text-[11px] uppercase tracking-widest text-slate-400 mb-1">Demo access — signs in through the server</div>
             <div className="flex gap-2 flex-wrap">
               <button onClick={demoCitizen} className="px-3 py-2 rounded text-sm border border-emerald-500/70 text-emerald-300 hover:bg-emerald-950/60">Demo: Citizen (Victim)</button>
               <button onClick={demoOfficer} className="px-3 py-2 rounded text-sm border border-cyan/60 text-cyan hover:bg-cyan/10">Demo: Lead Investigator</button>

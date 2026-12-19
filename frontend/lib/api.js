@@ -167,6 +167,24 @@ export async function downloadEvidence(caseId, evidenceId) {
   }
 }
 
+// Demo sign-in goes through the Next server route so seeded passwords stay on
+// the server and never enter the browser bundle.
+/** @param {string} email */
+export async function demoLogin(email) {
+  const res = await fetch('/api/demo-login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  })
+  if (!res.ok) {
+    const body = await res.text()
+    const error = /** @type {Error & { status?: number }} */ (new Error(errorDetail(body, res.status)))
+    error.status = res.status
+    throw error
+  }
+  return res.json()
+}
+
 /** @param {string} caseId */
 export async function fetchCaseAuditTrail(caseId) {
   const data = await api(`/api/v1/cases/${encodeURIComponent(caseId)}/audit-trail`)
