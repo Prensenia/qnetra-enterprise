@@ -5,9 +5,10 @@ import tempfile
 from pathlib import Path
 
 from alembic.script import ScriptDirectory
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 
+from ..auth import require_staff
 from ..config import APP_ENV, LLM_ENABLED
 from ..db import EVIDENCE_DIR, alembic_config, engine, ping
 
@@ -65,22 +66,41 @@ def _llm_check() -> dict:
     return {"status": "ok", "enabled": LLM_ENABLED, "provider": provider}
 
 
-@router.get("/health")
-def health():
-    checks = {
+def _checks() -> dict:
+    """Run every dependency check once for both the public and staff routes."""
+    return {
         "database": _database_check(),
         "evidence": _evidence_check(),
         "migrations": _migration_check(),
         "llm": _llm_check(),
     }
+
+
+@router.get("/health")
+def health():
+    """Short public status only: no env, revisions, provider or error detail."""
+    checks = _checks()
     ok = all(check["status"] == "ok" for check in checks.values())
     body = {
         "status": "ok" if ok else "degraded",
-        "env": APP_ENV,
-        "checks": checks,
         # Kept for the dashboard and the Fly probe that read the old flat fields.
         "database_connected": checks["database"]["connected"],
         "graph": {"enabled": False, "status": "optional"},
         "rpc_adapter": "fallback_simulator",
     }
     return body if ok else JSONResponse(status_code=503, content=body)
+
+
+@router.get("/health/details")
+def health_details(user=Depends(require_staff)):
+    """Full diagnostics for staff: env, migration revisions and provider name."""
+    checks = _checks()
+    ok = all(check["status"] == "ok" for check in checks.values())
+    return {
+        "status": "ok" if ok else "degraded",
+        "env": APP_ENV,
+        "checks": checks,
+        "database_connected": checks["database"]["connected"],
+        "graph": {"enabled": False, "status": "optional"},
+        "rpc_adapter": "fallback_simulator",
+    }

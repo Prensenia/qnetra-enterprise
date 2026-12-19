@@ -119,11 +119,21 @@ def _case_with_evidence(client) -> tuple[str, str]:
 _TOKEN: dict[str, str] = {}
 
 
-def test_health_reports_every_check(client):
+def test_health_public_is_short_and_details_need_staff(client, admin_token):
+    """P04-F02: the public probe shows status only; revisions and provider are staff-only."""
     res = client.get("/health")
     assert res.status_code == 200, res.text
-    body = res.json()
+    public = res.json()
+    assert public["status"] == "ok"
+    assert "env" not in public
+    assert "checks" not in public
+    assert "expected" not in res.text and "provider" not in res.text
+    assert client.get("/health/details").status_code == 401
+    details = client.get("/health/details", headers=_auth(admin_token))
+    assert details.status_code == 200, details.text
+    body = details.json()
     assert body["status"] == "ok"
+    assert body["env"]
     for name in ("database", "evidence", "migrations", "llm"):
         assert body["checks"][name]["status"] == "ok", (name, body["checks"][name])
     assert body["checks"]["llm"]["enabled"] is False
