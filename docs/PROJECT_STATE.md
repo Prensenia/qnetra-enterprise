@@ -57,7 +57,7 @@ After this pass the browser is a renderer. It no longer decides truth.
 | API keys | `sha256(key)` only | `app/store.py: add_api_key` |
 | user identity and role | Postgres row, read per request | `app/auth.py: get_current_user` |
 | client IP | the trusted proxy chain, not the raw header | `app/net.py: client_ip` |
-| intake rate | 5 complaints per IP per hour, 10 uploads per case per hour | `app/ratelimit.py` |
+| intake rate | 5 complaints per IP per hour, 10 uploads per case per hour, ai-helper 20/IP/hour + 500/day | `app/ratelimit.py` |
 
 If the frontend and the backend disagree, the backend wins and the frontend
 shows the error.
@@ -66,52 +66,69 @@ shows the error.
 
 ## 3. The audit chain
 
-Format, one line per row, exactly:
+Format of the signed line, one line per row, exactly:
 
 ```
 prev_hash|id|case_id|user_email|role|client_ip|timestamp_utc|action|details
 ```
 
-* `prev_hash` is the `hash` of the previous row in `(timestamp_utc, id)` order,
-  or 64 zeros for the first row.
-* `timestamp_utc` is `YYYY-MM-DDTHH:MM:SSZ` — one format, sortable as text.
-* `hash = sha256(line)` in hex.
+* `prev_hash` is the previous row's `payload_sha256`, or 64 zeros for the first row.
+* `payload_sha256` is `HMAC-SHA256(AUDIT_HMAC_KEY, prev_hash + canonical_json(fields))`
+  (`backend/app/audit.py`). Rows written before the key existed have
+  `digest_scheme = 'sha256'` and are verified by their old link and SHA-256 digest;
+  they are counted and named as legacy, never presented as key-verified.
+* `digest_scheme` is pinned in Postgres: a CHECK allows only `hmac` and `sha256`,
+  and trigger `trg_audit_logs_digest_scheme_guard` refuses any demotion of an
+  `hmac` row (migration `0013_audit_digest_scheme_guard`).
+* Every new row also lands in `chain_anchors` with its sequence, HMAC and the HMAC
+  before it, in the same transaction.
 
-A case view is a *filtered* slice of the one global chain: rows of other cases
-sit between two rows of this case. So `GET /api/v1/cases/{id}/audit-trail` sends
-each row with `expected_prev_hash`, the predecessor the server computed for it
-from the whole ledger in `(timestamp_utc, id)` order. The browser checks the
-row's digest and that link.
+`GET /api/v1/cases/{id}/audit-trail` sends `chain_verified`, which is true only
+when both the keyed chain links and the independent anchor table verify. A
+missing anchor makes `chain_verified` false; the response also states
+`chain_links_verified`, `anchors_verified`, `anchors_checked`, `unanchored_rows`
+and the first bad index/anchor sequence. The browser badge
+(`frontend/components/organs/AuditTrailTable.jsx`) shows that server verdict; it
+does not replace it with a browser-side link comparison.
 
-`app/audit.py` is the single implementation. The browser (`frontend/components/organs/AuditTrailTable.jsx`)
-rebuilds the same string only to **check** the server chain. It never writes one.
-A mismatch is shown as a broken chain, not repaired.
-
-The chain is rebuilt in a defined order: `ORDER BY timestamp_utc, id`. A row
-appended out of order is therefore visible.
+The chain is rebuilt in a defined order from the row links (`chain_order`), and
+`/api/v1/audit/verify` reports the same flags for staff.
 
 ---
 
 ## 4. Evidence and the Section 63(4) certificate
 
-1. `POST /api/v1/citizen/cases/{case_id}/evidence` stores the bytes at
-   `EVIDENCE_DIR/<sha256>`, writes an `evidence_files` row with
-   `client_sha256`, `server_sha256`, `storage_path` and `size_bytes`, and audits
-   `EVIDENCE_UPLOAD` with the real client IP.
-2. The upload token is stored as a hash with a 24 h expiry and is rotated on
-   every successful upload.
+1. `POST /api/v1/citizen/cases/{case_id}/evidence` checks the upload token
+   **before** storing the blob, then writes the content-addressed bytes at
+   `EVIDENCE_DIR/<sha256>`, writes an `evidence_files` row with `client_sha256`,
+   `server_sha256`, `storage_path`, `uploaded_at_ist` (legacy name) and
+   `uploaded_at_utc` (the truthful field; migration `0015_evidence_uploaded_at_utc`
+   backfilled it from the stored UTC value), and audits `EVIDENCE_UPLOAD` with
+   the real client IP. A failed commit removes a blob this request created.
+2. The upload token is stored as a hash with a 24 h expiry and is burned on the
+   first successful upload. Startup sweeps `.part` temp files older than an hour.
 3. `POST /api/report/sec63-pdf` (`require_writer`) then:
-   * checks the case exists — else 404;
+   * checks the case and its scope — unknown is 404, out-of-scope is 403;
+   * verifies the keyed audit chain and the anchors — a failure is 409;
    * loads the `evidence_files` rows — none means 409;
    * re-hashes each blob from disk and compares it with `server_sha256` — a
      mismatch means 409 and no document;
-   * builds the PDF from those rows only (no caller-supplied hash, score or
-     name is trusted);
+   * builds the PDF from rows this server holds; no caller-supplied image, hash,
+     score or name is trusted. P17-F01 removed the caller PNG / Annexure II
+     entirely: the certificate has only server-generated content;
+   * renders with bundled Noto Sans and Noto Sans Devanagari fonts
+     (`backend/app/fonts/`), so Devanagari and the rupee sign are not tofu;
    * inserts one immutable `reports` row with a unique `RPT-<case>-<uuid12>`;
-   * audits `EXPORT_PDF` **after** the PDF exists, with `sha256=<pdf bytes>`.
+   * audits `EXPORT_PDF` **after** the PDF exists, with `sha256=<pdf bytes>` and
+     the IP from `resolve_client_ip`.
 
 The PDF streams are uncompressed, so an examiner can `grep` a digest out of the
 exhibit. The frontend has no fallback: a failed export shows the server message.
+
+Status convention (P17-F02): 404 = case or record does not exist; 403 = caller
+may not see it (citizen owner mismatch, unverified email, other unit); 409 =
+visible case but export precondition failed (missing evidence, hash mismatch,
+unverified chain). `backend/app/access.py` and `reporting.py` share this rule.
 
 ---
 
@@ -279,10 +296,40 @@ persistent volume or an object store (see `docs/DEPLOY.md` section 7).
 
 Limits that are known and accepted:
 
-* The rate limiter is per process (see F-36).
+* The rate limiter is per process (see F-36). The login and public throttle maps
+  are bounded (`MAX_KEYS`/`MAX_THROTTLE_KEYS` = 10000) and evict the oldest keys;
+  the anonymous citizen `ai-helper` is limited per IP per hour and by a daily
+  process-wide cap (`AI_HELPER_PER_HOUR` / `AI_HELPER_PER_DAY`).
 * `TRUSTED_PROXY_CIDRS` must name the platform proxy on a real deploy; the
   default trusts only loopback, so a misconfigured proxy records the proxy IP.
 * `ruff` runs `E4/E7/E9/F` only. Widening to isort/bugbear/pyupgrade touches every
   backend file, so it is a separate change.
 * The Section 63(4) PDF carries the fields listed in section 4 and the BSA
   wording; legal review of the wording is still required.
+* P06-F01 (deployment concurrency on the real host) stays UNVERIFIED: no Fly
+  command was run here. The code keeps `WEB_CONCURRENCY = 1` and one machine.
+
+## 10. Fix wave, 2026-12-19
+
+Changes from the VibeBreaker re-check were applied in `backend/` and `frontend/`:
+
+* Login page holds no demo passwords. Demo buttons call the Next server route
+  `app/api/demo-login/route.js`, which reads server-side `DEMO_*_PASSWORD` (or
+  `SEED_*_PASSWORD`) and calls the backend login; no client session is minted.
+* `NEO4J_PASSWORD` has no default and is required when `QNETRA_USE_NEO4J=1`.
+  `/health` is short and public; `/health/details` (staff) carries env, migration
+  revisions and the provider name.
+* A missing `SEED_*_PASSWORD` stops the seed; no generated password is printed.
+* Wallet routes (`/api/hops`, `/api/risk`) resolve the stored case and call
+  `assert_case_access`; a wallet in no case returns 200 empty/unscored.
+* BYOK provider rows are per owner: list, enable switch and the active key
+  (`enabled_provider_key(owner)`) are filtered by owner. The anonymous helper
+  uses the deployment's `LLM_KEY_OWNER` (default seeded admin). Migration
+  `0014_byok_owner_scope` attributes existing rows to their creator, or the
+  seeded admin when empty.
+* Dashboard `bridge_queue` takes `limit`/`offset`; correlations asks Postgres for
+  shared node ids in one query; triage median groups the ledger once.
+* `dashboard/summary` and `/api/v1/vasp/directory` are documented non-case reads
+  and write no audit row (P16-F03).
+* A CSP header is set in `frontend/next.config.js`.
+* The unused `passlib[bcrypt]` requirement was removed.

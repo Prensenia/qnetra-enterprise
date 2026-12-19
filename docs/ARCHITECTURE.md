@@ -73,19 +73,24 @@ source of truth.
 2. The browser hashes the file with Web Crypto before upload (`hooks/useFileIngest.js`).
 3. `POST /api/v1/citizen/cases/{id}/evidence` accepts a multipart file plus `client_sha256`
    and the token. The route:
-   - checks the token (hash match, not expired) or a signed-in owner/staff session;
+   - checks the token (hash match, not expired) before the blob is written; a refused token
+     leaves no orphan blob;
    - caps the size at `MAX_UPLOAD_MB` and returns 413 over the cap;
    - hashes the bytes on the server and returns 400 `TAMPER_DETECTED` on a mismatch, with an
      `EVIDENCE_REJECTED` audit row;
-   - writes the blob once at `EVIDENCE_DIR/<sha256>` and inserts an `evidence_files` row;
-   - rotates the upload token and appends `EVIDENCE_UPLOAD` with the real client IP.
+   - writes the blob once at `EVIDENCE_DIR/<sha256>` and inserts an `evidence_files` row
+     with `uploaded_at_utc` (and the legacy `uploaded_at_ist` name);
+   - burns the upload token and appends `EVIDENCE_UPLOAD` with the real client IP in one
+     transaction with the evidence row.
 4. Evidence is write-once. No route edits a blob or its hash. Each stored blob is
    marked read-only after its first write as a local WORM guard; a production
    deployment puts `EVIDENCE_DIR` on separate storage with object lock (see
    `docs/DEPLOY.md` section 7).
-5. `POST /api/report/sec63-pdf` (writer only) loads the rows, re-hashes each blob, refuses with
-   409 on a missing or altered file, builds the PDF from stored rows, inserts one immutable
-   `generated_reports` row, and only then appends `EXPORT_PDF` with the PDF digest.
+5. `POST /api/report/sec63-pdf` (writer only) checks case scope (404/403), verifies the keyed
+   audit chain and anchors (409), loads the rows, re-hashes each blob (409 on a missing or
+   altered file), builds the PDF from stored rows only (no caller-supplied image), embeds the
+   bundled Noto fonts, inserts one immutable `generated_reports` row, and only then appends
+   `EXPORT_PDF` with the PDF digest and resolved client IP.
 6. The browser never builds a court document. On a failed export it shows the server message
    and downloads nothing.
 
@@ -109,9 +114,19 @@ check the server chain; it never writes one.
 ## 6. Runtime start
 
 `backend/app/main.py` uses a lifespan handler: `bootstrap()` runs Alembic migrations under
-`pg_advisory_lock(732405112)`, seeds the three accounts, seeds the demo cases when the table
-is empty, loads the cases and the audit chain into memory. Neo4j seeding happens only with
-`QNETRA_SEED_NEO4J=1` and never blocks boot.
+`pg_advisory_lock(732405112)`, sweeps stale `.part` upload files, seeds the three accounts
+when their passwords are set in the environment, seeds the demo cases when the table is
+empty, and loads the cases and the audit chain into memory. Neo4j seeding happens only with
+`QNETRA_SEED_NEO4J=1` and never blocks boot. Neo4j also requires `NEO4J_PASSWORD` when
+`QNETRA_USE_NEO4J=1`.
+
+Non-case reads: `/health` is a short public probe and `/health/details` (staff) carries
+diagnostics; `/api/v1/vasp/directory` and `/api/v1/dashboard/summary` are static/aggregate
+non-case reads and write no audit row.
+
+BYOK provider keys are per owner: the provider list, enable switch and active key are
+filtered by owner. The anonymous citizen helper uses the key owned by `LLM_KEY_OWNER`
+(defaults to the seeded admin account).
 
 Production config checks in `backend/app/config.py` fail the boot when the database points at
 localhost, when the JWT secret is the demo value, or when no database password is set.
