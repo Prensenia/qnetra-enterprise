@@ -192,8 +192,15 @@ export async function fetchCaseAuditTrail(caseId) {
     case_id: caseId,
     entries: data.entries || [],
     evidence: data.evidence || [],
-    // The server decides whether its own links are sound. It sends the digest
-    // and predecessor it computed; the screen compares the two server values.
+    // P16-F02: the badge uses the server verdict, which includes the anchor
+    // table and the keyed digest check, not a browser comparison of two links.
+    chain: {
+      verified: Boolean(data.chain_verified),
+      first_bad_index: data.chain_first_bad_index ?? null,
+      legacy_rows: data.chain_legacy_rows ?? 0,
+      anchors_verified: Boolean(data.anchors_verified),
+      anchors_checked: data.anchors_checked ?? 0,
+    },
     server_chain: Array.isArray(data.entries),
   }
 }

@@ -19,6 +19,13 @@ import Table from '../ui/Table'
  * @property {string} [filename]
  * @property {string} [sha256]
  * @property {number} [size_bytes]
+ *
+ * @typedef {Object} ServerChain
+ * @property {boolean} verified
+ * @property {number | null} [first_bad_index]
+ * @property {number} [legacy_rows]
+ * @property {boolean} [anchors_verified]
+ * @property {number} [anchors_checked]
  */
 
 /**
@@ -36,12 +43,14 @@ import Table from '../ui/Table'
  * @param {EvidenceRow[]} [props.evidence]
  * @param {boolean} [props.loading]
  * @param {string} [props.error]
+ * @param {ServerChain | null} [props.chain]
  * @param {() => Promise<unknown>} [props.onRefresh]
  */
-export default function AuditTrailTable({ caseId, entries: controlledEntries, evidence: controlledEvidence, loading: controlledLoading, error: controlledError, onRefresh }) {
+export default function AuditTrailTable({ caseId, entries: controlledEntries, evidence: controlledEvidence, loading: controlledLoading, error: controlledError, chain: controlledChain, onRefresh }) {
   const controlled = Array.isArray(controlledEntries)
   const [ownEntries, setOwnEntries] = useState([])
   const [ownEvidence, setOwnEvidence] = useState([])
+  const [ownChain, setOwnChain] = useState(/** @type {ServerChain | null} */ (null))
   const [ownLoading, setOwnLoading] = useState(false)
   const [ownError, setOwnError] = useState('')
   const [downloadError, setDownloadError] = useState('')
@@ -58,9 +67,11 @@ export default function AuditTrailTable({ caseId, entries: controlledEntries, ev
       const data = await fetchCaseAuditTrail(caseId)
       setOwnEntries(data.entries || [])
       setOwnEvidence(data.evidence || [])
+      setOwnChain(data.chain || null)
     } catch (e) {
       setOwnEntries([])
       setOwnEvidence([])
+      setOwnChain(null)
       setOwnError(String(e instanceof Error ? e.message : e).slice(0, 120))
     } finally {
       setOwnLoading(false)
@@ -88,9 +99,13 @@ export default function AuditTrailTable({ caseId, entries: controlledEntries, ev
   const evidence = controlled ? (controlledEvidence || []) : ownEvidence
   const loading = controlled ? Boolean(controlledLoading) : ownLoading
   const error = controlled ? (controlledError || '') : ownError
+  const chain = controlled ? (controlledChain || null) : ownChain
 
-  const brokenAt = entries.findIndex(entry => entry.expected_prev_hash && entry.prev_hash !== entry.expected_prev_hash)
-  const verified = entries.length > 0 && brokenAt === -1
+  // P16-F02: chain_verified is the server verdict over the keyed chain and the
+  // anchor table. The badge must not replace it with a browser link comparison.
+  const verified = Boolean(chain?.verified) && entries.length > 0
+  const serverBroken = chain && !chain.verified
+  const brokenIndex = typeof chain?.first_bad_index === 'number' ? chain.first_bad_index : null
   const last = entries[entries.length - 1]
 
   // Save one exhibit from the authenticated download route, or show why the server refused.
@@ -122,13 +137,15 @@ export default function AuditTrailTable({ caseId, entries: controlledEntries, ev
   const badge = loading
     ? 'Reading the server chain…'
     : verified
-      ? `[✓] SERVER CHAIN LINKS MATCH — ${entries.length} entries`
-      : brokenAt >= 0
-        ? `[!] SERVER REPORTS A BROKEN LINK AT ENTRY #${brokenAt + 1}`
+      ? `[✓] SERVER CHAIN VERIFIED — ${entries.length} entries${chain?.legacy_rows ? ` (${chain.legacy_rows} legacy)` : ''}`
+      : serverBroken
+        ? brokenIndex !== null
+          ? `[!] SERVER REPORTS A BROKEN CHAIN AT ENTRY #${brokenIndex + 1}`
+          : '[!] SERVER REPORTS THE CHAIN OR ITS ANCHORS AS NOT VERIFIED'
         : error
           ? '[!] LEDGER UNREADABLE'
           : 'No entries'
-  const badgeTone = verified ? 'ok' : brokenAt >= 0 || error ? 'danger' : 'neutral'
+  const badgeTone = verified ? 'ok' : serverBroken || error ? 'danger' : 'neutral'
 
   return (
     <div className="text-xs space-y-2">
@@ -194,7 +211,7 @@ export default function AuditTrailTable({ caseId, entries: controlledEntries, ev
       </div>
 
       <div className="text-xs text-slate-400 mt-1">
-        Every value here is the server&apos;s. The screen compares each row&apos;s stored predecessor with the predecessor the server says it computed; it does not recompute the digest.
+        Every value here is the server&apos;s. The badge shows the server&apos;s chain verdict, which checks the keyed chain and its independent anchors; the screen does not recompute the digest.
       </div>
     </div>
   )

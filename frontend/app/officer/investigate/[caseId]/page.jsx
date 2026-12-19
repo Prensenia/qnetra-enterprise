@@ -49,7 +49,7 @@ export default function InvestigatePage() {
   const [edges, setEdges] = useState(/** @type {GraphEdgeItem[]} */ ([]))
   const [audit, setAudit] = useState(/** @type {AuditEntryLite[]} */ ([]))
   const [evidence, setEvidence] = useState(/** @type {EvidenceLite[]} */ ([]))
-  const [chainOk, setChainOk] = useState(false)
+  const [chain, setChain] = useState(/** @type {{ verified: boolean, first_bad_index?: number | null, legacy_rows?: number } | null} */ (null))
   const [chainLoading, setChainLoading] = useState(false)
   const [chainError, setChainError] = useState('')
   const [selected, setSelected] = useState(/** @type {string | null} */ (null))
@@ -107,9 +107,8 @@ export default function InvestigatePage() {
       const entries = d.entries || []
       setAudit(entries)
       setEvidence(d.evidence || [])
-      // The server states the predecessor it computed for each row; the screen
-      // compares those two server values and never recomputes a digest itself.
-      setChainOk(entries.length > 0 && entries.every((/** @type {AuditEntryLite} */ e) => !e.expected_prev_hash || e.prev_hash === e.expected_prev_hash))
+      // The server verdict includes the keyed chain and the anchor table.
+      setChain(d.chain || null)
       setLedgerTick(t => t + 1)
       return d
     } catch (err) {
@@ -363,7 +362,7 @@ export default function InvestigatePage() {
           </Card>
           {/* One trail read per case view: the table renders the entries this page
               already fetched instead of asking the server a second time. */}
-          <AuditTrailTable caseId={caseId} entries={audit} evidence={evidence} loading={chainLoading} error={chainError} onRefresh={refreshChain} />
+          <AuditTrailTable caseId={caseId} entries={audit} evidence={evidence} loading={chainLoading} error={chainError} onRefresh={refreshChain} chain={chain} />
         </aside>
         <main className="lg:col-span-6 relative min-w-0 min-h-[360px] lg:min-h-0 overflow-hidden">
           <GraphCanvas ref={graphRef} nodes={view.nodes} edges={view.edges} onNodeSelect={setSelected} selectedId={selected} />
@@ -375,7 +374,7 @@ export default function InvestigatePage() {
               node={nodes.find(n => n.id === selected) || null}
               caseId={caseId}
               evidenceCount={evidence.length}
-              chainOk={chainOk}
+              chainOk={Boolean(chain?.verified)}
             />
           </Card>
           <Card title="Proportional Dilution — working estimate">
