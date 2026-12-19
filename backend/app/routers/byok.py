@@ -94,8 +94,10 @@ def _empty(provider: str) -> ProviderView:
     )
 
 
-def _rows(session) -> dict[str, ProviderCredentialRow]:
-    return {str(row.provider): row for row in session.query(ProviderCredentialRow).all()}
+def _rows(session, owner_email: str) -> dict[str, ProviderCredentialRow]:
+    """This owner's provider rows only: one admin must not see another's keys."""
+    rows = session.query(ProviderCredentialRow).filter(ProviderCredentialRow.owner_email == owner_email).all()
+    return {str(row.provider): row for row in rows}
 
 
 def _audit(user: dict, action: str, details: str, request: Request) -> None:
@@ -105,9 +107,9 @@ def _audit(user: dict, action: str, details: str, request: Request) -> None:
 
 @router.get("/providers", response_model=ProviderList)
 def list_providers(user=Depends(require_provider_admin)) -> ProviderList:
-    """Masked state of every provider, plus the current LLM switch."""
+    """Masked state of this owner's providers, plus the current LLM switch."""
     with SessionLocal() as session:
-        rows = _rows(session)
+        rows = _rows(session, user["email"])
         views = [_view(rows[p]) if p in rows else _empty(p) for p in PROVIDERS]
         active = next((str(r.provider) for r in rows.values() if bool(r.enabled)), "")
     return ProviderList(llm_enabled=LLM_ENABLED, active_provider=active, providers=views)
@@ -200,7 +202,17 @@ def set_provider_enabled(
         if row is None:
             raise HTTPException(status_code=404, detail="Save a key before enabling this provider")
         if payload.enabled:
-            for other in session.query(ProviderCredentialRow).filter(ProviderCredentialRow.provider != provider).all():
+            # Only this owner's other providers are switched off; another
+            # account's active provider stays as that owner left it.
+            others = (
+                session.query(ProviderCredentialRow)
+                .filter(
+                    ProviderCredentialRow.provider != provider,
+                    ProviderCredentialRow.owner_email == user["email"],
+                )
+                .all()
+            )
+            for other in others:
                 other.enabled = False
         row.enabled = payload.enabled
         row.updated_at = _now()

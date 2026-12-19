@@ -12,6 +12,8 @@ from typing import Optional
 
 from cryptography.fernet import Fernet, InvalidToken
 
+from .config import LLM_KEY_OWNER
+
 PROVIDERS = ("gemini", "groq", "openai")
 MASK_PREFIX = "****"
 
@@ -51,19 +53,25 @@ def fingerprint(raw_key: str) -> str:
     return hashlib.sha256(raw_key.encode()).hexdigest()
 
 
-def enabled_provider_key() -> Optional[tuple[str, str]]:
-    """Return (provider, raw key) for the enabled provider, read on every call.
+def enabled_provider_key(owner_email: Optional[str] = None) -> Optional[tuple[str, str]]:
+    """Return (provider, raw key) for one owner's enabled provider, read per call.
 
-    Nothing is cached in a module global: disabling a provider takes effect on
-    the next request, and the plaintext never outlives that request.
+    P18-F01: BYOK rows are per owner, so the active key is filtered to that owner.
+    The anonymous citizen helper passes no owner and uses the deployment's
+    LLM_KEY_OWNER account (the seeded admin by default). Nothing is cached in a
+    module global: disabling a provider takes effect on the next request.
     """
     from .db import SessionLocal
     from .models import ProviderCredentialRow
 
+    owner = (owner_email or LLM_KEY_OWNER).strip().lower()
     with SessionLocal() as session:
         row = (
             session.query(ProviderCredentialRow)
-            .filter(ProviderCredentialRow.enabled.is_(True))
+            .filter(
+                ProviderCredentialRow.enabled.is_(True),
+                ProviderCredentialRow.owner_email == owner,
+            )
             .order_by(ProviderCredentialRow.updated_at.desc())
             .first()
         )

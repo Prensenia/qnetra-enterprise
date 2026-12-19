@@ -228,3 +228,71 @@ def test_the_list_never_contains_a_key_field(client, admin_token):
     assert res.status_code == 200, res.text
     for provider in res.json()["providers"]:
         assert set(provider).isdisjoint({"api_key", "key", "raw_key", "encrypted_key"})
+
+
+def test_byok_rows_are_scoped_to_their_owner(client, admin_token):
+    """P18-F01: list, enable switch and active key are per owner."""
+    from app.credentials import enabled_provider_key
+    from app.db import SessionLocal
+    from app.models import UserRow
+    from app.security import hash_password
+
+    second = f"byok.owner.{uuid.uuid4().hex[:8]}@example.invalid"
+    with SessionLocal() as session:
+        session.add(
+            UserRow(
+                email=second,
+                password=hash_password("Owner@123"),
+                role="Lead Investigator",
+                name="Second Owner",
+                badge="BADGE-777",
+                agency="Cyber Cell Chandigarh",
+                email_verified=True,
+            )
+        )
+        session.commit()
+    login = client.post("/api/v1/auth/login", json={"email": second, "password": "Owner@123"})
+    assert login.status_code == 200, login.text
+    second_token = login.json()["access_token"]
+
+    _clean_rows(client)
+    admin_groq = RAW_KEY + "-admin-groq"
+    second_groq = RAW_KEY + "-second-groq"
+    admin_openai = RAW_KEY + "-admin-openai"
+    assert _save(client, admin_token, admin_groq).status_code == 200
+    assert _toggle(client, admin_token, True).status_code == 200
+    assert _save(client, second_token, second_groq).status_code == 200
+    second_enabled = client.put(
+        f"/api/v1/settings/providers/{PROVIDER}/enabled",
+        json={"enabled": True},
+        headers=_headers(second_token),
+    )
+    assert second_enabled.status_code == 200, second_enabled.text
+
+    # Enabling another provider for admin disables only admin's other row.
+    openai = client.put("/api/v1/settings/providers/openai", json={"api_key": admin_openai}, headers=_headers(admin_token))
+    assert openai.status_code == 200, openai.text
+    admin_enabled = client.put(
+        "/api/v1/settings/providers/openai/enabled",
+        json={"enabled": True},
+        headers=_headers(admin_token),
+    )
+    assert admin_enabled.status_code == 200, admin_enabled.text
+
+    admin_list = client.get("/api/v1/settings/providers", headers=_headers(admin_token)).json()
+    admin_views = {row["provider"]: row for row in admin_list["providers"]}
+    assert admin_views[PROVIDER]["enabled"] is False
+    assert admin_views["openai"]["enabled"] is True
+    assert admin_list["active_provider"] == "openai"
+
+    second_list = client.get("/api/v1/settings/providers", headers=_headers(second_token)).json()
+    second_views = {row["provider"]: row for row in second_list["providers"]}
+    assert second_views[PROVIDER]["enabled"] is True
+    assert second_views["openai"]["configured"] is False
+    assert second_list["active_provider"] == PROVIDER
+
+    assert enabled_provider_key(OWNER) == ("openai", admin_openai)
+    assert enabled_provider_key(second) == ("groq", second_groq)
+    # No owner given: the deployment's LLM_KEY_OWNER (seeded admin) is used.
+    assert enabled_provider_key() == ("openai", admin_openai)
+    _clean_rows(client)

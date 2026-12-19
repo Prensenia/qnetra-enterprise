@@ -67,6 +67,10 @@ JWT_EXPIRE_MINUTES = 60 * 24
 # key present the old code posted victim text on every request. Off by default,
 # and the triage path labels its own output so a reader knows what produced it.
 LLM_ENABLED = os.getenv("LLM_ENABLED", "").strip().lower() in {"1", "true", "yes"}
+# The stored provider key the anonymous citizen helper may use belongs to one
+# account. BYOK rows are per owner, so the deployment names that owner here
+# (default: the seeded admin).
+LLM_KEY_OWNER = os.getenv("LLM_KEY_OWNER", "").strip() or os.getenv("SEED_ADMIN_EMAIL", "").strip() or "admin@cybernautics.in"
 
 # Key for the audit HMAC chain. A digest without a key proves only that a row
 # did not change by accident, not that nobody could recompute the chain.
