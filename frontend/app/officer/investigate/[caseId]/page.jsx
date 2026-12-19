@@ -303,7 +303,7 @@ export default function InvestigatePage() {
       {/* At 390 px these three columns must stack: the canvas needs a real height
           and the inspector needs its own, so neither collapses to a few pixels. */}
       <div className="flex-1 flex flex-col lg:grid lg:grid-cols-12 min-h-0 overflow-y-auto lg:overflow-hidden">
-        <aside className="lg:col-span-3 min-w-0 border-b lg:border-b-0 lg:border-r border-edge p-3 overflow-y-auto overflow-x-hidden min-h-0 space-y-4">
+        <aside className="lg:col-span-3 min-w-0 shrink-0 border-b lg:border-b-0 lg:border-r border-edge p-3 lg:overflow-y-auto overflow-x-hidden lg:min-h-0 space-y-4">
           <Narrator screen="investigate" />
           <Card title="Attach evidence">
             <Button variant="secondary" className="w-full" disabled={sealBusy} onClick={() => csvInputRef.current?.click()}>
