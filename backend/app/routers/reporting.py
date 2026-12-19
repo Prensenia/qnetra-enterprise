@@ -4,7 +4,6 @@ import base64
 import hashlib
 import io
 import re
-import textwrap
 import uuid
 
 import pytz
@@ -13,6 +12,8 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.utils import ImageReader
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
 from ..access import assert_case_access
@@ -30,7 +31,74 @@ TOOL_NAME = "Q-Netra Enterprise"
 TOOL_VERSION = "1.0.0"
 
 MAX_GRAPH_PNG_BYTES = 6 * 1024 * 1024
+# P11-F02: the built-in Helvetica faces cannot draw Devanagari or the rupee sign,
+# so the certificate embeds bundled Noto fonts. Noto Sans covers Latin and ₹;
+# Noto Sans Devanagari is the fallback for Devanagari characters.
+_FONT_DIR = Path(__file__).resolve().parents[1] / "fonts"
+FONT_LATIN = "NotoSans"
+FONT_LATIN_BOLD = "NotoSans-Bold"
+FONT_DEVANAGARI = "NotoSansDevanagari"
+FONT_DEVANAGARI_BOLD = "NotoSansDevanagari-Bold"
+_LATIN_FACE = TTFont(FONT_LATIN, str(_FONT_DIR / "NotoSans-Regular.ttf"))
+_LATIN_BOLD_FACE = TTFont(FONT_LATIN_BOLD, str(_FONT_DIR / "NotoSans-Bold.ttf"))
+_DEVANAGARI_FACE = TTFont(FONT_DEVANAGARI, str(_FONT_DIR / "NotoSansDevanagari-Regular.ttf"))
+_DEVANAGARI_BOLD_FACE = TTFont(FONT_DEVANAGARI_BOLD, str(_FONT_DIR / "NotoSansDevanagari-Bold.ttf"))
+for _face in (_LATIN_FACE, _LATIN_BOLD_FACE, _DEVANAGARI_FACE, _DEVANAGARI_BOLD_FACE):
+    pdfmetrics.registerFont(_face)
+_LATIN_GLYPHS = set(getattr(_LATIN_FACE.face, "charToGlyph", {}))
 _SAFE_ID = re.compile(r"[^A-Za-z0-9._-]+")
+
+
+def _font_runs(text: str, bold: bool) -> list[tuple[str, str]]:
+    """Split text into font runs; Devanagari glyphs use the fallback face."""
+    latin = FONT_LATIN_BOLD if bold else FONT_LATIN
+    devanagari = FONT_DEVANAGARI_BOLD if bold else FONT_DEVANAGARI
+    runs: list[tuple[str, str]] = []
+    for char in text:
+        font = latin if (ord(char) in _LATIN_GLYPHS or char in "\n\r\t") else devanagari
+        if runs and runs[-1][1] == font:
+            runs[-1] = (runs[-1][0] + char, font)
+        else:
+            runs.append((char, font))
+    return runs
+
+
+def _measure(text: str, size: float, bold: bool) -> float:
+    """Measured width of mixed-script text, in points."""
+    return sum(pdfmetrics.stringWidth(chunk, font, size) for chunk, font in _font_runs(text, bold))
+
+
+def _draw_unicode(pdf, x: float, y: float, text: str, size: float, bold: bool = False) -> float:
+    """Draw one line of Unicode text with font fallback; return the drawn width."""
+    cursor = x
+    for chunk, font in _font_runs(text, bold):
+        pdf.setFont(font, size)
+        pdf.drawString(cursor, y, chunk)
+        cursor += pdfmetrics.stringWidth(chunk, font, size)
+    return cursor - x
+
+
+def _wrap_unicode(text: str, size: float, bold: bool, max_width: float = 560) -> list[str]:
+    """Wrap by measured width, so Latin and Devanagari text never overflows."""
+    lines: list[str] = []
+    for paragraph in str(text).splitlines() or [""]:
+        line = ""
+        for word in paragraph.split(" "):
+            candidate = word if not line else line + " " + word
+            if _measure(candidate, size, bold) <= max_width:
+                line = candidate
+                continue
+            if line:
+                lines.append(line)
+            while _measure(word, size, bold) > max_width and len(word) > 1:
+                cut = 1
+                while cut < len(word) and _measure(word[: cut + 1], size, bold) <= max_width:
+                    cut += 1
+                lines.append(word[:cut])
+                word = word[cut:]
+            line = word
+        lines.append(line)
+    return lines or [""]
 
 
 class Sec63Request(BaseModel):
@@ -168,21 +236,22 @@ def sec63_pdf(req: Sec63Request, request: Request, user=Depends(require_writer))
     buf = io.BytesIO()
     # Uncompressed streams: the digest table stays copy-pasteable and grep-able in
     # the produced exhibit, which is what an examiner or an opposing expert needs.
-    c = canvas.Canvas(buf, pagesize=A4, pageCompression=0)
+    # Name the bundled Latin face as the initial font so ReportLab never adds
+    # Helvetica to the page resources.
+    c = canvas.Canvas(buf, pagesize=A4, pageCompression=0, initialFontName=FONT_LATIN)
     w, h = A4
     state = {"y": h - 55}
 
     def line(text, size: float = 9, bold: bool = False, gap: float = 13, indent: float = 50, colour=None):
-        # Wrap instead of truncating: a cut SHA-256 digest is useless in court.
-        width = max(60, int(560 / (size * 0.5)))
-        for chunk in textwrap.wrap(str(text), width=width) or [""]:
+        # Wrap by measured width instead of truncating: a cut SHA-256 digest is
+        # useless in court, and mixed scripts must not run off the page.
+        for chunk in _wrap_unicode(str(text), size, bold):
             if state["y"] < 70:
                 c.showPage()
                 state["y"] = h - 55
-            c.setFont("Helvetica-Bold" if bold else "Helvetica", size)
             if colour:
                 c.setFillColorRGB(*colour)
-            c.drawString(indent, state["y"], chunk)
+            _draw_unicode(c, indent, state["y"], chunk, size, bold)
             if colour:
                 c.setFillColorRGB(0, 0, 0)
             state["y"] -= gap
@@ -196,10 +265,8 @@ def sec63_pdf(req: Sec63Request, request: Request, user=Depends(require_writer))
         state["y"] -= gap
 
     # Header
-    c.setFont("Helvetica-Bold", 15)
-    c.drawString(50, h - 40, "Cybernautics Q-Netra - Financial Forensic Dossier")
-    c.setFont("Helvetica", 8)
-    c.drawString(50, h - 52, "Section 63(4) Bharatiya Sakshya Adhiniyam, 2023 - Electronic Evidence Certificate")
+    _draw_unicode(c, 50, h - 40, "Cybernautics Q-Netra - Financial Forensic Dossier", 15, bold=True)
+    _draw_unicode(c, 50, h - 52, "Section 63(4) Bharatiya Sakshya Adhiniyam, 2023 - Electronic Evidence Certificate", 8)
     state["y"] = h - 75
     line(f"Case ID: {req.case_id}    Generated: {ts}", size=10, bold=True)
     line(f"Target wallet / account: {req.target_wallet or 'not attributed'}")
@@ -354,8 +421,7 @@ def sec63_pdf(req: Sec63Request, request: Request, user=Depends(require_writer))
     # Footer
     rule()
     line(f"Generated by: {user['email']} ({user['role']}) at {generated_utc}", size=8.5, gap=12)
-    c.setFont("Helvetica", 7)
-    c.drawString(50, 40, "Q-Netra Enterprise Suite - BSA 2023 Sec 63(4) dossier - page " + str(c.getPageNumber()))
+    _draw_unicode(c, 50, 40, "Q-Netra Enterprise Suite - BSA 2023 Sec 63(4) dossier - page " + str(c.getPageNumber()), 7)
     c.save()
 
     pdf_bytes = buf.getvalue()
