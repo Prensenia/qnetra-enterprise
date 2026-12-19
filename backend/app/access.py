@@ -2,6 +2,12 @@
 
 F-03: the two audit routes answered a citizen token and showed officer email,
 role and client IP. One helper means a route cannot grow its own weaker check.
+
+Status-code convention (P17-F02): 404 means the case or record does not exist;
+403 means the caller may not see it (citizen owner mismatch, unverified email,
+other unit); 409 means the named object exists and the caller may see it, but a
+certificate precondition failed (missing evidence, hash mismatch, unverified
+chain). Reporting uses the same split.
 """
 
 from fastapi import HTTPException

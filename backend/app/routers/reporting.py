@@ -194,9 +194,9 @@ def sec63_pdf(req: Sec63Request, request: Request, user=Depends(require_writer))
     """Section 63(4) BSA 2023 court dossier: Part A (IO), Part B (examiner),
     SHA-256 evidence table re-verified from the stored blobs, risk reasoning.
 
-    The certificate is built only from rows this server holds. An unknown case is
-    a 404, missing evidence is a 409, and a hash that the stored bytes do not
-    reproduce is a 409.
+    The certificate is built only from rows this server holds. Status convention
+    (P17-F02): unknown case is 404, out-of-scope is 403, missing evidence or a
+    hash that the stored bytes do not reproduce is 409.
     """
     case = assert_case_access(req.case_id, user)
     ledger = load_audit_rows()
