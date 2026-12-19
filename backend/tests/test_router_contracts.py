@@ -41,6 +41,20 @@ def test_dashboard_summary_survives_a_case_with_no_usdt_total(client, headers):
         assert row["case_id"]
 
 
+def test_dashboard_bridge_queue_is_paged(client, headers):
+    """P08-F01: bridge_queue accepts limit and offset and reports the total."""
+    response = client.get("/api/v1/dashboard/summary?limit=1&offset=0", headers=headers)
+    assert response.status_code == 200
+    body = response.json()
+    assert len(body["bridge_queue"]) <= 1
+    assert body["bridge_queue_limit"] == 1
+    assert body["bridge_queue_offset"] == 0
+    assert body["bridge_queue_total"] >= len(body["bridge_queue"])
+    page2 = client.get("/api/v1/dashboard/summary?limit=1&offset=1", headers=headers)
+    assert page2.status_code == 200
+    assert len(page2.json()["bridge_queue"]) <= 1
+
+
 def test_forensics_hops_returns_graph_shape(client, headers):
     response = client.get("/api/hops/victim_sbi_9812", headers=headers)
     assert response.status_code == 200

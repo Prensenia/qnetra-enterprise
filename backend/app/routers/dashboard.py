@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 
 from ..auth import require_staff
 from ..db import list_cases, load_audit_rows
@@ -56,7 +56,16 @@ def _mule_clusters(cases):
 
 
 @router.get("/dashboard/summary")
-def summary(user=Depends(require_staff)):
+def summary(
+    limit: int = Query(50, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+    user=Depends(require_staff),
+):
+    """Aggregate dashboard numbers plus a paged bridge queue.
+
+    P16-F03: this is a non-case aggregate read and does not write a per-case
+    audit row; the VASP directory is likewise a static non-case read.
+    """
     cases = list_cases()
     ledger = load_audit_rows()
     cases_sorted = sorted(cases, key=lambda c: 0 if c.get("complainant") else 1)
@@ -81,7 +90,10 @@ def summary(user=Depends(require_staff)):
         "total_traced_usdt": sum((c.get("total_usdt") or 0) for c in cases),
         "flagged_mule_clusters": _mule_clusters(cases),
         "median_triage_time_hours": _triage_hours(cases, ledger),
-        "bridge_queue": bridge_queue,
+        "bridge_queue": bridge_queue[offset : offset + limit],
+        "bridge_queue_total": len(bridge_queue),
+        "bridge_queue_limit": limit,
+        "bridge_queue_offset": offset,
     }
 
 
