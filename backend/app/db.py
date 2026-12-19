@@ -13,7 +13,6 @@ deploy cannot race itself.
 
 import json
 import os
-import secrets
 import stat
 import time
 import uuid
@@ -176,18 +175,16 @@ def upsert(session, model, values: dict[str, Any], key: str = "id") -> None:
 
 
 def _seed_password(env_name: str, role: str) -> str:
-    """A seed password from the environment, or a random one printed once.
+    """A seed password must come from the environment.
 
-    A literal in the source would be a known password for every deployment, so
-    the value is never written here. A test passes its own value through the
-    environment, and an operator reads the generated one from the console.
+    A literal in the source would be a known password for every deployment, and
+    printing a generated value to stdout leaks it into deploy logs. The operator
+    sets the variable; a missing value stops the seed with a clear message.
     """
     value = os.getenv(env_name, "").strip()
-    if value:
-        return value
-    generated = secrets.token_urlsafe(12)
-    print(f"[seed] {env_name} is not set: generated a one-time password for {role}: {generated}")
-    return generated
+    if not value:
+        raise RuntimeError(f"[seed] {env_name} is required to create {role}; set it and restart")
+    return value
 
 
 def seed_users() -> None:
