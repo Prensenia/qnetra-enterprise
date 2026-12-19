@@ -20,6 +20,8 @@ describe('server chain_verified badge', () => {
     expect(table).toContain('chain?.verified')
     expect(table).toContain('SERVER CHAIN VERIFIED')
     expect(table).toContain('SERVER REPORTS')
+    expect(table).toContain('anchors_verified')
+    expect(table).not.toContain('not returned by the API')
     expect(table).not.toContain("entries.findIndex(entry => entry.expected_prev_hash && entry.prev_hash !== entry.expected_prev_hash)")
   })
 

@@ -158,7 +158,9 @@ export default function AuditTrailTable({ caseId, entries: controlledEntries, ev
         <div className="border border-edge rounded p-2 space-y-1">
           <div className="text-slate-400">Latest anchor (server)</div>
           <div className="font-mono text-emerald-300 break-all">{last.payload_sha256}</div>
-          <div className="text-slate-400">Anchor sequence: not returned by the API</div>
+          <div className="text-slate-400">
+            Anchors: {chain?.anchors_verified ? `${chain.anchors_checked} checked and verified` : 'not verified'}
+          </div>
         </div>
       )}
 
