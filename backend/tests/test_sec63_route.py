@@ -331,8 +331,28 @@ def test_certificate_states_what_was_not_verified(client, officer_token):
     assert b"ANNEXURE V - VERIFICATION RECORD" in res.content
     assert b"VERIFIED: " in res.content
     assert b"NOT VERIFIED: the identity, authority or signature of the IO and examiner" in res.content
-    assert b"NOT VERIFIED: the fund-flow graph snapshot" in res.content
     assert b"caller-supplied" in res.content
+    # P17-F01: no caller image and no Annexure II snapshot section.
+    assert b"Annexure II" not in res.content
+    assert b"fund-flow graph snapshot" not in res.content
+
+
+def test_caller_graph_snapshot_is_never_embedded(client, officer_token):
+    """P17-F01: a caller-supplied PNG cannot become Annexure II."""
+    import base64
+
+    case_id = _filed_case_with_evidence(client)
+    headers = {"Authorization": f"Bearer {officer_token}"}
+    png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"caller-image-bytes").decode()
+    res = client.post(
+        "/api/report/sec63-pdf",
+        json={"case_id": case_id, "graph_snapshot_base64": png},
+        headers=headers,
+    )
+    assert res.status_code == 200, res.text
+    assert b"Annexure II" not in res.content
+    assert b"caller-image-bytes" not in res.content
+    assert b"Graph snapshot could not be embedded" not in res.content
 
 
 def test_a_tampered_anchor_row_blocks_the_sec63_export(client, officer_token):

@@ -149,15 +149,12 @@ export default function InvestigatePage() {
 
   async function exportPdf() {
     try {
-      const cy = graphRef.current?.getCy ? graphRef.current.getCy() : null
-      const base64 = graphRef.current?.getSnapshotBase64 ? graphRef.current.getSnapshotBase64() : (cy ? cy.png({ full: true, scale: 1.5 }).split(',')[1] : null)
-      // Attribute the dossier to the selected node, else the highest-value wallet
-      // in the loaded graph — never to the case id itself.
+      // P17-F01: the certificate carries only server-generated content; no
+      // browser-rendered graph image is sent or embedded.
       const targetWallet = selected || nodes.find(n => /wallet/i.test(String(n.type || '')))?.id || null
       const { blob, filename } = await exportBsaPdf({
         case_id: caseId,
         target_wallet: targetWallet,
-        graph_snapshot_base64: base64,
       })
       const url = URL.createObjectURL(blob)
       setDossierUrl(url)

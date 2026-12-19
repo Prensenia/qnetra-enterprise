@@ -1,6 +1,5 @@
 from datetime import datetime
 from pathlib import Path
-import base64
 import hashlib
 import io
 import re
@@ -11,7 +10,6 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from reportlab.lib.pagesizes import A4
-from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
@@ -30,7 +28,6 @@ DISCLAIMER = "This is an analytical lead, not a final finding of guilt. Output g
 TOOL_NAME = "Q-Netra Enterprise"
 TOOL_VERSION = "1.0.0"
 
-MAX_GRAPH_PNG_BYTES = 6 * 1024 * 1024
 # P11-F02: the built-in Helvetica faces cannot draw Devanagari or the rupee sign,
 # so the certificate embeds bundled Noto fonts. Noto Sans covers Latin and ₹;
 # Noto Sans Devanagari is the fallback for Devanagari characters.
@@ -106,12 +103,12 @@ class Sec63Request(BaseModel):
 
     Evidence rows, hashes and the risk score are read from the database and the
     case document, because a certificate must not attest a value the caller
-    supplied.
+    supplied. P17-F01: a caller-supplied graph image is not accepted at all; the
+    certificate contains only server-generated content.
     """
 
     case_id: str = Field(max_length=64)
     target_wallet: str | None = Field(default=None, max_length=200)
-    graph_snapshot_base64: str | None = None
     io_name: str = Field(default="Investigating Officer, Cyber Cell Chandigarh", max_length=200)
     # No vendor default: the examiner is the signed-in account, or a name the
     # caller supplies explicitly. A blank name stops the export.
@@ -320,21 +317,8 @@ def sec63_pdf(req: Sec63Request, request: Request, user=Depends(require_writer))
         line(f"{f['name']} — {f['size']} bytes — {digest} — {fmt}", size=7, gap=11)
     line(f"Evidence objects certified: {len(files)}", size=8, gap=16)
 
-    # Graph snapshot
-    if req.graph_snapshot_base64:
-        try:
-            raw = base64.b64decode(req.graph_snapshot_base64[: MAX_GRAPH_PNG_BYTES * 2], validate=False)
-            if len(raw) > MAX_GRAPH_PNG_BYTES:
-                raise ValueError("graph snapshot too large")
-            img = ImageReader(io.BytesIO(raw))
-            if state["y"] < 300:
-                c.showPage()
-                state["y"] = h - 55
-            c.drawImage(img, 50, state["y"] - 250, width=500, height=240, preserveAspectRatio=True)
-            state["y"] -= 262
-            line("Annexure II - Fund-flow graph snapshot as rendered at time of export.", size=8)
-        except Exception:
-            line("Graph snapshot could not be embedded.", size=8.5)
+    # P17-F01: there is no Annexure II image. A caller-supplied PNG is never
+    # embedded; the certificate carries only server-generated text.
 
     # Risk
     line("ANNEXURE III - RISK ASSESSMENT AND STATUTORY BASIS", size=11, bold=True, gap=15)
@@ -394,11 +378,6 @@ def sec63_pdf(req: Sec63Request, request: Request, user=Depends(require_writer))
     )
     line(
         "NOT VERIFIED: the identity, authority or signature of the IO and examiner named above; both names are caller-supplied labels and no DSC is embedded.",
-        size=8,
-        gap=12,
-    )
-    line(
-        "NOT VERIFIED: the fund-flow graph snapshot, when present, is caller-supplied browser output and was not recomputed from stored rows.",
         size=8,
         gap=12,
     )
