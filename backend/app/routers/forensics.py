@@ -114,7 +114,23 @@ def _neo4j_hops(driver, wallet_id: str, hop_limit: int = NEO4J_HOP_CAP) -> dict:
 
 @router.get("/api/hops/{wallet_id}")
 def hops(wallet_id: str, user=Depends(require_staff)):
-    """Hops for one wallet, from Neo4j when live and stored exhibits otherwise."""
+    """Hops for one wallet, from Neo4j when live and stored exhibits otherwise.
+
+    P03-F01: the stored case that names the wallet must pass the same scope
+    guard as any other case read. A wallet in no stored case returns 200 empty.
+    """
+    stored = get_hops(wallet_id)
+    case_id = stored.get("case_id")
+    if not case_id:
+        add_audit(
+            "*",
+            user["email"],
+            user["role"],
+            "READ_HOPS",
+            f"wallet={wallet_id} source={stored.get('source')} edges=0",
+        )
+        return stored
+    assert_case_access(str(case_id), user)
     result = None
     driver = _driver
     if USE_NEO4J and driver is not None and neo4j_available():
@@ -124,7 +140,7 @@ def hops(wallet_id: str, user=Depends(require_staff)):
             # Neo4j is optional here; the fallback is correct, a silent one is not.
             logger.warning("Neo4j hop read failed; answered from the stored case", exc_info=True)
     if result is None:
-        result = get_hops(wallet_id)
+        result = stored
     add_audit(
         result.get("case_id") or "*",
         user["email"],
@@ -225,7 +241,13 @@ def mark_known_good(case_id: str, req: KnownGoodRequest, user=Depends(require_wr
 
 @router.get("/api/risk/{wallet_id}")
 def risk_endpoint(wallet_id: str, user=Depends(require_staff)):
-    """Risk from the stored trace; UNSCORED when no chain source is configured."""
+    """Risk from the stored trace; UNSCORED when no chain source is configured.
+
+    P03-F01: a wallet found in a stored case passes that case's scope guard; a
+    wallet in no stored case returns the existing unscored empty answer.
+    """
     result = risk(wallet_id)
-    add_audit("*", user["email"], user["role"], "READ_RISK", wallet_id)
+    if result.get("case_id"):
+        assert_case_access(str(result["case_id"]), user)
+    add_audit(result.get("case_id") or "*", user["email"], user["role"], "READ_RISK", wallet_id)
     return result
