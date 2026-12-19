@@ -40,6 +40,11 @@ BODY_ROUTES = {
     ("POST", "/api/v1/ingest/webhook"),
     ("POST", "/api/report/sec63-pdf"),
 }
+# P19-F01: wallet routes resolve the stored case and call assert_case_access too.
+WALLET_ROUTES = {
+    ("GET", "/api/hops/{wallet_id}"),
+    ("GET", "/api/risk/{wallet_id}"),
+}
 
 
 @pytest.fixture(scope="module")
@@ -165,7 +170,7 @@ def test_the_owning_unit_reads_the_audit_chain(client, admin_token, owned_case):
 def test_every_case_route_names_the_scope_guard(client):
     from app.main import app
 
-    guarded = PATH_ROUTES | BODY_ROUTES
+    guarded = PATH_ROUTES | BODY_ROUTES | WALLET_ROUTES
     for method, path in guarded:
         route = next(
             (r for r in app.routes if getattr(r, "path", None) == path and method in getattr(r, "methods", set())),
