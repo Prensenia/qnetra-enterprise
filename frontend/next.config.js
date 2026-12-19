@@ -1,9 +1,12 @@
 // Next's App Router injects inline bootstrap scripts, and Tailwind/cytoscape set
 // inline styles, so those two directives need 'unsafe-inline'. The API origin is
 // configured per deploy (NEXT_PUBLIC_API_URL), so connect-src stays scheme-wide.
+// Development also needs 'unsafe-eval' for Next's hot-reload runtime; production
+// does not, so it stays blocked there.
+const isDev = process.env.NODE_ENV === 'development'
 const contentSecurityPolicy = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
+  `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${isDev ? " 'unsafe-eval'" : ''}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",

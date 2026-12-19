@@ -331,5 +331,6 @@ Changes from the VibeBreaker re-check were applied in `backend/` and `frontend/`
   shared node ids in one query; triage median groups the ledger once.
 * `dashboard/summary` and `/api/v1/vasp/directory` are documented non-case reads
   and write no audit row (P16-F03).
-* A CSP header is set in `frontend/next.config.js`.
+* A CSP header is set in `frontend/next.config.js`; `'unsafe-eval'` is added only
+  in development, for Next's hot-reload runtime, and stays blocked in production.
 * The unused `passlib[bcrypt]` requirement was removed.

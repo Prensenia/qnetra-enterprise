@@ -15,5 +15,7 @@ describe('content security policy', () => {
     expect(config).toContain("script-src 'self' 'unsafe-inline'")
     expect(config).toContain("worker-src 'self' blob:")
     expect(config).toContain("object-src 'none'")
+    // Next's dev hot-reload runtime needs eval; production stays without it.
+    expect(config).toContain("isDev ? \" 'unsafe-eval'\" : ''")
   })
 })
