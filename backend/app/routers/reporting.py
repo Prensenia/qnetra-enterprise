@@ -236,7 +236,8 @@ def sec63_pdf(req: Sec63Request, request: Request, user=Depends(require_writer))
     # the produced exhibit, which is what an examiner or an opposing expert needs.
     # Name the bundled Latin face as the initial font so ReportLab never adds
     # Helvetica to the page resources.
-    c = canvas.Canvas(buf, pagesize=A4, pageCompression=0, initialFontName=FONT_LATIN)
+    # ReportLab's stub types initialFontName as float | None, but at runtime it is a font name.
+    c = canvas.Canvas(buf, pagesize=A4, pageCompression=0, initialFontName=FONT_LATIN)  # pyright: ignore[reportArgumentType]
     w, h = A4
     state = {"y": h - 55}
 
