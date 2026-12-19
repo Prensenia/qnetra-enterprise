@@ -1,6 +1,6 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { fetchCaseAuditTrail } from '../../lib/api'
+import { downloadEvidence, fetchCaseAuditTrail } from '../../lib/api'
 import Badge from '../ui/Badge'
 import Table from '../ui/Table'
 
@@ -44,6 +44,7 @@ export default function AuditTrailTable({ caseId, entries: controlledEntries, ev
   const [ownEvidence, setOwnEvidence] = useState([])
   const [ownLoading, setOwnLoading] = useState(false)
   const [ownError, setOwnError] = useState('')
+  const [downloadError, setDownloadError] = useState('')
 
   const load = useCallback(async () => {
     if (controlled) {
@@ -91,6 +92,24 @@ export default function AuditTrailTable({ caseId, entries: controlledEntries, ev
   const brokenAt = entries.findIndex(entry => entry.expected_prev_hash && entry.prev_hash !== entry.expected_prev_hash)
   const verified = entries.length > 0 && brokenAt === -1
   const last = entries[entries.length - 1]
+
+  // Save one exhibit from the authenticated download route, or show why the server refused.
+  /** @param {EvidenceRow} e */
+  async function download(e) {
+    if (!e.id) return
+    setDownloadError('')
+    try {
+      const blob = await downloadEvidence(caseId, e.id)
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = e.filename || 'evidence'
+      a.click()
+      URL.revokeObjectURL(url)
+    } catch (err) {
+      setDownloadError(String(err instanceof Error ? err.message : err).slice(0, 160))
+    }
+  }
 
   function exportJson() {
     const blob = new Blob([JSON.stringify({ case_id: caseId, entries, evidence }, null, 2)], { type: 'application/json' })
@@ -149,15 +168,21 @@ export default function AuditTrailTable({ caseId, entries: controlledEntries, ev
       {evidence.length > 0 && (
         <div className="pt-1 space-y-1">
           <div className="text-slate-300 font-medium">{evidence.length} evidence object{evidence.length === 1 ? '' : 's'} on file</div>
-          <Table columns={['File', 'SHA-256', 'Bytes']}>
+          <Table columns={['File', 'SHA-256', 'Bytes', '']}>
             {evidence.map(e => (
               <tr key={e.id}>
                 <td className="break-all">{e.filename}</td>
                 <td className="font-mono break-all">{String(e.sha256 || '').slice(0, 16)}…</td>
                 <td>{e.size_bytes ?? '?'}</td>
+                <td className="whitespace-nowrap">
+                  {e.id
+                    ? <button type="button" onClick={() => download(e)} className="text-cyan underline text-xs">Download</button>
+                    : '—'}
+                </td>
               </tr>
             ))}
           </Table>
+          {downloadError && <div role="alert" className="text-red-300 break-words">{downloadError}</div>}
         </div>
       )}
 

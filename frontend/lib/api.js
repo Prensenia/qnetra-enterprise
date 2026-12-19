@@ -142,6 +142,31 @@ export async function exportBsaPdf(payload = {}) {
   }
 }
 
+// Pull one stored exhibit through the staff route; the server re-hashes the
+// bytes and refuses a mismatch, so the screen shows that error instead of a file.
+/** @param {string} caseId @param {string} evidenceId */
+export async function downloadEvidence(caseId, evidenceId) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), LONG_TIMEOUT_MS)
+  try {
+    const token = getToken()
+    const res = await fetch(`${requireApi()}/api/v1/cases/${encodeURIComponent(caseId)}/evidence/${encodeURIComponent(evidenceId)}/download`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      signal: controller.signal,
+    })
+    if (!res.ok) {
+      const body = await res.text()
+      const error = /** @type {Error & { status?: number }} */ (new Error(errorDetail(body, res.status)))
+      error.status = res.status
+      throw error
+    }
+    markBackendLive()
+    return res.blob()
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /** @param {string} caseId */
 export async function fetchCaseAuditTrail(caseId) {
   const data = await api(`/api/v1/cases/${encodeURIComponent(caseId)}/audit-trail`)
