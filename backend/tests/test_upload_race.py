@@ -110,3 +110,25 @@ def test_two_uploads_with_one_token_leave_one_winner(client, monkeypatch):
 
     assert not any(thread.is_alive() for thread in threads), "an upload thread did not finish"
     assert sorted(results) == [200, 403], results
+
+
+def test_a_bad_token_leaves_no_blob_behind(client):
+    """P07-F02: the token is checked before the blob is stored."""
+    import uuid
+
+    from app.db import EVIDENCE_DIR
+
+    payload = f"utr,amount\n{int(uuid.uuid4().int) % 10**12:012d},77\n".encode()
+    digest = hashlib.sha256(payload).hexdigest()
+    case_id, _token = _filed_case(client)
+    blob = EVIDENCE_DIR / digest
+    if blob.exists():
+        blob.chmod(0o666)
+        blob.unlink()
+    res = client.post(
+        f"/api/v1/citizen/cases/{case_id}/evidence",
+        files={"file": ("bad-token.csv", payload, "text/csv")},
+        data={"client_sha256": digest, "upload_token": "not-the-token"},
+    )
+    assert res.status_code == 403, res.text
+    assert not blob.exists(), "a refused upload left an orphan content-addressed blob"

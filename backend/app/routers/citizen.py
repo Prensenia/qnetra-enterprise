@@ -6,6 +6,7 @@ import os
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional
 
 import httpx
@@ -589,44 +590,7 @@ async def upload_evidence(
         )
         raise HTTPException(status_code=400, detail="TAMPER_DETECTED")
 
-    # Content-addressed and write-once: the bytes are kept so the digest can be
-    # re-computed at export, instead of trusted from the row that states it.
-    EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
-    blob = EVIDENCE_DIR / server_hash
-    if not blob.exists():
-        # Two requests for the same bytes race here, so each one writes its own
-        # temp file. A shared temp name made the second move fail on Windows.
-        tmp = EVIDENCE_DIR / f".{server_hash}.{uuid.uuid4().hex}.part"
-        tmp.write_bytes(content)
-        try:
-            os.replace(tmp, blob)
-        except OSError:
-            # The blob is content-addressed: if the other request stored it
-            # first, the bytes on disk are equal and this move can be dropped.
-            if not blob.exists():
-                raise
-            tmp.unlink(missing_ok=True)
-    lock_evidence_blob(blob)
-
     stamp = utc_now()
-    evidence = EvidenceFile(
-        id=str(uuid.uuid4()),
-        case_id=case_id,
-        filename=filename,
-        file_type=detected,
-        client_sha256=client_sha256,
-        server_sha256=server_hash,
-        storage_path=str(blob),
-        size_bytes=len(content),
-        uploaded_by=user["email"],
-        uploaded_at_ist=stamp,
-        exhibit_number=_optional_text(exhibit_number),
-        source_custodian=_optional_text(source_custodian),
-        acquisition_tool=_optional_text(acquisition_tool),
-        acquisition_tool_version=_optional_text(acquisition_tool_version),
-        captured_at=_optional_text(captured_at),
-        hash_before=_optional_text(hash_before, 128),
-    )
     acquisition = (
         f" exhibit={_optional_text(exhibit_number) or '-'}"
         f" custodian={_optional_text(source_custodian) or '-'}"
@@ -643,19 +607,78 @@ async def upload_evidence(
         "details": f"{filename} sha256={server_hash} bytes={len(content)} type={detected}{acquisition}",
         "client_ip": ip,
     }
+
+    def store_blob() -> tuple[Path, bool]:
+        """Write the content-addressed blob once; say whether this call created it."""
+        EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
+        blob_path = EVIDENCE_DIR / server_hash
+        created = False
+        if not blob_path.exists():
+            # Two requests for the same bytes race here, so each one writes its own
+            # temp file. A shared temp name made the second move fail on Windows.
+            tmp = EVIDENCE_DIR / f".{server_hash}.{uuid.uuid4().hex}.part"
+            tmp.write_bytes(content)
+            try:
+                os.replace(tmp, blob_path)
+                created = True
+            except OSError:
+                # The blob is content-addressed: if the other request stored it
+                # first, the bytes on disk are equal and this move can be dropped.
+                if not blob_path.exists():
+                    raise
+                tmp.unlink(missing_ok=True)
+        lock_evidence_blob(blob_path)
+        return blob_path, created
+
+    def evidence_row(blob_path: Path) -> EvidenceFile:
+        """Build the evidence row for a stored blob."""
+        return EvidenceFile(
+            id=str(uuid.uuid4()),
+            case_id=case_id,
+            filename=filename,
+            file_type=detected,
+            client_sha256=client_sha256,
+            server_sha256=server_hash,
+            storage_path=str(blob_path),
+            size_bytes=len(content),
+            uploaded_by=user["email"],
+            uploaded_at_ist=stamp,
+            exhibit_number=_optional_text(exhibit_number),
+            source_custodian=_optional_text(source_custodian),
+            acquisition_tool=_optional_text(acquisition_tool),
+            acquisition_tool_version=_optional_text(acquisition_tool_version),
+            captured_at=_optional_text(captured_at),
+            hash_before=_optional_text(hash_before, 128),
+        )
+
     # The check, the burn, the row and the custody entry are one critical section:
-    # two uploads racing on one token must not both see it unspent.
+    # two uploads racing on one token must not both see it unspent. The token is
+    # checked before the blob is written, so a refused upload leaves no orphan.
     if upload_token:
         with locked_case(case_id) as locked:
             expected = locked.get("upload_token_sha256") or ""
             expires = locked.get("upload_token_expires_at") or ""
             if not expected or not expires or utc_now() > expires or not hmac.compare_digest(_token_digest(upload_token), expected):
                 raise HTTPException(status_code=403, detail="Invalid or expired upload token")
+            blob, created = store_blob()
+            evidence = evidence_row(blob)
             locked.pop("upload_token_sha256", None)
             locked.pop("upload_token_expires_at", None)
-            commit_case_event(case=locked, evidence=evidence, audit=audit)
+            try:
+                commit_case_event(case=locked, evidence=evidence, audit=audit)
+            except Exception:
+                if created:
+                    blob.unlink(missing_ok=True)
+                raise
     else:
-        commit_case_event(evidence=evidence, audit=audit)
+        blob, created = store_blob()
+        evidence = evidence_row(blob)
+        try:
+            commit_case_event(evidence=evidence, audit=audit)
+        except Exception:
+            if created:
+                blob.unlink(missing_ok=True)
+            raise
     return EvidenceReceipt(
         status="ok",
         server_sha256=server_hash,
