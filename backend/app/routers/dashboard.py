@@ -19,10 +19,14 @@ def _triage_hours(cases, ledger):
     Only pairs that actually exist are counted; with no data the answer is 0, not
     a made-up 4.2.
     """
+    # P09-F01: group the ledger once instead of filtering it for every case.
+    by_case: dict[object, list[dict]] = {}
+    for entry in ledger:
+        by_case.setdefault(entry.get("case_id"), []).append(entry)
     durations = []
     for case in cases:
         case_id = case.get("case_id")
-        entries = [e for e in ledger if e["case_id"] == case_id]
+        entries = by_case.get(case_id, [])
         submitted = next((e for e in entries if e["action"] == "CASE_SUBMITTED"), None)
         if not submitted:
             continue
