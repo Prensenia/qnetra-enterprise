@@ -130,7 +130,10 @@ class EvidenceFile(Base):
     storage_path: Mapped[str | None] = mapped_column(String)
     size_bytes: Mapped[int | None] = mapped_column(Integer)
     uploaded_by: Mapped[str | None] = mapped_column(String)
+    # Legacy name kept for compatibility: this column has always stored the UTC
+    # instant. New rows write both; uploaded_at_utc is the truthful field name.
     uploaded_at_ist: Mapped[str | None] = mapped_column(String)
+    uploaded_at_utc: Mapped[str | None] = mapped_column(String)
     # Acquisition record: who handed the exhibit over, what it is, and how it
     # was captured. Nullable so rows stored before these fields still load.
     exhibit_number: Mapped[str | None] = mapped_column(String)

@@ -297,6 +297,7 @@ async def ingest_batch(
     # Bytes and their evidence row land before any graph row is built. A node
     # must never cite a file the server did not keep.
     blob = _store_blob(content, file_hash)
+    uploaded_stamp = utc_now()
     evidence = EvidenceFile(
         id=str(uuid.uuid4()),
         case_id=case_id,
@@ -307,7 +308,8 @@ async def ingest_batch(
         storage_path=str(blob),
         size_bytes=len(content),
         uploaded_by=user["email"],
-        uploaded_at_ist=utc_now(),
+        uploaded_at_ist=uploaded_stamp,
+        uploaded_at_utc=uploaded_stamp,
     )
     rows_added = 0
     added_inr = 0.0

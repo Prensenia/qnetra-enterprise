@@ -158,7 +158,7 @@ def verified_evidence(case_id: str) -> list[dict]:
                     "name": row.filename or "evidence",
                     "sha256": row.server_sha256,
                     "size": row.size_bytes or 0,
-                    "uploaded_at": row.uploaded_at_ist,
+                    "uploaded_at": row.uploaded_at_utc or row.uploaded_at_ist,
                     "uploaded_by": row.uploaded_by or "",
                 }
             )

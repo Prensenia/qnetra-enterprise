@@ -643,6 +643,7 @@ async def upload_evidence(
             size_bytes=len(content),
             uploaded_by=user["email"],
             uploaded_at_ist=stamp,
+            uploaded_at_utc=stamp,
             exhibit_number=_optional_text(exhibit_number),
             source_custodian=_optional_text(source_custodian),
             acquisition_tool=_optional_text(acquisition_tool),

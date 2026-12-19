@@ -99,7 +99,7 @@ def get_audit_trail(
                     "sha256": e.server_sha256,
                     "size_bytes": e.size_bytes,
                     "uploaded_by": e.uploaded_by,
-                    "timestamp_utc": e.uploaded_at_ist,
+                    "timestamp_utc": e.uploaded_at_utc or e.uploaded_at_ist,
                 }
             )
     for a in ledger:
