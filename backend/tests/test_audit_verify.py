@@ -96,6 +96,9 @@ def token(client):
 
 
 def test_verify_route_reports_good_chain(client, token):
+    # A fresh CI database has no audit rows yet; one trail read writes the first row.
+    seed = client.get("/api/v1/cases/CP-CYBER-2026-001/audit-trail", headers={"Authorization": f"Bearer {token}"})
+    assert seed.status_code == 200, seed.text
     res = client.get("/api/v1/audit/verify", headers={"Authorization": f"Bearer {token}"})
     assert res.status_code == 200, res.text
     body = res.json()
