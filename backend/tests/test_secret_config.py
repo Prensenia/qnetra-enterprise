@@ -53,6 +53,31 @@ def test_the_source_holds_no_password_or_previous_signing_key():
         assert literal not in source
         assert literal not in Path(BACKEND / "app" / "config.py").read_text(encoding="utf-8")
     assert "SEED_ADMIN_PASSWORD" in source
+    # P04-F01: no default Neo4j password in the source tree either.
+    assert "qnetra_neo4j_secure_2026" not in Path(BACKEND / "app" / "config.py").read_text(encoding="utf-8")
+
+
+def test_neo4j_enabled_without_a_password_refuses_to_start():
+    env = dict(os.environ)
+    env.update(
+        {
+            "APP_ENV": "development",
+            "PYTHONPATH": str(BACKEND),
+            "QNETRA_USE_NEO4J": "1",
+            "NEO4J_PASSWORD": "",
+            "JWT_SECRET_KEY": "test-only-secret",
+            "DATABASE_URL": "postgresql://user:pass@db.invalid:5432/qnetra",
+        }
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", "import app.config"],
+        cwd=str(BACKEND),
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode != 0
+    assert "NEO4J_PASSWORD" in result.stderr
 
 
 pytestmark_db = pytest.mark.skipif(not db.ping()[0], reason="Postgres is not running")

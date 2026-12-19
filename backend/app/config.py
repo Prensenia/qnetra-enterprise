@@ -129,7 +129,10 @@ if IS_PRODUCTION:
 
 NEO4J_URI = os.getenv("NEO4J_URI", "bolt://localhost:7687")
 NEO4J_USER = os.getenv("NEO4J_USER", "neo4j")
-NEO4J_PASSWORD = os.getenv("NEO4J_PASSWORD", "qnetra_neo4j_secure_2026")
+# No default password: a shared literal in the tree is a published credential.
+NEO4J_PASSWORD = os.getenv("NEO4J_PASSWORD", "")
+if USE_NEO4J and not NEO4J_PASSWORD:
+    raise RuntimeError("Q-Netra configuration invalid: NEO4J_PASSWORD must be set when QNETRA_USE_NEO4J is enabled")
 
 ETHERSCAN_API_KEY = os.getenv("ETHERSCAN_API_KEY", "")
 ALCHEMY_RPC_URL = os.getenv("ALCHEMY_RPC_URL", "")
