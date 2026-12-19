@@ -218,19 +218,14 @@ def correlations(case_id: str, user=Depends(get_current_user)):
     case = _assert_case_access(case_id, user)
     ids = {n["id"] for n in case["nodes"]}
     shared = []
-    for other in list_cases():
-        other_id = other.get("case_id")
-        if not isinstance(other_id, str) or other_id == case_id:
-            continue
+    # P08-F02: shared node ids come from one SQL query, not a full scan of every
+    # case document. The scope rule still hides another unit's case.
+    for other_id, overlap in shared_node_cases(case_id, ids).items():
         try:
-            # A shared node is useful intelligence, but another unit's case id is
-            # not this caller's to learn; the same scope rule decides.
             _assert_case_access(other_id, user)
         except HTTPException:
             continue
-        overlap = ids & {n["id"] for n in other["nodes"]}
-        if overlap:
-            shared.append({"other_case": other_id, "shared_nodes": list(overlap)})
+        shared.append({"other_case": other_id, "shared_nodes": overlap})
     return {"case_id": case_id, "correlations": shared}
 
 

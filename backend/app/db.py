@@ -139,6 +139,36 @@ def list_cases() -> list[dict[str, Any]]:
     return [json.loads(data) for data in rows]
 
 
+def shared_node_cases(case_id: str, node_ids: set[str]) -> dict[str, list[str]]:
+    """Other case ids that share any node id, grouped by case in one SQL query.
+
+    Cases live as JSON documents, so the old route loaded every case to compare
+    node ids in Python. Postgres expands the node array and returns only the
+    matching rows.
+    """
+    if not node_ids:
+        return {}
+    with SessionLocal() as session:
+        rows = session.execute(
+            text(
+                """
+                SELECT c.case_id, n->>'id' AS node_id
+                FROM cases c
+                CROSS JOIN LATERAL jsonb_array_elements(
+                    COALESCE(CAST(c.data AS jsonb)->'nodes', '[]'::jsonb)
+                ) AS n
+                WHERE c.case_id <> :case_id
+                  AND n->>'id' IN (SELECT jsonb_array_elements_text(CAST(:ids AS jsonb)))
+                """
+            ),
+            {"case_id": case_id, "ids": json.dumps(sorted(node_ids))},
+        ).all()
+    shared: dict[str, list[str]] = {}
+    for row_case, node_id in rows:
+        shared.setdefault(str(row_case), []).append(str(node_id))
+    return shared
+
+
 def sweep_stale_parts(max_age_seconds: int = 3600) -> int:
     """Remove leftover .part upload files from a crashed write at startup."""
     if not EVIDENCE_DIR.exists():
@@ -436,6 +466,7 @@ __all__: Iterable[str] = (
     "get_user",
     "get_case",
     "list_cases",
+    "shared_node_cases",
     "sweep_stale_parts",
     "list_api_keys",
     "next_case_sequence",
