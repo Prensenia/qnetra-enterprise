@@ -7,10 +7,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 
 from ..access import assert_case_access as _assert_case_access
-from ..audit import GENESIS, verify_chain
+from ..audit import GENESIS, verify_anchors, verify_chain
 from ..auth import get_current_user, require_staff, require_writer
 from ..config import AUDIT_HMAC_KEY
-from ..db import SessionLocal, list_cases, load_audit_rows
+from ..db import SessionLocal, load_audit_rows, load_chain_anchors, shared_node_cases
 from ..models import EvidenceFile
 from ..net import client_ip as resolve_client_ip
 from ..store import add_audit
@@ -83,6 +83,8 @@ def get_audit_trail(
     # database fails the check instead of hiding behind a cached copy.
     ledger = load_audit_rows()
     verified, first_bad, legacy_rows = verify_chain(ledger, AUDIT_HMAC_KEY)
+    anchors = load_chain_anchors()
+    anchors_ok, first_bad_anchor, anchors_checked = verify_anchors(anchors, ledger)
     expected_prev: dict[str, str] = {}
     chain_prev = GENESIS
     for a in ledger:
@@ -131,9 +133,17 @@ def get_audit_trail(
         "entries": entries[-limit:],
         "evidence": evidence,
         "chain": "server",
-        "chain_verified": verified,
+        # chain_verified is true only when both the keyed links and the
+        # independent anchor table verify. A missing anchor makes it false.
+        "chain_verified": bool(verified and anchors_ok),
+        "chain_links_verified": verified,
         "chain_first_bad_index": first_bad,
         "chain_legacy_rows": legacy_rows,
+        "anchors_verified": bool(anchors_ok),
+        "anchors_checked": anchors_checked,
+        "anchors_total": len(anchors),
+        "unanchored_rows": len(ledger) - anchors_checked,
+        "chain_first_bad_anchor_sequence": first_bad_anchor,
     }
 
 
