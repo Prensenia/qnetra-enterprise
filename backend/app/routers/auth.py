@@ -1,5 +1,6 @@
 import hashlib
 from time import time
+from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -36,6 +37,8 @@ _LAST_FAIL: dict[str, tuple[float, str]] = {}
 _WINDOW = 300
 _MAX_FAILS = 5
 _DEDUPE_SECONDS = 2.0
+# Cap both maps so an attacker sending unique emails cannot grow process memory.
+MAX_THROTTLE_KEYS = 10000
 
 
 def _throttle_key(email: str, request: Request) -> str:
@@ -45,11 +48,22 @@ def _throttle_key(email: str, request: Request) -> str:
     return f"{email.strip().lower()}|{host}"
 
 
+def _make_room(mapping: dict[str, Any]) -> None:
+    """Evict the oldest-inserted key when a bounded map is full."""
+    while len(mapping) >= MAX_THROTTLE_KEYS:
+        mapping.pop(next(iter(mapping)))
+
+
 def _check_throttle(key: str):
     """Refuse a locked key and say how long the caller must wait."""
     now = time()
     recent = [t for t in _FAILS.get(key, []) if now - t < _WINDOW]
-    _FAILS[key] = recent
+    # An unknown key is not stored: a failed login must not create an entry
+    # before it has actually failed.
+    if recent:
+        _FAILS[key] = recent
+    else:
+        _FAILS.pop(key, None)
     if len(recent) >= _MAX_FAILS:
         retry = max(1, int(_WINDOW - (now - recent[0])) + 1)
         raise HTTPException(
@@ -71,7 +85,11 @@ def _record_fail(key: str, password: str):
     last = _LAST_FAIL.get(key)
     if last and now - last[0] < _DEDUPE_SECONDS and last[1] == digest:
         return
+    if key not in _LAST_FAIL:
+        _make_room(_LAST_FAIL)
     _LAST_FAIL[key] = (now, digest)
+    if key not in _FAILS:
+        _make_room(_FAILS)
     _FAILS.setdefault(key, []).append(now)
 
 

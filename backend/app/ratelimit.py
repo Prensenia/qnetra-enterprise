@@ -16,6 +16,9 @@ from typing import DefaultDict
 _LOCK = threading.Lock()
 _HITS: DefaultDict[str, list[float]] = defaultdict(list)
 
+# Bound the map so an attacker rotating keys cannot grow process memory without
+# limit. Oldest-inserted slots are evicted first, which is enough for a pilot.
+MAX_KEYS = 10000
 CITIZEN_CASES_PER_HOUR = 5
 EVIDENCE_UPLOADS_PER_HOUR = 10
 AI_HELPER_PER_HOUR = 20
@@ -27,6 +30,9 @@ def allow(bucket: str, key: str, limit: int, window_seconds: int = 3600) -> bool
     now = time.monotonic()
     slot = f"{bucket}:{key}"
     with _LOCK:
+        if slot not in _HITS and len(_HITS) >= MAX_KEYS:
+            while len(_HITS) >= MAX_KEYS:
+                _HITS.pop(next(iter(_HITS)))
         recent = [t for t in _HITS[slot] if now - t < window_seconds]
         if len(recent) >= limit:
             _HITS[slot] = recent
