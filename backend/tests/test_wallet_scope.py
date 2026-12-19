@@ -11,7 +11,8 @@ pytest.importorskip("sqlalchemy")
 
 from app import ratelimit  # noqa: E402
 
-CSV = b"source_id,target_id,amount,asset,timestamp,utr\nWSRC,WALLET_X,100,INR,2026-12-10T10:00:00+05:30,432918475612\n"
+WALLET = f"WALLET_{uuid.uuid4().hex[:8]}"
+CSV = (f"source_id,target_id,amount,asset,timestamp,utr\nWSRC,{WALLET},100,INR,2026-12-10T10:00:00+05:30,432918475612\n").encode()
 OTHER_EMAIL = f"wallet.other.{uuid.uuid4().hex[:8]}@example.invalid"
 
 
@@ -99,14 +100,14 @@ def wallet_case(client, admin_token) -> str:
 def test_wallet_routes_enforce_case_scope(client, admin_token, other_token, wallet_case):
     own = {"Authorization": f"Bearer {admin_token}"}
     foreign = {"Authorization": f"Bearer {other_token}"}
-    hops = client.get("/api/hops/WALLET_X", headers=own)
+    hops = client.get(f"/api/hops/{WALLET}", headers=own)
     assert hops.status_code == 200, hops.text
     assert hops.json()["case_id"] == wallet_case
-    assert client.get("/api/hops/WALLET_X", headers=foreign).status_code == 403
-    risk = client.get("/api/risk/WALLET_X", headers=own)
+    assert client.get(f"/api/hops/{WALLET}", headers=foreign).status_code == 403
+    risk = client.get(f"/api/risk/{WALLET}", headers=own)
     assert risk.status_code == 200, risk.text
     assert risk.json()["case_id"] == wallet_case
-    assert client.get("/api/risk/WALLET_X", headers=foreign).status_code == 403
+    assert client.get(f"/api/risk/{WALLET}", headers=foreign).status_code == 403
 
 
 def test_wallet_in_no_case_returns_200_empty(client, admin_token):
