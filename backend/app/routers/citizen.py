@@ -20,7 +20,7 @@ from ..auth import get_current_user
 from ..config import DEFAULT_INTAKE_UNIT, LLM_ENABLED, MAX_UPLOAD_MB, usdt_inr_rate
 from ..credentials import enabled_provider_key
 from ..onchain import score_from_trace, trace_taint
-from ..db import EVIDENCE_DIR, commit_case_event, get_case, list_cases, lock_evidence_blob, next_case_sequence
+from ..db import EVIDENCE_DIR, commit_case_event, get_case, lock_evidence_blob, next_case_sequence, page_cases
 from ..evidence_types import CITIZEN_EVIDENCE_TYPES, type_allowed
 from ..models import EvidenceFile
 from ..net import client_ip as resolve_client_ip
@@ -492,17 +492,13 @@ def list_citizen_cases(
     so a complaint past the first page is never hidden by an unordered slice.
     """
     role = (user["role"] or "").strip().lower()
-    rows = [c for c in list_cases() if c.get("complainant")]
-    if role == "citizen":
-        if not user.get("email_verified"):
-            add_audit("*", user["email"], user["role"], "READ_OWN_CASES", "0 case(s) - email not verified")
-            return []
-        rows = [c for c in rows if (c.get("complainant", {}).get("email") or "").lower() == user["email"].lower()]
-    rows.sort(key=lambda c: (str(c.get("created_at") or ""), str(c.get("case_id") or "")), reverse=True)
-    page = rows[offset : offset + limit]
+    if role == "citizen" and not user.get("email_verified"):
+        add_audit("*", user["email"], user["role"], "READ_OWN_CASES", "0 case(s) - email not verified")
+        return []
+    page, total = page_cases(role, user.get("email") or "", limit, offset)
     body = [{k: v for k, v in c.items() if k not in HIDDEN_CASE_KEYS} for c in page]
     action = "READ_OWN_CASES" if role == "citizen" else "READ_CASE_QUEUE"
-    add_audit("*", user["email"], user["role"], action, f"{len(page)} of {len(rows)} case(s) from offset {offset}")
+    add_audit("*", user["email"], user["role"], action, f"{len(body)} of {total} case(s) from offset {offset}")
     return body
 
 

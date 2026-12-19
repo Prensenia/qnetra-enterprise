@@ -263,6 +263,20 @@ def test_the_citizen_queue_is_ordered_newest_first_and_paged(client, admin_token
     body = page.json()
     assert len(body) == 1
     assert body[0]["case_id"] == second, (first, second, body[0]["case_id"])
+    next_page = client.get("/api/v1/citizen/cases?limit=1&offset=1", headers=headers)
+    assert next_page.status_code == 200, next_page.text
+    assert [row["case_id"] for row in next_page.json()] == [first]
+
+
+def test_a_citizen_queue_page_only_lists_own_complaints(client, citizen_token):
+    own = _file_complaint(client, "victim.demo@citizen.in", name="Own Queue Case")
+    foreign = _file_complaint(client, "not.own.queue@example.in", name="Foreign Queue Case")
+    headers = {"Authorization": f"Bearer {citizen_token}"}
+    res = client.get("/api/v1/citizen/cases?limit=500", headers=headers)
+    assert res.status_code == 200, res.text
+    ids = {row["case_id"] for row in res.json()}
+    assert own in ids
+    assert foreign not in ids
 
 
 def test_the_legacy_export_route_is_gone(client):

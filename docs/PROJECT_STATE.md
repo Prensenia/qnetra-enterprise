@@ -329,6 +329,8 @@ Changes from the VibeBreaker re-check were applied in `backend/` and `frontend/`
   seeded admin when empty.
 * Dashboard `bridge_queue` takes `limit`/`offset`; correlations asks Postgres for
   shared node ids in one query; triage median groups the ledger once.
+* The citizen case queue filters, orders and pages in Postgres (`db.page_cases`)
+  instead of loading every case document and slicing it in Python.
 * `dashboard/summary` and `/api/v1/vasp/directory` are documented non-case reads
   and write no audit row (P16-F03).
 * A CSP header is set in `frontend/next.config.js`; `'unsafe-eval'` is added only

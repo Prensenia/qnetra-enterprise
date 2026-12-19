@@ -139,6 +139,31 @@ def list_cases() -> list[dict[str, Any]]:
     return [json.loads(data) for data in rows]
 
 
+def page_cases(role: str, email: str, limit: int, offset: int) -> tuple[list[dict[str, Any]], int]:
+    """Read one page of citizen complaints from Postgres, filtered and ordered in SQL.
+
+    The queue grows with the case load, so loading every document and slicing it
+    in Python made each request cost the whole table. Postgres returns only the
+    requested page plus the total count for the audit line.
+    """
+    where = "NULLIF(CAST(data AS jsonb)->'complainant', 'null'::jsonb) IS NOT NULL"
+    params: dict[str, Any] = {}
+    if role == "citizen":
+        where += " AND lower(COALESCE(CAST(data AS jsonb)->'complainant'->>'email', '')) = :email"
+        params["email"] = (email or "").lower()
+    page_sql = f"""
+        SELECT data FROM cases
+        WHERE {where}
+        ORDER BY COALESCE(CAST(data AS jsonb)->>'created_at', '') DESC,
+                 COALESCE(CAST(data AS jsonb)->>'case_id', '') DESC
+        LIMIT :limit OFFSET :offset
+    """
+    with SessionLocal() as session:
+        total = int(session.scalar(text(f"SELECT count(*) FROM cases WHERE {where}"), params) or 0)
+        rows = session.execute(text(page_sql), {**params, "limit": limit, "offset": offset}).scalars().all()
+    return [json.loads(row) for row in rows], total
+
+
 def shared_node_cases(case_id: str, node_ids: set[str]) -> dict[str, list[str]]:
     """Other case ids that share any node id, grouped by case in one SQL query.
 
@@ -466,6 +491,7 @@ __all__: Iterable[str] = (
     "get_user",
     "get_case",
     "list_cases",
+    "page_cases",
     "shared_node_cases",
     "sweep_stale_parts",
     "list_api_keys",
