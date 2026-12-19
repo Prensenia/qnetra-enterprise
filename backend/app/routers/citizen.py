@@ -49,13 +49,29 @@ class AIHelperRequest(BaseModel):
 
 
 @router.post("/ai-helper")
-def ai_helper(req: AIHelperRequest):
+def ai_helper(req: AIHelperRequest, request: Request):
     """Triage a complaint message, and say which engine produced the reply.
 
     D7: the provider keys used to be enough on their own, so victim text left the
     server without anyone asking for it. Without an explicit LLM_ENABLED the
     rules below answer and the response is labelled as rule output.
+
+    P11-F01: the endpoint is anonymous, so it is limited per IP per hour and by
+    a daily process-wide cap before any provider call can run.
     """
+    ip = resolve_client_ip(request) or "unknown"
+    if not ratelimit.allow("ai_helper_ip", ip, ratelimit.AI_HELPER_PER_HOUR):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many helper requests from this address. Try again later.",
+            headers={"Retry-After": str(ratelimit.retry_after("ai_helper_ip", ip))},
+        )
+    if not ratelimit.allow("ai_helper_day", "all", ratelimit.AI_HELPER_PER_DAY, 86400):
+        raise HTTPException(
+            status_code=429,
+            detail="The daily helper limit is reached. Try again tomorrow.",
+            headers={"Retry-After": str(ratelimit.retry_after("ai_helper_day", "all", 86400))},
+        )
     msg = req.message.strip()
     msg_lower = msg.lower()
     cf = req.current_form or {}

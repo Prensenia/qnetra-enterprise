@@ -18,6 +18,8 @@ _HITS: DefaultDict[str, list[float]] = defaultdict(list)
 
 CITIZEN_CASES_PER_HOUR = 5
 EVIDENCE_UPLOADS_PER_HOUR = 10
+AI_HELPER_PER_HOUR = 20
+AI_HELPER_PER_DAY = 500
 
 
 def allow(bucket: str, key: str, limit: int, window_seconds: int = 3600) -> bool:
