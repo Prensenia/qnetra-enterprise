@@ -139,6 +139,22 @@ def list_cases() -> list[dict[str, Any]]:
     return [json.loads(data) for data in rows]
 
 
+def sweep_stale_parts(max_age_seconds: int = 3600) -> int:
+    """Remove leftover .part upload files from a crashed write at startup."""
+    if not EVIDENCE_DIR.exists():
+        return 0
+    cutoff = time.time() - max_age_seconds
+    removed = 0
+    for path in EVIDENCE_DIR.glob(".*.part"):
+        try:
+            if path.stat().st_mtime < cutoff:
+                path.unlink()
+                removed += 1
+        except OSError:
+            continue
+    return removed
+
+
 def list_api_keys() -> list[dict[str, Any]]:
     """Read issued machine keys from Postgres; only the prefix is ever shown."""
     with SessionLocal() as session:
@@ -420,6 +436,7 @@ __all__: Iterable[str] = (
     "get_user",
     "get_case",
     "list_cases",
+    "sweep_stale_parts",
     "list_api_keys",
     "next_case_sequence",
     "EVIDENCE_DIR",

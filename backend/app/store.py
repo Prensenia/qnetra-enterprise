@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Any
 from sqlalchemy import func, select
-from .db import SessionLocal, commit_case_event, get_case, init_db, seed_users
+from .db import SessionLocal, commit_case_event, get_case, init_db, seed_users, sweep_stale_parts
 from .models import CaseRow, AuditLogRow, ApiKeyRow
 from .vasp_intel import enrich_node
 
@@ -561,6 +561,9 @@ def bootstrap() -> None:
     lifespan: importing this module used to migrate and seed the database, so a
     linter or a test collector changed the schema by accident."""
     init_db()
+    # A crash between the temp write and the rename leaves a .part file; clear
+    # old ones before serving requests.
+    sweep_stale_parts()
     # seed_users() still repairs existing seeded rows in production; it creates
     # demo accounts only when APP_ENV dev/test or SEED_DEMO_USERS allows it.
     seed_users()
