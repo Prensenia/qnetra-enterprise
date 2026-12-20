@@ -1,0 +1,47 @@
+import { vi } from 'vitest'
+
+/** Mocked API client functions shared by page tests. */
+export const api = vi.fn()
+export const fetchWalletHops = vi.fn()
+export const fetchWalletRisk = vi.fn()
+export const calculateDilution = vi.fn()
+export const correlateP2P = vi.fn()
+export const exportBsaPdf = vi.fn()
+export const downloadEvidence = vi.fn()
+export const demoLogin = vi.fn()
+export const fetchCaseAuditTrail = vi.fn()
+export const uploadForm = vi.fn()
+export const fetchCitizenCase = vi.fn()
+export const createCitizenCase = vi.fn()
+
+/** Return the server detail text, or a status fallback, like the real client. */
+/** @param {string} body @param {number} status @returns {string} */
+export function errorDetail(body, status) {
+  return body || `HTTP ${status}`
+}
+
+/** True only when the backend could not be reached (network failure). */
+/** @param {unknown} err @returns {boolean} */
+export function isBackendUnreachable(err) {
+  return err instanceof TypeError
+}
+
+/** Clear every mocked API function between tests. */
+export function resetApiMocks() {
+  for (const fn of [
+    api,
+    fetchWalletHops,
+    fetchWalletRisk,
+    calculateDilution,
+    correlateP2P,
+    exportBsaPdf,
+    downloadEvidence,
+    demoLogin,
+    fetchCaseAuditTrail,
+    uploadForm,
+    fetchCitizenCase,
+    createCitizenCase,
+  ]) {
+    fn.mockReset()
+  }
+}
