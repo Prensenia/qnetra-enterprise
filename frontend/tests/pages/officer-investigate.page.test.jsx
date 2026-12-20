@@ -1,0 +1,61 @@
+import { describe, expect, it, vi } from 'vitest'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import InvestigatePage from '../../app/officer/investigate/[caseId]/page'
+import { api, fetchCaseAuditTrail, fetchWalletRisk } from '../mocks/api.js'
+import { routeState } from '../mocks/navigation.js'
+import { clearBrowserStorage, renderPage } from './helpers.js'
+
+vi.mock('../../lib/api', async () => await import('../mocks/api.js'))
+vi.mock('../../components/organs/GraphCanvas', async () => {
+  const { forwardRef } = await import('react')
+  return { default: forwardRef(() => null) }
+})
+
+// The investigation page loads a case graph and shows loading, missing, empty, error and ready states.
+describe('officer investigate page', () => {
+  // While the graph request is open the case loading text is shown.
+  it('renders the loading state', () => {
+    clearBrowserStorage()
+    routeState.params = { caseId: 'CYB-1' }
+    api.mockReturnValue(new Promise(() => {}))
+    renderPage(<InvestigatePage />)
+    expect(screen.getByText('Loading case CYB-1…')).toBeTruthy()
+  })
+
+  // A 404 shows the not-found state.
+  it('shows the not-found state on a 404', async () => {
+    routeState.params = { caseId: 'CYB-1' }
+    api.mockRejectedValue({ status: 404 })
+    renderPage(<InvestigatePage />)
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Case CYB-1 not found' })).toBeTruthy())
+  })
+
+  // A case with no nodes shows the empty state.
+  it('shows the empty graph state', async () => {
+    routeState.params = { caseId: 'CYB-1' }
+    api.mockResolvedValue({ nodes: [], edges: [] })
+    renderPage(<InvestigatePage />)
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Case CYB-1 has no graph' })).toBeTruthy())
+  })
+
+  // A failed graph request shows the error heading and banner.
+  it('shows the error state when the graph fails', async () => {
+    routeState.params = { caseId: 'CYB-1' }
+    api.mockRejectedValue(new Error('boom'))
+    renderPage(<InvestigatePage />)
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Case CYB-1 could not be loaded' })).toBeTruthy())
+    expect(screen.getByText('The server did not return this case')).toBeTruthy()
+  })
+
+  // A graph with a node shows the workbench heading and dossier button.
+  it('renders the workbench with nodes', async () => {
+    clearBrowserStorage()
+    routeState.params = { caseId: 'CYB-1' }
+    api.mockResolvedValue({ nodes: [{ id: 'n1', label: 'Wallet One', type: 'wallet' }], edges: [] })
+    fetchCaseAuditTrail.mockResolvedValue({ entries: [], evidence: [], chain: { verified: true } })
+    fetchWalletRisk.mockResolvedValue(null)
+    renderPage(<InvestigatePage />)
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Investigation: CYB-1' })).toBeTruthy())
+    expect(screen.getByRole('button', { name: 'Sec 63(4) BSA Dossier — Issue from server' })).toBeTruthy()
+  })
+})

@@ -1,0 +1,45 @@
+import { describe, expect, it, vi } from 'vitest'
+import { screen, waitFor } from '@testing-library/react'
+import CaseSubmitted from '../../app/citizen/case-submitted/[caseId]/page'
+import { fetchCitizenCase } from '../mocks/api.js'
+import { routeState } from '../mocks/navigation.js'
+import { clearBrowserStorage, renderPage } from './helpers.js'
+
+vi.mock('../../lib/api', async () => await import('../mocks/api.js'))
+
+// The receipt page reads the case from the server and shows the receipt or an error.
+describe('citizen case-submitted page', () => {
+  // While the case is loading the page states it.
+  it('renders the loading state', () => {
+    clearBrowserStorage()
+    routeState.params = { caseId: 'CYB-1' }
+    fetchCitizenCase.mockReturnValue(new Promise(() => {}))
+    renderPage(<CaseSubmitted />)
+    expect(screen.getByText('Loading receipt…')).toBeTruthy()
+  })
+
+  // A missing case shows the not-found error and keeps the id visible.
+  it('shows the not-found message for a null record', async () => {
+    routeState.params = { caseId: 'CYB-1' }
+    fetchCitizenCase.mockResolvedValue(null)
+    renderPage(<CaseSubmitted />)
+    await waitFor(() => expect(screen.getByText(/No case with this id was found\./)).toBeTruthy())
+  })
+
+  // A failed request shows its message.
+  it('shows the error state when the server fails', async () => {
+    routeState.params = { caseId: 'CYB-1' }
+    fetchCitizenCase.mockRejectedValue(new Error('Serve unavailable'))
+    renderPage(<CaseSubmitted />)
+    await waitFor(() => expect(screen.getByText(/Serve unavailable/)).toBeTruthy())
+  })
+
+  // A stored record shows the registered heading and acknowledgement id.
+  it('renders the receipt with the case id', async () => {
+    routeState.params = { caseId: 'CYB-1' }
+    fetchCitizenCase.mockResolvedValue({ created_at: '2026-12-01T10:00:00Z', victim_bank: 'HDFC Bank' })
+    renderPage(<CaseSubmitted />)
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Case Registered Successfully' })).toBeTruthy())
+    expect(screen.getByText('CYB-1')).toBeTruthy()
+  })
+})
