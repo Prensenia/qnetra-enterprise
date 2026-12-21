@@ -1,8 +1,9 @@
 """Alembic revision: add a truthful UTC upload timestamp to evidence rows.
 
 P17-F03: uploaded_at_ist has always stored a UTC instant under an IST name. The
-new uploaded_at_utc column is backfilled from that stored value (which is
-already UTC), written going forward, and uploaded_at_ist stays for compatibility.
+new uploaded_at_utc column is written for new rows, and uploaded_at_ist stays for
+compatibility. Existing evidence rows are not updated: the table is write-once,
+so readers fall back to uploaded_at_ist when uploaded_at_utc is empty.
 """
 
 from alembic import op
@@ -15,12 +16,10 @@ depends_on = None
 
 
 def upgrade() -> None:
+    # Add the column only; never update an existing evidence row in a migration.
     op.add_column("evidence_files", sa.Column("uploaded_at_utc", sa.String(), nullable=True))
-    # evidence_files is write-once by trigger; pause it for the backfill only.
-    op.execute("ALTER TABLE evidence_files DISABLE TRIGGER trg_evidence_files_immutable")
-    op.execute("UPDATE evidence_files SET uploaded_at_utc = uploaded_at_ist WHERE uploaded_at_utc IS NULL")
-    op.execute("ALTER TABLE evidence_files ENABLE TRIGGER trg_evidence_files_immutable")
 
 
 def downgrade() -> None:
+    # Reverse the add-only change; existing evidence rows were not touched.
     op.drop_column("evidence_files", "uploaded_at_utc")
