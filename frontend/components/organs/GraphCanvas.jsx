@@ -4,6 +4,7 @@ import cytoscape from 'cytoscape'
 import coseBilkent from 'cytoscape-cose-bilkent'
 import { toast } from 'sonner'
 import { fetchWalletHops } from '../../lib/api'
+import { NODE_COLOR, UNKNOWN_NODE_COLOR, GRAPH_COLOR } from '../../lib/graphPalette'
 
 if (typeof window !== 'undefined') {
   try { cytoscape.use(coseBilkent) } catch (e) {}
@@ -12,32 +13,17 @@ if (typeof window !== 'undefined') {
 // Entity type as several sources spell it: the seed data uses BankAccount / UPI /
 // VASPExchange, the Neo4j fallback uses VICTIM / BANK / WALLET. One lowercase
 // lookup means a live graph is never drawn entirely grey.
-/** @type {Record<string, string>} */
-const NODE_COLOR = {
-  victim: '#10b981',
-  bank: '#3b82f6',
-  bankaccount: '#3b82f6',
-  upi: '#3b82f6',
-  exchange: '#8b5cf6',
-  vaspexchange: '#8b5cf6',
-  wallet: '#22d3ee',
-  cryptowallet: '#22d3ee',
-  mixer: '#ef4444',
-  sanctionedcluster: '#ef4444',
-  bridge: '#f97316',
-}
-
 /** @param {unknown} type @returns {string} */
-const colorFor = type => NODE_COLOR[String(type || '').toLowerCase()] || '#6b6579'
+const colorFor = type => NODE_COLOR[String(type || '').toLowerCase()] || UNKNOWN_NODE_COLOR
 
 /** @type {Array<[string, string]>} */
 const LEGEND = [
-  ['Victim', 'victim'],
-  ['Bank / UPI', 'bank'],
-  ['VASP / exchange', 'exchange'],
-  ['Wallet', 'wallet'],
-  ['Bridge', 'bridge'],
-  ['Mixer', 'mixer'],
+  ['Victim', 'bg-emerald-500'],
+  ['Bank / UPI', 'bg-blue-500'],
+  ['VASP / exchange', 'bg-violet-500'],
+  ['Wallet', 'bg-cyan'],
+  ['Bridge', 'bg-orange-500'],
+  ['Mixer', 'bg-red-500'],
 ]
 
 // One short label for the provenance the server sent with a node or edge.
@@ -187,7 +173,7 @@ const GraphCanvas = forwardRef(
             style: {
               'background-color': (n) => colorFor(n.data('type')),
               label: 'data(label)',
-              color: '#e2e8f0',
+              color: GRAPH_COLOR.label,
               // A 360 px canvas clips an unwrapped label, so names wrap inside
               // a bounded box instead of running past the edge.
               'text-wrap': 'wrap',
@@ -199,16 +185,16 @@ const GraphCanvas = forwardRef(
               width: 24,
               height: 24,
               'border-width': 0,
-              'border-color': '#ef4444',
+              'border-color': GRAPH_COLOR.border,
               'border-opacity': 0.85,
             },
           },
-          { selector: 'node[verify = "confirmed"]', style: { 'border-width': 3, 'border-color': '#10b981' } },
-          { selector: 'node[verify = "alleged"]', style: { 'border-width': 2, 'border-color': '#f59e0b', 'border-style': 'dashed' } },
-          { selector: 'edge', style: { width: 2, 'line-color': '#475569', 'target-arrow-shape': 'triangle', 'target-arrow-color': '#475569', label: 'data(label)', 'font-size': 9, color: '#94a3b8', 'curve-style': 'bezier', 'text-rotation': 'autorotate', 'text-background-color': '#020617', 'text-background-opacity': 0.75, 'text-background-padding': '2px' } },
-          { selector: 'edge[verify = "confirmed"]', style: { 'line-color': '#10b981', 'target-arrow-color': '#10b981', color: '#6ee7b7' } },
-          { selector: 'edge[verify = "alleged"]', style: { 'line-color': '#f59e0b', 'target-arrow-color': '#f59e0b', color: '#fcd34d', 'line-style': 'dashed' } },
-          { selector: '.qs-dim', style: { 'line-color': '#334155', 'target-arrow-color': '#334155', opacity: 0.22, width: 1.2, color: '#475569' } },
+          { selector: 'node[verify = "confirmed"]', style: { 'border-width': 3, 'border-color': GRAPH_COLOR.confirmed } },
+          { selector: 'node[verify = "alleged"]', style: { 'border-width': 2, 'border-color': GRAPH_COLOR.alleged, 'border-style': 'dashed' } },
+          { selector: 'edge', style: { width: 2, 'line-color': GRAPH_COLOR.edge, 'target-arrow-shape': 'triangle', 'target-arrow-color': GRAPH_COLOR.edge, label: 'data(label)', 'font-size': 9, color: GRAPH_COLOR.edgeLabel, 'curve-style': 'bezier', 'text-rotation': 'autorotate', 'text-background-color': GRAPH_COLOR.edgeBackdrop, 'text-background-opacity': 0.75, 'text-background-padding': '2px' } },
+          { selector: 'edge[verify = "confirmed"]', style: { 'line-color': GRAPH_COLOR.confirmed, 'target-arrow-color': GRAPH_COLOR.confirmed, color: GRAPH_COLOR.confirmedLabel } },
+          { selector: 'edge[verify = "alleged"]', style: { 'line-color': GRAPH_COLOR.alleged, 'target-arrow-color': GRAPH_COLOR.alleged, color: GRAPH_COLOR.allegedLabel, 'line-style': 'dashed' } },
+          { selector: '.qs-dim', style: { 'line-color': GRAPH_COLOR.dim, 'target-arrow-color': GRAPH_COLOR.dim, opacity: 0.22, width: 1.2, color: GRAPH_COLOR.dimLabel } },
           { selector: '.qs-lit', style: { 'line-style': 'dashed', 'line-dash-pattern': [7, 5], 'line-dash-offset': 0 } },
         ],
         // The cose-bilkent extra options are not in cytoscape's base layout type.
@@ -351,9 +337,9 @@ const GraphCanvas = forwardRef(
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2 py-1.5 border-t border-edge bg-panel/80 text-xs leading-4 text-slate-300 shrink-0">
         <div className="font-bold text-slate-200">Legend</div>
-        {LEGEND.map(([label, key]) => (
-          <div key={key} className="flex items-center gap-1">
-            <span className="inline-block w-2 h-2 rounded-full" style={{ backgroundColor: colorFor(key) }} /> {label}
+        {LEGEND.map(([label, swatch]) => (
+          <div key={swatch} className="flex items-center gap-1">
+            <span className={`inline-block w-2 h-2 rounded-full ${swatch}`} /> {label}
           </div>
         ))}
         <div className="flex items-center gap-1.5">
