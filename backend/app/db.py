@@ -22,7 +22,8 @@ from typing import Any, Iterable
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import create_engine, func, select, text
+from sqlalchemy import cast, create_engine, func, select, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import sessionmaker
 
 from .audit import GENESIS, audit_hmac, chain_order
@@ -146,21 +147,21 @@ def page_cases(role: str, email: str, limit: int, offset: int) -> tuple[list[dic
     in Python made each request cost the whole table. Postgres returns only the
     requested page plus the total count for the audit line.
     """
-    where = "NULLIF(CAST(data AS jsonb)->'complainant', 'null'::jsonb) IS NOT NULL"
-    params: dict[str, Any] = {}
+    # Build the filter with SQLAlchemy expressions and bound parameters, so no
+    # SQL text is assembled from variables. A complainant that is missing or JSON
+    # null is excluded, exactly as before.
+    data = cast(CaseRow.data, JSONB)
+    complainant = data["complainant"]
+    filters = [func.coalesce(func.jsonb_typeof(complainant), "null") != "null"]
     if role == "citizen":
-        where += " AND lower(COALESCE(CAST(data AS jsonb)->'complainant'->>'email', '')) = :email"
-        params["email"] = (email or "").lower()
-    page_sql = f"""
-        SELECT data FROM cases
-        WHERE {where}
-        ORDER BY COALESCE(CAST(data AS jsonb)->>'created_at', '') DESC,
-                 COALESCE(CAST(data AS jsonb)->>'case_id', '') DESC
-        LIMIT :limit OFFSET :offset
-    """
+        filters.append(func.lower(func.coalesce(complainant["email"].astext, "")) == (email or "").lower())
+    order_by = (
+        func.coalesce(data["created_at"].astext, "").desc(),
+        func.coalesce(data["case_id"].astext, "").desc(),
+    )
     with SessionLocal() as session:
-        total = int(session.scalar(text(f"SELECT count(*) FROM cases WHERE {where}"), params) or 0)
-        rows = session.execute(text(page_sql), {**params, "limit": limit, "offset": offset}).scalars().all()
+        total = int(session.scalar(select(func.count()).select_from(CaseRow).where(*filters)) or 0)
+        rows = session.scalars(select(CaseRow.data).where(*filters).order_by(*order_by).limit(limit).offset(offset)).all()
     return [json.loads(row) for row in rows], total
 
 
