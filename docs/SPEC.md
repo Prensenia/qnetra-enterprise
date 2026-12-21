@@ -96,7 +96,7 @@ Schema is owned by Alembic (`backend/alembic/versions`), applied on boot under
 | `cases` | `case_id` | the whole case document as JSON text: title, complainant, amounts, `nodes`, `edges`, status |
 | `audit_logs` | `id` | one hash-chained row: case, actor, role, client IP, action, details, UTC time, `payload_sha256`, `prev_hash` |
 | `evidence_files` | `id` | case, filename, type, `client_sha256`, `server_sha256`, blob path, size, uploader, time |
-| `generated_reports` | `report_id` | one immutable row per export, with the PDF digest |
+| `generated_reports` | `report_id` | one immutable row per Section 63 dossier export, with the PDF digest |
 | `api_keys` | `id` | name, `sha256(key)`, created, revoked. The raw key is never stored |
 | `notes` | `case_id` | analyst notes |
 | sequence `qnetra_case_seq` | — | case numbers, start 102 |
