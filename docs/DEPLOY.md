@@ -150,7 +150,7 @@ audit panel says the server chain was recomputed.
 - After a restore, run the Section 63 export check on one case: every blob must
   re-hash to its `evidence_files.server_sha256` or the export refuses.
 - The `fly.toml` volume comment names the same backup path and the volume
-  ownership (`uid 1000:1000`). A volume is not a backup: copy every backup folder
+  ownership (`uid 10001:10001`, user `qnetra`). A volume is not a backup: copy every backup folder
   to object storage that stays in India.
 - Monthly drill: restore the newest dump into `qnetra_restore_drill`, count
   `cases` and `audit_logs`, then drop the scratch database.
