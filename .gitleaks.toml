@@ -7,7 +7,7 @@
 [extend]
 useDefault = true
 
-[allowlist]
+[[allowlists]]
 description = "Generated, vendored and local-only paths"
 paths = [
   '''node_modules/''',
@@ -18,4 +18,17 @@ paths = [
   '''backend/evidence_store/''',
   '''docs/.*\.pdf''',
   '''docs/.*\.pptx''',
+  '''^overseer/''',
 ]
+
+[[allowlists]]
+description = "Empty API key placeholders in the env template"
+paths = ['''^\.env\.example$''']
+regexTarget = "line"
+regexes = ['''^[A-Z0-9_]+=\s*$''']
+
+[[allowlists]]
+description = "Dummy provider key value in the chain-key route tests"
+paths = ['''^backend/tests/test_chain_key_routes\.py$''']
+regexTarget = "line"
+regexes = ['''"api_key": "abcdefgh1234"''']
