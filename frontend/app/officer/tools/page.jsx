@@ -185,6 +185,7 @@ function RiskScorer() {
           {hopEdges.length > 0 && (
             <div className="text-xs">
               <div className="font-bold text-slate-300 mb-1">Traced hops (server)</div>
+              <div className="overflow-x-auto">
               <table className="w-full">
                 <thead><tr className="text-slate-400 text-left"><th className="py-1">Edge</th><th>Status</th><th>Exhibit</th><th>Hop</th></tr></thead>
                 <tbody className="[&>tr>td]:py-1 [&>tr]:border-t [&>tr]:border-edge">
@@ -198,6 +199,7 @@ function RiskScorer() {
                   ))}
                 </tbody>
               </table>
+              </div>
             </div>
           )}
         </div>
@@ -389,6 +391,7 @@ export default function OfficerTools() {
               )}
               {report.error && <div className="text-xs text-red-300">{report.error}</div>}
               {report.accepted.length > 0 && (
+                <div className="overflow-x-auto">
                 <table className="w-full text-xs">
                   <thead><tr className="text-slate-400 text-left"><th className="py-1">UTR</th><th>Amount</th><th>Timestamp (IST)</th><th>Bank</th></tr></thead>
                   <tbody className="[&>tr>td]:py-1 [&>tr]:border-t [&>tr]:border-edge">
@@ -402,8 +405,10 @@ export default function OfficerTools() {
                     ))}
                   </tbody>
                 </table>
+                </div>
               )}
               {report.rejected.length > 0 && (
+                <div className="overflow-x-auto">
                 <table className="w-full text-xs">
                   <thead><tr className="text-slate-400 text-left"><th className="py-1 w-16">Row</th><th>Reason</th></tr></thead>
                   <tbody className="[&>tr>td]:py-1 [&>tr]:border-t [&>tr]:border-edge">
@@ -412,6 +417,7 @@ export default function OfficerTools() {
                     ))}
                   </tbody>
                 </table>
+                </div>
               )}
             </div>
           )}
