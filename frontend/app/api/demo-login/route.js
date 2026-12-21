@@ -13,6 +13,46 @@ const DEMO_ACCOUNTS = {
 // hold the request open.
 const DEMO_LOGIN_TIMEOUT_MS = 10000
 
+// N-02: this route hands out a staff token to an anonymous caller, so it is off
+// in production unless an operator turns explicit demo mode on. It is also rate
+// limited per address, since a demo password is still a real password.
+const DEMO_LOGIN_ENABLED = 'DEMO_LOGIN_ENABLED'
+const DEMO_LOGINS_PER_WINDOW = 10
+const DEMO_WINDOW_MS = 60000
+const MAX_DEMO_KEYS = 1000
+/** @type {Map<string, number[]>} */
+const demoHits = new Map()
+
+/** Say whether this deployment allows demo sign-in at all. */
+function demoLoginAllowed() {
+  return process.env[DEMO_LOGIN_ENABLED] === '1' || process.env.NODE_ENV !== 'production'
+}
+
+/** Caller address for the demo limit: first proxy hop, or unknown. @param {Request} request */
+function callerKey(request) {
+  const forwarded = request.headers.get('x-forwarded-for') || ''
+  return forwarded.split(',')[0].trim() || 'unknown'
+}
+
+/** Count one demo call for an address; drop only expired slots, never a live one. @param {string} address */
+function allowDemoCall(address) {
+  const now = Date.now()
+  const recent = (demoHits.get(address) || []).filter(t => now - t < DEMO_WINDOW_MS)
+  if (recent.length >= DEMO_LOGINS_PER_WINDOW) {
+    demoHits.set(address, recent)
+    return false
+  }
+  if (!demoHits.has(address) && demoHits.size >= MAX_DEMO_KEYS) {
+    for (const [key, hits] of demoHits) {
+      if (!hits.length || now - hits[hits.length - 1] >= DEMO_WINDOW_MS) demoHits.delete(key)
+    }
+    if (demoHits.size >= MAX_DEMO_KEYS) return false
+  }
+  recent.push(now)
+  demoHits.set(address, recent)
+  return true
+}
+
 /** @param {string} email @returns {string} */
 function passwordFor(email) {
   const names = DEMO_ACCOUNTS[email]
@@ -27,6 +67,12 @@ function passwordFor(email) {
 /** Demo sign-in handler: reads the server-side password and posts to the API with a bounded timeout.
  * @param {Request} request */
 export async function POST(request) {
+  if (!demoLoginAllowed()) {
+    return NextResponse.json({ detail: 'Demo sign-in is disabled in production.' }, { status: 403 })
+  }
+  if (!allowDemoCall(callerKey(request))) {
+    return NextResponse.json({ detail: 'Too many demo sign-in attempts. Try again shortly.' }, { status: 429 })
+  }
   /** @type {{ email?: string }} */
   let body = {}
   try {
