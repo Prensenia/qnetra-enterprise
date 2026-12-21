@@ -1,16 +1,27 @@
 // Next's App Router injects inline bootstrap scripts, and Tailwind/cytoscape set
-// inline styles, so those two directives need 'unsafe-inline'. The API origin is
-// configured per deploy (NEXT_PUBLIC_API_URL), so connect-src stays scheme-wide.
-// Development also needs 'unsafe-eval' for Next's hot-reload runtime; production
-// does not, so it stays blocked there.
+// inline styles, so those two directives need 'unsafe-inline'. connect-src is
+// limited to this site plus the configured API origin (N-03) instead of every
+// http/https host. Development also needs 'unsafe-eval' and a websocket for
+// Next's hot-reload runtime; production stays without them.
 const isDev = process.env.NODE_ENV === 'development'
+
+// The API origin comes from the same build-time variable the API client uses.
+// A malformed or missing value leaves only 'self' in connect-src.
+let apiOrigin = ''
+try {
+  const configured = process.env.NEXT_PUBLIC_API_URL || ''
+  apiOrigin = configured ? new URL(configured).origin : ''
+} catch {
+  apiOrigin = ''
+}
+const connectSources = ["'self'", apiOrigin, isDev ? 'ws: http://localhost:*' : ''].filter(Boolean)
 const contentSecurityPolicy = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${isDev ? " 'unsafe-eval'" : ''}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
-  "connect-src 'self' https: http: ws: wss:",
+  `connect-src ${connectSources.join(' ')}`,
   "media-src 'self' blob:",
   "worker-src 'self' blob:",
   "object-src 'none'",

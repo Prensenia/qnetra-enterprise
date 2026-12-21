@@ -18,4 +18,13 @@ describe('content security policy', () => {
     // Next's dev hot-reload runtime needs eval; production stays without it.
     expect(config).toContain("isDev ? \" 'unsafe-eval'\" : ''")
   })
+
+  // N-03: connect-src is limited to self plus the API origin, not every host.
+  it('narrows connect-src to the API origin', () => {
+    const config = read('next.config.js')
+    expect(config).toContain('connect-src ${connectSources.join')
+    expect(config).not.toContain("connect-src 'self' https: http: ws: wss:")
+    expect(config).toContain('new URL(configured).origin')
+    expect(config).toContain('NEXT_PUBLIC_API_URL')
+  })
 })
