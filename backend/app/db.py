@@ -272,10 +272,11 @@ def seed_users() -> None:
             # Existing installs can predate verification on the seeded accounts.
             # Restore the flag on those exact operator-created rows in every
             # environment; leave passwords, roles and every other user untouched.
+            # One query for all seeded emails instead of one query per email.
+            rows = session.scalars(select(UserRow).where(UserRow.email.in_(seeded_emails))).all()
             changed = False
-            for email in seeded_emails:
-                row = session.get(UserRow, email)
-                if row is not None and not row.email_verified:
+            for row in rows:
+                if not row.email_verified:
                     row.email_verified = True
                     changed = True
             if changed:
