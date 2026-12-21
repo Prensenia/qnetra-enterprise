@@ -66,8 +66,8 @@ export default function CommandBar() {
     const q = query.trim()
     if (!q) return
     if (q.toUpperCase().startsWith('CYB-')) return router.push(`/officer/investigate/${q.toUpperCase()}`)
-    // Same scorer the workspace uses, so a repeat lookup of one identifier cannot
-    // return a different number on stage. Offline it resolves to the seeded score.
+    // Same scorer the workspace uses, so a repeat lookup of one identifier gets
+    // the same number on stage. Offline it resolves to the seeded score.
     const looksLikeWallet = q.startsWith('0x') || q.startsWith('T')
     setLookup({ id: q, risk: '…', type: looksLikeWallet ? 'CryptoWallet' : 'UPI', status: 'Scoring' })
     try {
