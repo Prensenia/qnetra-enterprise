@@ -1,4 +1,7 @@
-"""Audit chain verification: the anchor table catches an edit the chain alone can miss."""
+"""Audit chain verification: the anchor table catches an edit the chain alone can miss.
+
+Includes route tests for ``backend/app/routers/audit_verify.py``.
+"""
 
 import pytest
 
@@ -141,6 +144,13 @@ def test_verify_route_needs_staff(client):
     if login.status_code == 200:
         res = client.get("/api/v1/audit/verify", headers={"Authorization": f"Bearer {login.json()['access_token']}"})
         assert res.status_code == 403
+
+
+def test_verify_route_rejects_bad_input(client):
+    # A malformed bearer token is refused, and the read-only route rejects POST.
+    bad_token = client.get("/api/v1/audit/verify", headers={"Authorization": "Bearer not-a-token"})
+    assert bad_token.status_code == 401
+    assert client.post("/api/v1/audit/verify").status_code == 405
 
 
 def test_verify_route_requires_staff_and_returns_chain_counts():
