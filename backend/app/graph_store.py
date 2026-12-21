@@ -25,12 +25,26 @@ DILUTION_FORMULA = "new_ratio = (received_amount x prior_ratio) / (pre_balance +
 DILUTION_METHOD = "proportional_dilution_v1"
 
 
-def _case_for_wallet(wallet_id: str) -> dict | None:
-    """Find the stored case that names this wallet, or None."""
+def _case_for_wallet(wallet_id: str, agency: str = "") -> dict | None:
+    """Find a stored case that names this wallet, preferring the caller's unit.
+
+    N-04: taking the first case in any unit gave the owning unit a false 403 when
+    another unit's case also named the wallet. A case with no unit on record
+    stays visible to staff, matching access.assert_case_access; if no case is
+    visible to the caller, the first match is returned so the route still
+    answers 403 rather than pretending the wallet is unknown.
+    """
+    agency = (agency or "").strip()
+    first: dict | None = None
     for case in list_cases():
-        if any(node.get("id") == wallet_id for node in case.get("nodes", [])):
+        if not any(node.get("id") == wallet_id for node in case.get("nodes", [])):
+            continue
+        owner = (case.get("owner_agency") or "").strip()
+        if agency and (not owner or owner == agency):
             return case
-    return None
+        if first is None:
+            first = case
+    return first
 
 
 def _inbound_hops(edges: list[dict], wallet_id: str, hop_limit: int) -> list[dict]:
@@ -75,9 +89,9 @@ def _inbound_hops(edges: list[dict], wallet_id: str, hop_limit: int) -> list[dic
     return hops
 
 
-def get_hops(wallet_id: str, hop_limit: int = HOP_LIMIT) -> dict:
+def get_hops(wallet_id: str, hop_limit: int = HOP_LIMIT, agency: str = "") -> dict:
     """Traced hop view for one wallet, from stored edges only."""
-    case = _case_for_wallet(wallet_id)
+    case = _case_for_wallet(wallet_id, agency)
     if case is None:
         return {
             "nodes": [],
@@ -123,9 +137,9 @@ def get_hops(wallet_id: str, hop_limit: int = HOP_LIMIT) -> dict:
     }
 
 
-def risk(wallet_id: str) -> dict:
+def risk(wallet_id: str, agency: str = "") -> dict:
     """Wallet risk from the tracer: a number only with a live chain source."""
-    case = _case_for_wallet(wallet_id)
+    case = _case_for_wallet(wallet_id, agency)
     if case is None:
         return {
             "wallet_address": wallet_id,

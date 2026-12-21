@@ -110,6 +110,53 @@ def test_wallet_routes_enforce_case_scope(client, admin_token, other_token, wall
     assert client.get(f"/api/risk/{WALLET}", headers=foreign).status_code == 403
 
 
+def test_case_for_wallet_prefers_the_callers_unit(monkeypatch):
+    """N-04: another unit's case saved first must not give the owning unit a 403."""
+    from app import graph_store
+
+    wallet = "W-PREF"
+    cases = [
+        {"case_id": "other", "owner_agency": "FIU-IND Sandbox", "nodes": [{"id": wallet}], "edges": []},
+        {"case_id": "own", "owner_agency": "Cyber Cell Chandigarh", "nodes": [{"id": wallet}], "edges": []},
+    ]
+    monkeypatch.setattr(graph_store, "list_cases", lambda: cases)
+    assert graph_store.get_hops(wallet, agency="Cyber Cell Chandigarh")["case_id"] == "own"
+    assert graph_store.get_hops(wallet, agency="FIU-IND Sandbox")["case_id"] == "other"
+    # A unit with no matching case still gets the first match, so the route answers 403.
+    assert graph_store.get_hops(wallet, agency="Another Unit")["case_id"] == "other"
+
+
+def test_wallet_in_two_units_returns_the_callers_own_case(client, admin_token, other_token):
+    """N-04: a wallet named by two units resolves to the caller's own case."""
+    from app.db import SessionLocal
+    from app.models import CaseRow
+    from app.store import CASES, save_case
+
+    shared = f"SHARED-WALLET-{uuid.uuid4().hex[:8]}"
+    foreign = f"TEST-WALLET-F-{uuid.uuid4().hex[:10]}"
+    own = f"TEST-WALLET-O-{uuid.uuid4().hex[:10]}"
+    base = {"nodes": [{"id": shared, "type": "CryptoWallet", "label": shared}], "edges": []}
+    # The other unit's case is saved first, so a first-match lookup would pick it.
+    save_case({"case_id": foreign, **base, "owner_agency": "FIU-IND Sandbox"})
+    save_case({"case_id": own, **base, "owner_agency": "Cyber Cell Chandigarh"})
+    try:
+        admin = client.get(f"/api/hops/{shared}", headers={"Authorization": f"Bearer {admin_token}"})
+        assert admin.status_code == 200, admin.text
+        assert admin.json()["case_id"] == own
+        other = client.get(f"/api/hops/{shared}", headers={"Authorization": f"Bearer {other_token}"})
+        assert other.status_code == 200, other.text
+        assert other.json()["case_id"] == foreign
+        risk = client.get(f"/api/risk/{shared}", headers={"Authorization": f"Bearer {admin_token}"})
+        assert risk.status_code == 200, risk.text
+        assert risk.json()["case_id"] == own
+    finally:
+        with SessionLocal() as db:
+            db.query(CaseRow).filter(CaseRow.case_id.in_([foreign, own])).delete(synchronize_session=False)
+            db.commit()
+        for key in (foreign, own):
+            CASES.pop(key, None)
+
+
 def test_wallet_in_no_case_returns_200_empty(client, admin_token):
     headers = {"Authorization": f"Bearer {admin_token}"}
     hops = client.get(f"/api/hops/NO-CASE-{uuid.uuid4().hex}", headers=headers)

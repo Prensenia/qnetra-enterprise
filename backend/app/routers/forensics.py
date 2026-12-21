@@ -118,8 +118,9 @@ def hops(wallet_id: str, user=Depends(require_staff)):
 
     P03-F01: the stored case that names the wallet must pass the same scope
     guard as any other case read. A wallet in no stored case returns 200 empty.
+    N-04: the caller's own unit is preferred when two units name the wallet.
     """
-    stored = get_hops(wallet_id)
+    stored = get_hops(wallet_id, agency=str(user.get("agency") or ""))
     case_id = stored.get("case_id")
     if not case_id:
         add_audit(
@@ -245,8 +246,9 @@ def risk_endpoint(wallet_id: str, user=Depends(require_staff)):
 
     P03-F01: a wallet found in a stored case passes that case's scope guard; a
     wallet in no stored case returns the existing unscored empty answer.
+    N-04: the caller's own unit is preferred when two units name the wallet.
     """
-    result = risk(wallet_id)
+    result = risk(wallet_id, agency=str(user.get("agency") or ""))
     if result.get("case_id"):
         assert_case_access(str(result["case_id"]), user)
     add_audit(result.get("case_id") or "*", user["email"], user["role"], "READ_RISK", wallet_id)
