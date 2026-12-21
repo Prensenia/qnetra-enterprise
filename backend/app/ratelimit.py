@@ -15,9 +15,12 @@ from typing import DefaultDict
 
 _LOCK = threading.Lock()
 _HITS: DefaultDict[str, list[float]] = defaultdict(list)
+# Window length of each slot, so a full map can drop only slots that have expired.
+_WINDOWS: dict[str, int] = {}
 
 # Bound the map so an attacker rotating keys cannot grow process memory without
-# limit. Oldest-inserted slots are evicted first, which is enough for a pilot.
+# limit. Only expired slots are evicted: dropping a live slot would reset the
+# daily helper cap or another caller's bucket (N-01).
 MAX_KEYS = 10000
 CITIZEN_CASES_PER_HOUR = 5
 EVIDENCE_UPLOADS_PER_HOUR = 10
@@ -25,20 +28,39 @@ AI_HELPER_PER_HOUR = 20
 AI_HELPER_PER_DAY = 500
 
 
+def _evict_expired(now: float) -> None:
+    """Remove slots whose last hit is older than that slot's own window.
+
+    Caller holds ``_LOCK``. A live bucket (for example the daily cap) is never
+    removed, so a flood of fresh keys cannot reset a cap in force.
+    """
+    expired = [slot for slot, hits in _HITS.items() if not hits or now - hits[-1] >= _WINDOWS.get(slot, 3600)]
+    for slot in expired:
+        del _HITS[slot]
+        _WINDOWS.pop(slot, None)
+
+
 def allow(bucket: str, key: str, limit: int, window_seconds: int = 3600) -> bool:
-    """Record a hit for ``bucket:key`` and say whether it is inside the limit."""
+    """Record a hit for ``bucket:key`` and say whether it is inside the limit.
+
+    When the map is full of live slots a new key is refused (``False``) instead
+    of evicting a slot that still has a cap in force; the caller answers 429.
+    """
     now = time.monotonic()
     slot = f"{bucket}:{key}"
     with _LOCK:
-        if slot not in _HITS and len(_HITS) >= MAX_KEYS:
-            while len(_HITS) >= MAX_KEYS:
-                _HITS.pop(next(iter(_HITS)))
-        recent = [t for t in _HITS[slot] if now - t < window_seconds]
+        recent = [t for t in _HITS.get(slot, []) if now - t < window_seconds]
         if len(recent) >= limit:
             _HITS[slot] = recent
+            _WINDOWS[slot] = window_seconds
             return False
+        if slot not in _HITS and len(_HITS) >= MAX_KEYS:
+            _evict_expired(now)
+            if len(_HITS) >= MAX_KEYS:
+                return False
         recent.append(now)
         _HITS[slot] = recent
+        _WINDOWS[slot] = window_seconds
     return True
 
 
@@ -56,3 +78,4 @@ def reset() -> None:
     """Test hook: forget every window."""
     with _LOCK:
         _HITS.clear()
+        _WINDOWS.clear()

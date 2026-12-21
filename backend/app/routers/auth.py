@@ -48,10 +48,25 @@ def _throttle_key(email: str, request: Request) -> str:
     return f"{email.strip().lower()}|{host}"
 
 
-def _make_room(mapping: dict[str, Any]) -> None:
-    """Evict the oldest-inserted key when a bounded map is full."""
-    while len(mapping) >= MAX_THROTTLE_KEYS:
-        mapping.pop(next(iter(mapping)))
+def _last_seen(value: Any) -> float:
+    """Latest timestamp held for one throttle entry (list of hits or (time, digest))."""
+    if isinstance(value, tuple):
+        return float(value[0])
+    return float(value[-1]) if value else 0.0
+
+
+def _make_room(mapping: dict[str, Any], now: float, ttl: float) -> bool:
+    """Drop only expired entries from a bounded map; say whether a slot is free.
+
+    N-01: evicting the oldest-inserted key let a flood of distinct emails drop a
+    live lockout. An entry stays until its own window has passed; if the map is
+    still full of live entries the caller fails closed instead.
+    """
+    if len(mapping) < MAX_THROTTLE_KEYS:
+        return True
+    for key in [k for k, v in mapping.items() if now - _last_seen(v) >= ttl]:
+        mapping.pop(key, None)
+    return len(mapping) < MAX_THROTTLE_KEYS
 
 
 def _check_throttle(key: str):
@@ -86,10 +101,16 @@ def _record_fail(key: str, password: str):
     if last and now - last[0] < _DEDUPE_SECONDS and last[1] == digest:
         return
     if key not in _LAST_FAIL:
-        _make_room(_LAST_FAIL)
-    _LAST_FAIL[key] = (now, digest)
-    if key not in _FAILS:
-        _make_room(_FAILS)
+        _make_room(_LAST_FAIL, now, _DEDUPE_SECONDS)
+    if key in _LAST_FAIL or len(_LAST_FAIL) < MAX_THROTTLE_KEYS:
+        _LAST_FAIL[key] = (now, digest)
+    if key not in _FAILS and not _make_room(_FAILS, now, _WINDOW):
+        # Every saved slot is still live, so refuse rather than forget a lockout.
+        raise HTTPException(
+            status_code=429,
+            detail="Too many failed attempts from this server right now. Try again shortly.",
+            headers={"Retry-After": str(_WINDOW)},
+        )
     _FAILS.setdefault(key, []).append(now)
 
 
