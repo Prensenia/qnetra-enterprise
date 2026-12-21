@@ -210,7 +210,7 @@ export default function CorrelationPanel({ caseId = '' }) {
               className="w-full bg-obsidian border border-edge rounded px-2 py-1"
             />
           </Field>
-          <p className="text-[11px] text-slate-400">
+          <p className="text-xs text-slate-400">
             Without a rate, a source and a date, the amount match is not scored and the reason is shown on the result.
           </p>
         </div>
@@ -239,17 +239,17 @@ export default function CorrelationPanel({ caseId = '' }) {
               </span>
             </div>
             {result.ai_used === false && (
-              <div className="text-[11px] text-slate-400">Engine {result.engine_version} · deterministic · no model call</div>
+              <div className="text-xs text-slate-400">Engine {result.engine_version} · deterministic · no model call</div>
             )}
             {rateInfo && (
-              <div className="text-[11px] text-slate-400">
+              <div className="text-xs text-slate-400">
                 {rateInfo.value
                   ? `Rate used: 1 USDT = ₹${rateInfo.value} (${rateInfo.source || 'no source'}, ${rateInfo.date || 'no date'})`
                   : `Rate not used: ${rateInfo.reason || 'no rate supplied'}. Amount match was not scored.`}
               </div>
             )}
             {(result.skipped?.bank_rows || result.skipped?.chain_transfers) ? (
-              <div className="text-[11px] text-slate-400">
+              <div className="text-xs text-slate-400">
                 Skipped: {result.skipped?.bank_rows || 0} bank rows, {result.skipped?.chain_transfers || 0} chain transfers (incomplete or unreadable).
               </div>
             ) : null}
@@ -319,7 +319,7 @@ export default function CorrelationPanel({ caseId = '' }) {
             ))}
 
             {result.legal_disclaimer && (
-              <p className="text-[11px] text-slate-400 leading-snug">{result.legal_disclaimer}</p>
+              <p className="text-xs text-slate-400 leading-snug">{result.legal_disclaimer}</p>
             )}
           </>
         )}

@@ -17,7 +17,7 @@ export default function Badge({ tone = 'neutral', className = '', children }) {
     neutral: 'bg-panel text-slate-300 border-edge',
   }
   return (
-    <span className={`inline-block px-1.5 py-0.5 rounded border text-[11px] leading-4 whitespace-nowrap ${tones[tone]} ${className}`}>
+    <span className={`inline-block px-1.5 py-0.5 rounded border text-xs leading-4 whitespace-nowrap ${tones[tone]} ${className}`}>
       {children}
     </span>
   )

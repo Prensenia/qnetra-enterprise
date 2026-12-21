@@ -117,7 +117,7 @@ export default function Narrator({ screen, lang = 'en', className = '' }) {
       <div className="flex items-center gap-2 px-3 py-2 flex-wrap">
         <Volume2 size={16} className={active ? 'text-cyan' : 'text-slate-400'} />
         <span className="text-xs font-semibold text-slate-200">Voice guide</span>
-        <span className="text-[10px] text-slate-500">
+        <span className="text-xs text-slate-500">
           {supported ? `${index + 1} of ${beats.length}` : 'captions only — no speech engine'}
         </span>
 
@@ -126,30 +126,30 @@ export default function Narrator({ screen, lang = 'en', className = '' }) {
             <button
               onClick={() => play(0)}
               disabled={!supported}
-              className="flex items-center gap-1 px-2 py-1 text-[11px] rounded bg-cyan text-black font-semibold disabled:opacity-40"
+              className="flex items-center gap-1 px-2 py-1 text-xs rounded bg-cyan text-black font-semibold disabled:opacity-40"
             >
               <Play size={12} /> Explain this screen
             </button>
           )}
           {status === 'playing' && (
-            <button onClick={pause} className="flex items-center gap-1 px-2 py-1 text-[11px] rounded border border-edge text-slate-200">
+            <button onClick={pause} className="flex items-center gap-1 px-2 py-1 text-xs rounded border border-edge text-slate-200">
               <Pause size={12} /> Pause
             </button>
           )}
           {status === 'paused' && (
-            <button onClick={resume} className="flex items-center gap-1 px-2 py-1 text-[11px] rounded bg-cyan text-black font-semibold">
+            <button onClick={resume} className="flex items-center gap-1 px-2 py-1 text-xs rounded bg-cyan text-black font-semibold">
               <Play size={12} /> Resume
             </button>
           )}
           {active && (
-            <button onClick={stop} aria-label="Stop narration" className="px-2 py-1 text-[11px] rounded border border-edge text-slate-300">
+            <button onClick={stop} aria-label="Stop narration" className="px-2 py-1 text-xs rounded border border-edge text-slate-300">
               <Square size={12} />
             </button>
           )}
           <button
             onClick={() => setShowScript(s => !s)}
             aria-expanded={showScript}
-            className="px-2 py-1 text-[11px] rounded border border-edge text-slate-300 flex items-center gap-1"
+            className="px-2 py-1 text-xs rounded border border-edge text-slate-300 flex items-center gap-1"
           >
             {showScript ? <ChevronUp size={12} /> : <ChevronDown size={12} />} Script
           </button>
@@ -159,16 +159,16 @@ export default function Narrator({ screen, lang = 'en', className = '' }) {
       {(active || showScript) && (
         <div className="px-3 pb-3 space-y-2">
           <div className="rounded-lg bg-obsidian border border-edge p-3">
-            <div className="text-[11px] font-semibold text-cyan">{current.title}</div>
+            <div className="text-xs font-semibold text-cyan">{current.title}</div>
             <p className="text-xs text-slate-300 leading-relaxed mt-1">{current.text}</p>
             {active && beats[index + 1] && (
-              <p className="text-[10px] text-slate-600 mt-2">Next: {beats[index + 1].title}</p>
+              <p className="text-xs text-slate-600 mt-2">Next: {beats[index + 1].title}</p>
             )}
           </div>
           {showScript && (
             <ol className="space-y-1.5">
               {beats.map((b, i) => (
-                <li key={b.title} className={`text-[11px] leading-relaxed ${i === index && active ? 'text-slate-200' : 'text-slate-500'}`}>
+                <li key={b.title} className={`text-xs leading-relaxed ${i === index && active ? 'text-slate-200' : 'text-slate-500'}`}>
                   <button onClick={() => play(i)} disabled={!supported} className="text-left hover:text-cyan disabled:hover:text-slate-500">
                     <span className="font-semibold">{i + 1}. {b.title}</span> — {b.text}
                   </button>

@@ -561,7 +561,7 @@ export default function CitizenHelpdesk() {
                 aria-describedby="ncrp-help"
                 className={`w-full bg-slate-900 border rounded px-3 py-2 ${ncrpId.length > 0 && !ncrpValid ? 'border-red-500' : ncrpId.length === 0 ? 'border-slate-700' : 'border-emerald-500'}`}
               />
-              <div id="ncrp-help" className="text-[11px]">
+              <div id="ncrp-help" className="text-xs">
                 {ncrpId.length === 0 && <span className="text-slate-400">{t(lang,'ncrpHint')}</span>}
                 {ncrpId.length > 0 && !ncrpValid && <span className="text-red-400">{t(lang,'ncrpInvalid').replace('{n}', String(ncrpId.length))}</span>}
                 {ncrpValid && ncrpI4C && <span className="text-emerald-300">{t(lang,'ncrpI4c')}</span>}
@@ -590,13 +590,13 @@ export default function CitizenHelpdesk() {
                     [t(lang,'ncrp'), ncrpId || '—'],
                   ].map(([label, value]) => (
                     <div key={label}>
-                      <div className="text-[10px] uppercase tracking-wide text-slate-400">{label}</div>
+                      <div className="text-xs uppercase tracking-wide text-slate-400">{label}</div>
                       <div className="text-slate-200 break-words">{value}</div>
                     </div>
                   ))}
                 </div>
                 <div>
-                  <div className="text-[10px] uppercase tracking-wide text-slate-400">{t(lang,'narrative')}</div>
+                  <div className="text-xs uppercase tracking-wide text-slate-400">{t(lang,'narrative')}</div>
                   <p className="text-xs text-slate-300 leading-snug max-h-24 overflow-auto whitespace-pre-wrap">{form.narrative || '—'}</p>
                 </div>
               </div>
@@ -613,7 +613,7 @@ export default function CitizenHelpdesk() {
               </div>
               </Field>
               {files.map((f,i) => <div key={i} className="text-xs text-slate-300">{f.name} ({Math.round(f.size/1024)}KB)</div>)}
-              <p className="text-[11px] text-slate-400">Your draft is kept on this device until you submit. If the connection drops, your entries are not lost.</p>
+              <p className="text-xs text-slate-400">Your draft is kept on this device until you submit. If the connection drops, your entries are not lost.</p>
               <details className="border border-slate-700 rounded p-2 text-xs">
                 <summary className="cursor-pointer text-slate-300">{t(lang,'privacyTitle')}</summary>
                 <p className="mt-1 text-slate-400 leading-snug">{t(lang,'privacyBody')}</p>

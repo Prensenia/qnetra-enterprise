@@ -382,7 +382,7 @@ export default function ProviderKeysPage() {
         </div>
       </div>
 
-      <p className="text-[11px] text-slate-400 max-w-2xl">
+      <p className="text-xs text-slate-400 max-w-2xl">
         A stored key is encrypted with the server credential key. The key is read only when a model call or address lookup is made, and it is never cached in a module variable. Chain lookups send only the wallet address, never case notes.
       </p>
     </div>

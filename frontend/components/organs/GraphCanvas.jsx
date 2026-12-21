@@ -333,7 +333,7 @@ const GraphCanvas = forwardRef(
       <div className="absolute top-2 right-2 flex flex-col gap-1 z-10">
         <button type="button" onClick={() => zoomBy(1.25)} aria-label="Zoom in" className="w-6 h-6 leading-none bg-panel/90 border border-edge rounded text-slate-200 hover:border-cyan hover:text-cyan text-sm">+</button>
         <button type="button" onClick={() => zoomBy(0.8)} aria-label="Zoom out" className="w-6 h-6 leading-none bg-panel/90 border border-edge rounded text-slate-200 hover:border-cyan hover:text-cyan text-sm">−</button>
-        <button type="button" onClick={fitView} aria-label="Fit trail to view" className="w-6 h-6 leading-none bg-panel/90 border border-edge rounded text-slate-200 hover:border-cyan hover:text-cyan text-[9px]">Fit</button>
+        <button type="button" onClick={fitView} aria-label="Fit trail to view" className="w-6 h-6 leading-none bg-panel/90 border border-edge rounded text-slate-200 hover:border-cyan hover:text-cyan text-xs">Fit</button>
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2 py-1.5 border-t border-edge bg-panel/80 text-xs leading-4 text-slate-300 shrink-0">
         <div className="font-bold text-slate-200">Legend</div>

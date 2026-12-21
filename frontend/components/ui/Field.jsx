@@ -22,8 +22,8 @@ export default function Field({ id, label, hint, error, required = false, classN
         </label>
       )}
       {children}
-      {hint && !error && <div id={`${id}-hint`} className="text-[11px] text-slate-400">{hint}</div>}
-      {error && <div id={`${id}-error`} role="alert" className="text-[11px] text-red-400">{error}</div>}
+      {hint && !error && <div id={`${id}-hint`} className="text-xs text-slate-400">{hint}</div>}
+      {error && <div id={`${id}-error`} role="alert" className="text-xs text-red-400">{error}</div>}
     </div>
   )
 }
