@@ -37,7 +37,9 @@ Set with `fly secrets set NAME=value`. Never in a file that is committed.
 | name | what it is for |
 |---|---|
 | `DATABASE_URL` | Postgres connection string. `fly postgres attach` sets it. |
-| `JWT_SECRET_KEY` | Signs session tokens. Production refuses to boot with the demo value. |
+| `JWT_SECRET_KEY` | Signs session tokens. Production refuses to boot without a unique value. |
+| `AUDIT_HMAC_KEY` | Signs the audit chain HMAC. Production refuses to boot without it. |
+| `CREDENTIAL_ENCRYPTION_KEY` | Encrypts provider keys stored in Postgres (BYOK). Production refuses to boot without it. |
 | `TRUSTED_PROXY_CIDRS` | Set in `fly.toml` to loopback + `fdaa::/16`. Change only if the proxy changes. |
 | `CORS_ORIGINS` | Comma-separated frontend origins. Default contains the Vercel domain; add the custom domain. |
 | `POSTGRES_PASSWORD` | Only if you compose the URL from `POSTGRES_*` instead of `DATABASE_URL`. |
@@ -78,7 +80,7 @@ fly apps create qnetra-api-bom
 fly volumes create qnetra_data --region bom --size 10 --app qnetra-api-bom
 
 # 4. Secrets (values are never written here)
-fly secrets set JWT_SECRET_KEY=... CORS_ORIGINS=https://<vercel-domain> --app qnetra-api-bom
+fly secrets set JWT_SECRET_KEY=... AUDIT_HMAC_KEY=... CREDENTIAL_ENCRYPTION_KEY=... CORS_ORIGINS=https://<vercel-domain> --app qnetra-api-bom
 
 # 5. Deploy the API
 fly deploy --app qnetra-api-bom
