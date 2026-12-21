@@ -285,7 +285,7 @@ function RiskTiers({ queue }) {
   const rows = Object.values(grouped).sort((a, b) => b.volume - a.volume)
   const max = Math.max(1, ...rows.map(r => r.volume))
   /** @type {Record<string, string>} */
-  const tone = { CRITICAL: 'bg-critical', HIGH: 'bg-amber-500', MEDIUM: 'bg-cyan', LOW: 'bg-emerald-500' }
+  const tone = { CRITICAL: 'fill-critical', HIGH: 'fill-amber-500', MEDIUM: 'fill-cyan', LOW: 'fill-emerald-500' }
   if (!rows.length) return <div className="text-xs text-slate-400">No open cases.</div>
   return (
     <div className="space-y-3">
@@ -296,7 +296,9 @@ function RiskTiers({ queue }) {
             <span className="font-mono text-slate-300">₹{(r.volume / 100000).toFixed(1)}L</span>
           </div>
           <div className="h-2 bg-obsidian rounded overflow-hidden">
-            <div className={`h-full ${tone[r.tier] || 'bg-slate-500'}`} style={{ width: `${(r.volume / max) * 100}%` }} />
+            <svg viewBox="0 0 100 1" preserveAspectRatio="none" className="h-full w-full" aria-hidden="true">
+              <rect width={Math.min(100, Math.max(0, (r.volume / max) * 100))} height="1" className={tone[r.tier] || 'fill-slate-500'} />
+            </svg>
           </div>
         </div>
       ))}

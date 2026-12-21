@@ -74,7 +74,9 @@ export default function RiskInspectorDrawer({ walletId, node = null, caseId, evi
         </div>
         {scored && (
           <div className="h-3 bg-obsidian rounded overflow-hidden">
-            <div className="h-3 rounded" style={{ width: `${score}%`, backgroundColor: score >= 60 ? '#EF4444' : '#10B981' }} />
+            <svg viewBox="0 0 100 1" preserveAspectRatio="none" className="h-full w-full" aria-hidden="true">
+              <rect width={Math.max(0, Math.min(100, Number(score)))} height="1" className={score >= 60 ? 'fill-critical' : 'fill-healthy'} />
+            </svg>
           </div>
         )}
         {risk?.score_basis && <div className="text-xs text-slate-400 mt-1">Basis: {risk.score_basis}</div>}
