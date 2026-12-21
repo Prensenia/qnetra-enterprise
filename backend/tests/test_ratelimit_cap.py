@@ -31,6 +31,8 @@ def test_public_ratelimit_map_is_bounded(monkeypatch):
     assert accepted[:5] == [True] * 5
     assert not any(accepted[5:])
     assert len(ratelimit._HITS) <= 5
+    # A refused new key still gets a real wait time, not Retry-After: 0.
+    assert ratelimit.retry_after("bucket", "key-29", 3600) == 3600
     ratelimit.reset()
 
 

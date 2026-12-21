@@ -65,12 +65,16 @@ def allow(bucket: str, key: str, limit: int, window_seconds: int = 3600) -> bool
 
 
 def retry_after(bucket: str, key: str, window_seconds: int = 3600) -> int:
-    """Whole seconds until the oldest hit in the window falls out."""
+    """Whole seconds until the oldest hit in the window falls out.
+
+    A refused key with no stored hits means the map was full of live slots
+    (N-01), so the honest wait is one full window, not zero.
+    """
     now = time.monotonic()
     with _LOCK:
         hits = _HITS.get(f"{bucket}:{key}", [])
         if not hits:
-            return 0
+            return int(window_seconds)
         return max(0, int(window_seconds - (now - hits[0])))
 
 
