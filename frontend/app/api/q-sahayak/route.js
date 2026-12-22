@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { buildLocalReply, extractFields } from '../../../lib/qsahayakEngine'
+import { clientIp } from '../../../lib/net'
 
 // The browser runs lib/qsahayakEngine.js directly, so this route exists only for
 // an optional hosted model. It is off unless NEXT_PUBLIC_QSAHAYAK_REMOTE=1; the
@@ -15,6 +16,32 @@ const MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.0-flash-lite',
 // isolate), and if none answer, stop retrying for a few minutes — otherwise each
 // chat message pays four failed round trips before the local engine replies.
 const MODEL_TTL_MS = 5 * 60 * 1000
+
+// Remote model calls cost money, so one address is limited while remote mode is on.
+const QSAHAYAK_PER_HOUR = 20
+const QSAHAYAK_WINDOW_MS = 60 * 60 * 1000
+const MAX_QSAHAYAK_KEYS = 1000
+/** @type {Map<string, number[]>} */
+const qSahayakHits = new Map()
+
+/** Count one remote call for an address; drop only expired slots, never a live one. @param {string} address */
+function allowRemoteCall(address) {
+  const now = Date.now()
+  const recent = (qSahayakHits.get(address) || []).filter(t => now - t < QSAHAYAK_WINDOW_MS)
+  if (recent.length >= QSAHAYAK_PER_HOUR) {
+    qSahayakHits.set(address, recent)
+    return false
+  }
+  if (!qSahayakHits.has(address) && qSahayakHits.size >= MAX_QSAHAYAK_KEYS) {
+    for (const [key, hits] of qSahayakHits) {
+      if (!hits.length || now - hits[hits.length - 1] >= QSAHAYAK_WINDOW_MS) qSahayakHits.delete(key)
+    }
+    if (qSahayakHits.size >= MAX_QSAHAYAK_KEYS) return false
+  }
+  recent.push(now)
+  qSahayakHits.set(address, recent)
+  return true
+}
 /** @typedef {{ checkedAt: number, models: string[], dead: boolean }} ModelState */
 /** @type {ModelState} */
 let modelState = { checkedAt: 0, models: [], dead: false }
@@ -117,6 +144,9 @@ export async function GET() {
 
 /** @param {Request} req */
 export async function POST(req) {
+  if (process.env.NEXT_PUBLIC_QSAHAYAK_REMOTE === '1' && !allowRemoteCall(clientIp(req))) {
+    return NextResponse.json({ detail: 'Too many Q-Sahayak requests from this address. Try again later.' }, { status: 429 })
+  }
   /** @type {{ message?: string, history?: Array<{ role?: string, content?: string }>, current_form?: import('../../../lib/qsahayakEngine').QSahayakForm, language?: string }} */
   let body = {}
   try {

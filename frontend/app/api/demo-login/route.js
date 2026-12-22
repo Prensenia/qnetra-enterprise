@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { clientIp } from '../../../lib/net'
 
 // Demo sign-in runs on the server so seeded passwords never enter the browser
 // bundle. Operators set DEMO_*_PASSWORD (or the backend SEED_*_PASSWORD) here.
@@ -26,12 +27,6 @@ const demoHits = new Map()
 /** Say whether this deployment allows demo sign-in at all. */
 function demoLoginAllowed() {
   return process.env[DEMO_LOGIN_ENABLED] === '1' || process.env.NODE_ENV !== 'production'
-}
-
-/** Caller address for the demo limit: first proxy hop, or unknown. @param {Request} request */
-function callerKey(request) {
-  const forwarded = request.headers.get('x-forwarded-for') || ''
-  return forwarded.split(',')[0].trim() || 'unknown'
 }
 
 /** Count one demo call for an address; drop only expired slots, never a live one. @param {string} address */
@@ -70,7 +65,7 @@ export async function POST(request) {
   if (!demoLoginAllowed()) {
     return NextResponse.json({ detail: 'Demo sign-in is disabled in production.' }, { status: 403 })
   }
-  if (!allowDemoCall(callerKey(request))) {
+  if (!allowDemoCall(clientIp(request))) {
     return NextResponse.json({ detail: 'Too many demo sign-in attempts. Try again shortly.' }, { status: 429 })
   }
   /** @type {{ email?: string }} */
