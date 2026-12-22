@@ -5,7 +5,7 @@ Rules for people and AI agents. Read this file before every turn. Read `docs/PRO
 ## What this project is
 
 - Q-Netra: cybercrime and financial intelligence suite for police and bank fraud desks.
-- Frontend: Next.js 14 App Router, React, Tailwind, Cytoscape.js. Files are `.js`/`.jsx` with JSDoc types; `tsconfig.json` has `checkJs: true` and `strict: true`.
+- Frontend: Next.js 15 App Router, React, Tailwind, Cytoscape.js. Files are `.js`/`.jsx` with JSDoc types; `tsconfig.json` has `checkJs: true` and `strict: true`.
 - Backend: FastAPI (Python 3.12), Postgres 16, Neo4j 5.15 (optional).
 - Local dev: Docker Desktop for Postgres and Neo4j, then uvicorn and `next dev`.
 

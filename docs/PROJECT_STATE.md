@@ -24,7 +24,7 @@ commit on their `trial/*` branches. Nothing is deployed.
 | backend | FastAPI + SQLAlchemy + Alembic, Python 3.12 | `backend/app/main.py` |
 | database | Postgres 16 (Docker compose, service `postgres`) | `docker compose up -d postgres` |
 | graph | Neo4j — **optional** | `backend/app/graph_store.py`, seeded by `backend/seed_neo4j.py` |
-| frontend | Next.js 14 app router, JavaScript + JSDoc types (`checkJs`, `strict`) | `frontend/app` |
+| frontend | Next.js 15 app router, JavaScript + JSDoc types (`checkJs`, `strict`) | `frontend/app` |
 
 The backend boots without Neo4j. `/health` reports `graph.enabled=false` and the
 graph features return an empty result, not an error. Postgres is required: the

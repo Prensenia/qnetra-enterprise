@@ -7,7 +7,7 @@ How a request moves through the system, as the code at commit `72c9b61` shows it
 ## 1. Deployment shape
 
 ```
-Browser (Next.js 14 on Vercel, region bom1)
+Browser (Next.js 15 on Vercel, region bom1)
   │  fetch, JSON or multipart, Bearer JWT
   ▼
 FastAPI (one machine, Fly.io region bom)  ──►  Postgres 16 (cases, users, audit, evidence rows)
