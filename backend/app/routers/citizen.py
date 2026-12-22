@@ -93,9 +93,11 @@ def ai_helper(req: AIHelperRequest, request: Request):
             keys.setdefault(provider, os.getenv(env_name) or "")
     groq = keys.get("groq")
     openai = keys.get("openai")
+    gemini = keys.get("gemini")
     if LLM_ENABLED and any(keys.values()):
         try:
             system = "You are Cyber Sahayak, a compassionate Indian cybercrime assistant. Calm the victim first. Ask one missing detail at a time. Support English, Hindi, Hinglish. Return JSON with reply, extracted_fields, suggested_quick_replies."
+            is_gemini = False
             if groq:
                 url = "https://api.groq.com/openai/v1/chat/completions"
                 headers = {"Authorization": f"Bearer {groq}"}
@@ -104,18 +106,37 @@ def ai_helper(req: AIHelperRequest, request: Request):
                 url = "https://api.openai.com/v1/chat/completions"
                 headers = {"Authorization": f"Bearer {openai}"}
                 model = "gpt-4o-mini"
+            elif gemini:
+                # A stored or env Gemini key had no branch before, so it was read and never used.
+                url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent"
+                headers = {"x-goog-api-key": gemini}
+                model = "gemini-2.0-flash"
+                is_gemini = True
             else:
                 url = None
             if url:
-                history = [m.model_dump() for m in req.history]
-                payload = {
-                    "model": model,
-                    "messages": [{"role": "system", "content": system}] + history + [{"role": "user", "content": msg}],
-                    "temperature": 0.4,
-                }
+                conversation = [m.model_dump() for m in req.history] + [{"role": "user", "content": msg}]
+                if is_gemini:
+                    payload = {
+                        "systemInstruction": {"parts": [{"text": system}]},
+                        "contents": [
+                            {"role": "model" if m["role"] == "assistant" else "user", "parts": [{"text": m["content"]}]}
+                            for m in conversation
+                        ],
+                        "generationConfig": {"temperature": 0.4},
+                    }
+                else:
+                    payload = {
+                        "model": model,
+                        "messages": [{"role": "system", "content": system}] + conversation,
+                        "temperature": 0.4,
+                    }
                 r = httpx.post(url, headers=headers, json=payload, timeout=15)
                 r.raise_for_status()
-                content = r.json()["choices"][0]["message"]["content"]
+                if is_gemini:
+                    content = r.json()["candidates"][0]["content"]["parts"][0]["text"]
+                else:
+                    content = r.json()["choices"][0]["message"]["content"]
                 import json
 
                 try:

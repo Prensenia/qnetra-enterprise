@@ -71,3 +71,36 @@ def test_triage_labels_the_model_when_the_llm_is_on(client, monkeypatch):
     assert res.status_code == 200, res.text
     assert res.json()["source"] == "llm"
     assert len(calls) == 1
+
+
+class _FakeGeminiResponse:
+    def __init__(self, content: str):
+        self._content = content
+
+    def raise_for_status(self):
+        return None
+
+    def json(self):
+        return {"candidates": [{"content": {"parts": [{"text": self._content}]}}]}
+
+
+def test_triage_uses_a_gemini_key_when_groq_and_openai_are_empty(client, monkeypatch):
+    from app.routers import citizen
+
+    calls = []
+
+    def fake_post(*args, **kwargs):
+        calls.append(kwargs)
+        return _FakeGeminiResponse('{"reply": "from gemini", "extracted_fields": {}, "suggested_quick_replies": []}')
+
+    monkeypatch.setattr(citizen.httpx, "post", fake_post)
+    monkeypatch.setattr(citizen, "LLM_ENABLED", True)
+    monkeypatch.setattr(citizen, "enabled_provider_key", lambda: None)
+    monkeypatch.setenv("GROQ_API_KEY", "")
+    monkeypatch.setenv("OPENAI_API_KEY", "")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
+
+    res = client.post("/api/v1/citizen/ai-helper", json={"message": "I lost 5000 rupees on UPI"})
+    assert res.status_code == 200, res.text
+    assert res.json()["source"] == "llm"
+    assert len(calls) == 1
