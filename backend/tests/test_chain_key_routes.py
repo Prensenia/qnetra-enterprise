@@ -132,7 +132,7 @@ def test_saving_without_cipher_key_is_a_clean_503(client, admin_token, monkeypat
 
 def test_onchain_transfers_route_is_off_without_a_key(client, admin_token):
     _clean(client)
-    res = client.get("/api/v1/onchain/address/0xabc123/transfers", headers=_headers(admin_token))
+    res = client.get("/api/v1/onchain/address/0xabc123/transfers?chain=bitquery", headers=_headers(admin_token))
     assert res.status_code == 200, res.text
     body = res.json()
     assert body["available"] is False

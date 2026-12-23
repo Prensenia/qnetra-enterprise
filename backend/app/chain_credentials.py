@@ -2,7 +2,8 @@
 
 A chain key is stored encrypted with the same Fernet helper as a model provider
 key. The environment can supply a key instead; the encrypted store wins only when
-the environment is empty. No key means the chain feature is off.
+the environment is empty. With no key, Ethereum uses Ethplorer public and TRON
+uses TronGrid public; Bitquery stays off.
 """
 
 import os
