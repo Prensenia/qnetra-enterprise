@@ -68,8 +68,8 @@ Prefixes come from the routers in `backend/app/routers/`. All private routes nee
 | `POST /api/v1/report/sec63-pdf` | `reporting.py` | writer | same route, hidden alias |
 | `POST /api/v1/citizen/cases` | `citizen.py` | public, 5/hour per IP | file a complaint; a citizen bearer records `created_by_email`; returns `upload_token` and `receipt_token` |
 | `GET /api/v1/citizen/cases` | `citizen.py` | signed in | citizen sees own; staff see the queue |
-| `GET /api/v1/citizen/cases/{case_id}` | `citizen.py` | owner or staff | one complaint for the receipt |
-| `POST /api/v1/citizen/cases/{case_id}/evidence` | `citizen.py` | upload token or signed in | multipart evidence, SHA-256 checked |
+| `GET /api/v1/citizen/cases/{case_id}` | `citizen.py` | owner, receipt token or staff | one complaint for the receipt, with its evidence metadata |
+| `POST /api/v1/citizen/cases/{case_id}/evidence` | `citizen.py` | upload token or signed in | multipart evidence, SHA-256 checked; receipt carries the evidence `id` |
 | `POST /api/v1/citizen/ai-helper` | `citizen.py` | public | helper reply; LLM if a key is set, else rules |
 | `POST /api/v1/ingest/batch` | `ingest.py` | writer or API key | CSV batch into a case |
 | `POST /api/v1/ingest/webhook` | `ingest.py` | writer or API key | one hop from a bank or exchange system |

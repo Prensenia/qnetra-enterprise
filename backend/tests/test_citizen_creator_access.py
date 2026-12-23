@@ -113,6 +113,30 @@ def _staff_token(client, agency: str, suffix: str) -> str:
     return res.json()["access_token"]
 
 
+def test_upload_receipt_carries_evidence_id(client):
+    """The upload receipt names the created evidence row and keeps old fields."""
+    email = f"receipt.{uuid.uuid4().hex[:8]}@qnetra.test"
+    token = _register(client, email)
+    created = _file_case(client, email, token)
+    receipt = _upload(client, created["case_id"], token=token)
+    assert receipt["status"] == "ok"
+    assert receipt["server_sha256"] == hashlib.sha256(EVIDENCE).hexdigest()
+    assert receipt["filename"] == "statement.csv"
+    assert receipt["size_bytes"] == len(EVIDENCE)
+    assert receipt["id"]
+    detail = client.get(
+        f"/api/v1/citizen/cases/{created['case_id']}",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert detail.status_code == 200, detail.text
+    evidence = detail.json()["evidence"]
+    assert len(evidence) == 1
+    assert evidence[0]["id"] == receipt["id"]
+    assert evidence[0]["sha256"] == receipt["server_sha256"]
+    assert evidence[0]["size_bytes"] == len(EVIDENCE)
+    assert evidence[0]["uploaded_at"]
+
+
 def test_other_unverified_citizen_gets_403_on_case_and_evidence(client):
     """A different unverified account stays out of a case it did not create."""
     owner = f"owner.{uuid.uuid4().hex[:8]}@qnetra.test"

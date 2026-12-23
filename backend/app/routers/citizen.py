@@ -251,6 +251,7 @@ def _token_matches(case: dict, token: str) -> bool:
 
 
 class EvidenceReceipt(BaseModel):
+    id: str
     status: str
     server_sha256: str
     filename: str
@@ -726,6 +727,7 @@ async def upload_evidence(
                 blob.unlink(missing_ok=True)
             raise
     return EvidenceReceipt(
+        id=evidence.id,
         status="ok",
         server_sha256=server_hash,
         filename=filename,
