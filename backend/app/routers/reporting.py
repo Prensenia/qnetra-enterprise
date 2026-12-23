@@ -18,7 +18,7 @@ from ..access import assert_case_access
 from ..audit import verify_anchors, verify_chain
 from ..auth import require_writer
 from ..config import AUDIT_HMAC_KEY, HOSTING_LOCATION
-from ..db import SessionLocal, commit_report_event, load_audit_rows, load_chain_anchors
+from ..db import SessionLocal, commit_report_event, load_audit_rows, load_chain_anchors, load_evidence_blob
 from ..models import EvidenceFile, GeneratedReport
 from ..net import client_ip as resolve_client_ip
 from ..store import utc_now
@@ -118,16 +118,8 @@ class Sec63Request(BaseModel):
     lab_case_number: str | None = Field(default=None, max_length=120)
 
 
-def _file_sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
 def verified_evidence(case_id: str) -> list[dict]:
-    """Every evidence row for the case, with the blob re-hashed from disk.
+    """Every evidence row for the case, with the blob re-hashed from disk or Postgres.
 
     Raises 409 rather than certifying a digest that the stored bytes do not
     produce.
@@ -138,7 +130,9 @@ def verified_evidence(case_id: str) -> list[dict]:
         for row in rows:
             stored = str(row.storage_path or "")
             path = Path(stored)
-            if not stored or not path.is_file():
+            # Disk first, then the Postgres copy written when EVIDENCE_STORAGE=db.
+            raw = path.read_bytes() if stored and path.is_file() else load_evidence_blob(row.id)
+            if raw is None:
                 raise HTTPException(
                     status_code=409,
                     detail=(
@@ -147,7 +141,7 @@ def verified_evidence(case_id: str) -> list[dict]:
                         "On the free hosting tier, the disk resets when the server restarts or redeploys."
                     ),
                 )
-            actual = _file_sha256(path)
+            actual = hashlib.sha256(raw).hexdigest()
             if actual != row.server_sha256:
                 raise HTTPException(
                     status_code=409,

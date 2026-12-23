@@ -1,7 +1,7 @@
 from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
-from sqlalchemy import Boolean, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, ForeignKey, Integer, LargeBinary, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -142,6 +142,22 @@ class EvidenceFile(Base):
     acquisition_tool_version: Mapped[str | None] = mapped_column(String)
     captured_at: Mapped[str | None] = mapped_column(String)
     hash_before: Mapped[str | None] = mapped_column(String)
+
+
+class EvidenceBlob(Base):
+    """The bytes of one evidence row, kept in Postgres when EVIDENCE_STORAGE=db.
+
+    A free hosting instance has no persistent disk. Storing the bytes beside the
+    digest keeps the exhibit verifiable after a redeploy, with one blob per
+    evidence row. The digest stays on evidence_files; the bytes are re-hashed on
+    every download and export.
+    """
+
+    __tablename__ = "evidence_blobs"
+    evidence_id: Mapped[str] = mapped_column(String, ForeignKey("evidence_files.id"), primary_key=True)
+    sha256: Mapped[str] = mapped_column(String, nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    content: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
 
 
 class GeneratedReport(Base):

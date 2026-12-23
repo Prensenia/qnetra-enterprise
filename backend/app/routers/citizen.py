@@ -20,9 +20,9 @@ from ..auth import get_current_user
 from ..config import DEFAULT_INTAKE_UNIT, LLM_ENABLED, MAX_UPLOAD_MB, usdt_inr_rate
 from ..credentials import enabled_provider_key
 from ..onchain import score_from_trace, trace_taint
-from ..db import EVIDENCE_DIR, commit_case_event, get_case, lock_evidence_blob, next_case_sequence, page_cases
+from ..db import EVIDENCE_DIR, commit_case_event, evidence_db_enabled, get_case, lock_evidence_blob, next_case_sequence, page_cases
 from ..evidence_types import CITIZEN_EVIDENCE_TYPES, type_allowed
-from ..models import EvidenceFile
+from ..models import EvidenceBlob, EvidenceFile
 from ..net import client_ip as resolve_client_ip
 from ..store import add_audit, locked_case, utc_now
 
@@ -647,6 +647,12 @@ async def upload_evidence(
         lock_evidence_blob(blob_path)
         return blob_path, created
 
+    def evidence_blob_row(evidence: EvidenceFile) -> EvidenceBlob | None:
+        """Optional Postgres copy of the bytes, on when EVIDENCE_STORAGE=db."""
+        if not evidence_db_enabled():
+            return None
+        return EvidenceBlob(evidence_id=evidence.id, sha256=server_hash, size_bytes=len(content), content=content)
+
     def evidence_row(blob_path: Path) -> EvidenceFile:
         """Build the evidence row for a stored blob."""
         return EvidenceFile(
@@ -680,10 +686,11 @@ async def upload_evidence(
                 raise HTTPException(status_code=403, detail="Invalid or expired upload token")
             blob, created = store_blob()
             evidence = evidence_row(blob)
+            blob_row = evidence_blob_row(evidence)
             locked.pop("upload_token_sha256", None)
             locked.pop("upload_token_expires_at", None)
             try:
-                commit_case_event(case=locked, evidence=evidence, audit=audit)
+                commit_case_event(case=locked, evidence=evidence, evidence_blob=blob_row, audit=audit)
             except Exception:
                 if created:
                     blob.unlink(missing_ok=True)
@@ -691,8 +698,9 @@ async def upload_evidence(
     else:
         blob, created = store_blob()
         evidence = evidence_row(blob)
+        blob_row = evidence_blob_row(evidence)
         try:
-            commit_case_event(evidence=evidence, audit=audit)
+            commit_case_event(evidence=evidence, evidence_blob=blob_row, audit=audit)
         except Exception:
             if created:
                 blob.unlink(missing_ok=True)

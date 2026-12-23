@@ -10,7 +10,7 @@ from ..access import assert_case_access as _assert_case_access
 from ..audit import GENESIS, verify_anchors, verify_chain
 from ..auth import get_current_user, require_staff, require_writer
 from ..config import AUDIT_HMAC_KEY
-from ..db import SessionLocal, load_audit_rows, load_chain_anchors, shared_node_cases
+from ..db import SessionLocal, load_audit_rows, load_chain_anchors, load_evidence_blob, shared_node_cases
 from ..models import EvidenceFile
 from ..net import client_ip as resolve_client_ip
 from ..store import add_audit
@@ -170,7 +170,8 @@ def download_evidence(
         filename = row.filename or "evidence"
         file_type = row.file_type or "application/octet-stream"
 
-    if not stored or not Path(stored).is_file():
+    raw = Path(stored).read_bytes() if stored and Path(stored).is_file() else load_evidence_blob(evidence_id)
+    if raw is None:
         add_audit(
             case_id,
             user["email"],
@@ -187,8 +188,6 @@ def download_evidence(
                 "the server restarts or redeploys."
             ),
         )
-
-    raw = Path(stored).read_bytes()
     actual = hashlib.sha256(raw).hexdigest()
     matched = bool(recorded) and hmac.compare_digest(actual, recorded)
     # Every attempt is on the record, refused or not: a failed check is itself a

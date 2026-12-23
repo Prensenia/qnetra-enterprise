@@ -28,7 +28,7 @@ from sqlalchemy.orm import sessionmaker
 
 from .audit import GENESIS, audit_hmac, chain_order
 from .config import APP_ENV, AUDIT_HMAC_KEY, DATABASE_URL
-from .models import ApiKeyRow, AuditLogRow, Base, CaseRow, ChainAnchor, UserRow
+from .models import ApiKeyRow, AuditLogRow, Base, CaseRow, ChainAnchor, EvidenceBlob, UserRow
 from .security import hash_password
 
 BASE_DIR = Path(__file__).resolve().parents[1]  # backend/
@@ -53,6 +53,22 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False
 def lock_evidence_blob(path: Path) -> None:
     """Local WORM stand-in: a stored blob is read-only after its first write."""
     os.chmod(path, stat.S_IREAD | stat.S_IRGRP | stat.S_IROTH)
+
+
+def evidence_db_enabled() -> bool:
+    """True when evidence bytes are also stored in Postgres (EVIDENCE_STORAGE=db).
+
+    Read per call, not at import, so a test or a restart can switch it without
+    rebuilding the module. The default stays disk for local dev and tests.
+    """
+    return os.getenv("EVIDENCE_STORAGE", "disk").strip().lower() == "db"
+
+
+def load_evidence_blob(evidence_id: str) -> bytes | None:
+    """The stored bytes for one evidence row, or None when no DB copy exists."""
+    with SessionLocal() as session:
+        row = session.get(EvidenceBlob, evidence_id)
+        return bytes(row.content) if row is not None else None
 
 
 def alembic_config() -> Config:
@@ -375,7 +391,10 @@ def append_audit_row(session, case_id: str, user_email: str, role: str, action: 
 
 
 def commit_case_event(
-    case: dict[str, Any] | None = None, evidence: Any = None, audit: dict[str, Any] | None = None
+    case: dict[str, Any] | None = None,
+    evidence: Any = None,
+    evidence_blob: Any = None,
+    audit: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     """Write a case change, its evidence row and its audit row in one transaction.
 
@@ -389,6 +408,11 @@ def commit_case_event(
                 upsert(session, CaseRow, {"case_id": case["case_id"], "data": json.dumps(case)}, key="case_id")
             if evidence is not None:
                 session.add(evidence)
+                if evidence_blob is not None:
+                    # Flush the parent row first: the blob row points at its id.
+                    session.flush()
+            if evidence_blob is not None:
+                session.add(evidence_blob)
             if audit is not None:
                 entry = append_audit_row(session, **audit)
             session.commit()
@@ -500,6 +524,8 @@ __all__: Iterable[str] = (
     "next_case_sequence",
     "EVIDENCE_DIR",
     "lock_evidence_blob",
+    "evidence_db_enabled",
+    "load_evidence_blob",
     "Base",
     "commit_case_event",
     "commit_report_event",
