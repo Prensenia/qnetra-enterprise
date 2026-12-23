@@ -274,7 +274,9 @@ export default function CitizenHelpdesk() {
       if (uploadToken) fd.append('upload_token', uploadToken)
       try {
         const stored = await uploadForm(`/api/v1/citizen/cases/${caseId}/evidence`, fd)
-        receiptFiles.push({ id: stored?.id, filename: files[i].name, sha256: stored?.sha256 || digests[i].sha256 })
+        // The API returns server_sha256; keep sha256 only for older responses.
+        const receiptSha = stored?.server_sha256 || stored?.sha256 || ''
+        receiptFiles.push({ id: stored?.id, filename: files[i].name, sha256: receiptSha })
       } catch (uploadErr) {
         // 400 TAMPER_DETECTED is the only case that is a tamper claim; every
         // other status is reported as itself.

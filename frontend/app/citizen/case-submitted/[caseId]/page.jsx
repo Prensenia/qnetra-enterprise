@@ -11,7 +11,7 @@ export default function CaseSubmitted() {
   // Digest of the file the helpdesk uploaded for this case, as the server
   // recorded it. There is no case-metadata hash any more: a receipt that certifies
   // something other than the file is not evidence.
-  const [fileReceipt, setFileReceipt] = useState(/** @type {{ sha256: string, filename?: string } | null} */ (null))
+  const [fileReceipt, setFileReceipt] = useState(/** @type {{ id?: string, sha256: string, filename?: string } | null} */ (null))
   const [ts, setTs] = useState('')
   const [lang, setLang] = useState('en')
   const [record, setRecord] = useState(/** @type {{ victim_bank?: string, complainant?: { bank?: string }, created_at_ist?: string, created_at?: string } | null} */ (null))
@@ -50,7 +50,7 @@ export default function CaseSubmitted() {
   const bankInfo = lookupBank(record?.victim_bank || record?.complainant?.bank)
 
   function downloadReceipt() {
-    const text = `Q-Netra Victim Acknowledgement Receipt\nCase ID: ${caseId}\nUploaded file SHA-256: ${fileReceipt?.sha256 || 'no file attached'}\nIST Timestamp: ${ts}\n${bankInfo ? `Bank Fraud Desk: ${bankInfo.name} ${bankInfo.numbers.join(' / ')}\n` : ''}National Helpline: 1930\nStatutory Reference: Section 94 BNSS 2023\n`
+    const text = `Q-Netra Victim Acknowledgement Receipt\nCase ID: ${caseId}\nEvidence ID: ${fileReceipt?.id || 'not recorded'}\nUploaded file SHA-256: ${fileReceipt?.sha256 || 'no file attached'}\nIST Timestamp: ${ts}\n${bankInfo ? `Bank Fraud Desk: ${bankInfo.name} ${bankInfo.numbers.join(' / ')}\n` : ''}National Helpline: 1930\nStatutory Reference: Section 94 BNSS 2023\n`
     const blob = new Blob([text], { type: 'text/plain' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
@@ -73,6 +73,7 @@ export default function CaseSubmitted() {
         <div className="text-sm mt-1">Uploaded file SHA-256: {fileReceipt
           ? <span className="font-mono text-emerald-300 break-all">{fileReceipt.sha256}</span>
           : <span className="text-amber-300">no file attached</span>}</div>
+        {fileReceipt?.id && <div className="text-sm mt-1">Evidence ID: <span className="font-mono break-all">{fileReceipt.id}</span></div>}
         {fileReceipt?.filename && <div className="text-sm mt-1">Attached file: <span className="font-mono break-all">{fileReceipt.filename}</span></div>}
         <div className="text-sm mt-1">{t(lang, 'istTs')}: {ts || '—'}</div>
         <div className="text-sm mt-1">{t(lang, 'unit')}: {t(lang, 'unitName')}</div>

@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import CitizenHelpdesk from '../../app/citizen/helpdesk/page'
-import { createCitizenCase } from '../mocks/api.js'
+import { createCitizenCase, uploadForm } from '../mocks/api.js'
 import { clearBrowserStorage, renderPage, signInAs } from './helpers.js'
 
 vi.mock('../../lib/api', async () => await import('../mocks/api.js'))
+vi.mock('../../hooks/useFileIngest', () => ({ computeSha256Hex: vi.fn(async () => 'b'.repeat(64)) }))
 
 // The citizen helpdesk renders its three steps, validates input and reports submit failures.
 describe('citizen helpdesk page', () => {
@@ -29,6 +30,35 @@ describe('citizen helpdesk page', () => {
     renderPage(<CitizenHelpdesk />)
     fireEvent.click(screen.getByRole('button', { name: 'Next' }))
     expect(screen.getByText('Describe what happened.')).toBeTruthy()
+  })
+
+  // The stored receipt keeps the server digest and evidence id from the upload response.
+  it('stores the server digest and evidence id from the upload receipt', async () => {
+    signInAs('Citizen', 'victim@test.in')
+    const serverSha = 'a'.repeat(64)
+    createCitizenCase.mockResolvedValue({ case_id: 'CYB-TEST', demo: false, upload_token: 'up-token', receipt_token: 'rec-token' })
+    uploadForm.mockResolvedValue({ id: 'ev-123', status: 'ok', server_sha256: serverSha, filename: 'statement.csv', size_bytes: 5 })
+    const { container } = renderPage(<CitizenHelpdesk />)
+    fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Test Citizen' } })
+    fireEvent.change(screen.getByLabelText('Mobile number'), { target: { value: '9876543210' } })
+    fireEvent.change(screen.getByLabelText('City'), { target: { value: 'Chandigarh' } })
+    fireEvent.change(screen.getByLabelText('Brief Narrative'), { target: { value: 'Lost money on a fake UPI link.' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    fireEvent.change(screen.getByLabelText('Victim Bank'), { target: { value: 'HDFC Bank' } })
+    fireEvent.change(screen.getByLabelText('Amount Lost (INR)'), { target: { value: '5000' } })
+    fireEvent.change(screen.getByLabelText('12-Digit UTR / RRN Number'), { target: { value: '432918475612' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    const input = /** @type {HTMLInputElement} */ (container.querySelector('input[aria-label="Attach evidence files"]'))
+    const file = new File(['hello'], 'statement.csv', { type: 'text/csv' })
+    fireEvent.change(input, { target: { files: [file] } })
+    await screen.findByText(/statement\.csv/)
+    fireEvent.click(await screen.findByRole('button', { name: 'Submit Complaint' }))
+    await waitFor(() => expect(uploadForm).toHaveBeenCalled())
+    await waitFor(() => {
+      const saved = JSON.parse(sessionStorage.getItem('qnetra_receipt_CYB-TEST') || 'null')
+      expect(saved?.sha256).toBe(serverSha)
+      expect(saved?.id).toBe('ev-123')
+    })
   })
 
   // A failed filing shows the complaint error banner on the review step.
