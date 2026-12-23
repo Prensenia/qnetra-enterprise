@@ -77,6 +77,7 @@ Prefixes come from the routers in `backend/app/routers/`. All private routes nee
 | `GET /api/risk/{wallet_id}` | `forensics.py` | staff | deterministic risk score and reasons |
 | `POST /api/dilution/calculate` | `forensics.py` | staff | proportional dilution over hops |
 | `GET /api/v1/onchain/enrich/{address}` | `onchain.py` | staff | on-chain lookup; "unavailable" without a key |
+| `GET /api/v1/onchain/address/{address}/transfers` | `onchain.py` | staff | normalized transfers; Ethplorer public (ETH) and TronGrid public with Tronscan backup (TRON) work without a key; Bitquery needs a key |
 | `POST /api/v1/analyze/{case_id}` | `analyze.py` | staff | case analysis |
 | `POST /api/v1/officer/ai-agent/{case_id}` | `officer.py` | staff | officer co-pilot |
 | `GET /api/v1/vasp/directory` | `vasp.py` | staff | VASP list |

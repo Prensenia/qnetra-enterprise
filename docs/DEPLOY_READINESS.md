@@ -36,13 +36,13 @@ Set these on Render (or in `.env` for local work). Never commit values.
 | `LLM_ENABLED` | Keep `false` (the default). Model calls are off. No local model. |
 | `SEED_ADMIN_EMAIL`, `SEED_DEMO_USERS` | Demo account seeding. Demo logins currently return 200. |
 
-Optional, for BYOK chain address lookups. A key can also be saved in the UI (`/officer/settings/api-keys`), where it is encrypted in the database and shown only masked. With no key, lookup is off. **These onchain keys are not set on Render at present:** `ETHERSCAN_API_KEY`, `TRONGRID_API_KEY`, `BITQUERY_API_KEY`, `BITQUERY_URL`.
+Optional, for BYOK chain address lookups. A key can also be saved in the UI (`/officer/settings/api-keys`), where it is encrypted in the database and shown only masked. **Keyless lookups work without any key:** Ethereum uses Ethplorer public (`apiKey=freekey`), TRON uses TronGrid public with one Tronscan public backup call on a 429 or 5xx. Bitquery stays key-only. Each adapter waits at least 1 second between its own calls and does not retry in a loop; an HTTP 429 returns `error: "rate_limited"` with an `HTTP 429` detail. A saved or env key overrides the public source (`key_source` is `env` or `stored`; public results show `key_source: "public"`). **These onchain keys are not set on Render at present:** `ETHERSCAN_API_KEY`, `TRONGRID_API_KEY`, `BITQUERY_API_KEY`, `BITQUERY_URL`.
 
 | Variable | Purpose |
 |---|---|
-| `ETHERSCAN_API_KEY` | Ethereum address token transfers. |
-| `TRONGRID_API_KEY` | TRON / TRC-20 address transfers. |
-| `BITQUERY_API_KEY` | Multi-chain transfer queries. |
+| `ETHERSCAN_API_KEY` | Ethereum address token transfers. When absent, Ethplorer public is used. |
+| `TRONGRID_API_KEY` | TRON / TRC-20 address transfers. When absent, TronGrid public is used with Tronscan public backup. |
+| `BITQUERY_API_KEY` | Multi-chain transfer queries. No key means `no_key`; there is no public fallback. |
 | `BITQUERY_URL` | Optional Bitquery endpoint override. |
 
 ## Required frontend environment variable
@@ -64,7 +64,7 @@ The latest migration is `0016_evidence_blobs` (table `evidence_blobs`). Never ed
 
 ## Live Render environment (checked 2026-12-23)
 
-These variables are set on the live Render backend: `APP_ENV`, `AUDIT_HMAC_KEY`, `CORS_ORIGINS`, `CREDENTIAL_ENCRYPTION_KEY`, `DATABASE_URL`, `EVIDENCE_DIR`, `JWT_SECRET_KEY`, `WEB_CONCURRENCY`. These onchain provider variables are **not** set on Render: `ETHERSCAN_API_KEY`, `TRONGRID_API_KEY`, `BITQUERY_API_KEY`, `BITQUERY_URL`. `EVIDENCE_STORAGE` is not set yet; set it to `db` on Render to turn on Postgres evidence storage (this needs a manual Render deploy after the migration `0016_evidence_blobs` ships).
+These variables are set on the live Render backend: `APP_ENV`, `AUDIT_HMAC_KEY`, `CORS_ORIGINS`, `CREDENTIAL_ENCRYPTION_KEY`, `DATABASE_URL`, `EVIDENCE_DIR`, `JWT_SECRET_KEY`, `WEB_CONCURRENCY`. These onchain provider variables are **not** set on Render: `ETHERSCAN_API_KEY`, `TRONGRID_API_KEY`, `BITQUERY_API_KEY`, `BITQUERY_URL`. Onchain lookups still return live data on Render through Ethplorer public (Ethereum) and TronGrid public (TRON). `EVIDENCE_STORAGE` is not set yet; set it to `db` on Render to turn on Postgres evidence storage (this needs a manual Render deploy after the migration `0016_evidence_blobs` ships).
 
 ## Deploy state (2026-12-16)
 

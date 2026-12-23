@@ -368,7 +368,14 @@ Changes from the VibeBreaker re-check were applied in `backend/` and `frontend/`
   `CORS_ORIGINS`, `CREDENTIAL_ENCRYPTION_KEY`, `DATABASE_URL`, `EVIDENCE_DIR`,
   `JWT_SECRET_KEY`, `WEB_CONCURRENCY`.
 * Onchain provider variables currently **not** set on Render: `ETHERSCAN_API_KEY`,
-  `TRONGRID_API_KEY`, `BITQUERY_API_KEY`, `BITQUERY_URL`.
+  `TRONGRID_API_KEY`, `BITQUERY_API_KEY`, `BITQUERY_URL`. Onchain address lookup
+  works without any key: Ethereum uses Ethplorer public (`apiKey=freekey`, native
+  plus token history), TRON uses TronGrid public with one Tronscan public backup
+  call on a 429 or 5xx. Bitquery stays key-only (`no_key`). A saved or env key
+  overrides the public source. Rate limits: at least 1 second between an
+  adapter's own calls, no retry loop; HTTP 429 returns `error: "rate_limited"`.
+  Responses carry a truthful `provider` and `key_source` (`public`, `env`,
+  `stored`, or `none`).
 * `EVIDENCE_STORAGE` is not set on Render yet. Set it to `db` and run a manual
   Render deploy after this commit is live so the new upload path and migration
   take effect.
