@@ -32,6 +32,11 @@ jobs:
       APP_ENV: development
       JWT_SECRET_KEY: ci-only-secret-not-used-outside-ci
       AUDIT_HMAC_KEY: ci-only-audit-key-not-used-outside-ci
+      # Seed passwords for the throwaway CI database, so the DB-backed tests run
+      # instead of skipping on the login fixture.
+      SEED_ADMIN_PASSWORD: Admin@123
+      SEED_AUDITOR_PASSWORD: Auditor@123
+      SEED_CITIZEN_PASSWORD: Citizen@123
     defaults:
       run:
         working-directory: backend
