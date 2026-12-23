@@ -11,8 +11,8 @@ const DEMO_ACCOUNTS = {
 }
 
 // The demo login waits at most this long for the API so a hung server cannot
-// hold the request open.
-const DEMO_LOGIN_TIMEOUT_MS = 10000
+// hold the request open. A free-tier cold start can take about 50 seconds.
+const DEMO_LOGIN_TIMEOUT_MS = 90000
 
 // N-02: this route hands out a staff token to an anonymous caller, so it is off
 // in production unless an operator turns explicit demo mode on. It is also rate

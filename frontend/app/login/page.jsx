@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { api, demoLogin, isBackendUnreachable } from '../../lib/api'
+import { api, demoLogin, isBackendUnreachable, LOGIN_TIMEOUT_MS } from '../../lib/api'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { sessionSet } from '../../lib/session'
@@ -26,6 +26,7 @@ export default function LoginPage() {
   const [regEmail, setRegEmail] = useState('')
   const [regPassword, setRegPassword] = useState('')
   const [pending, setPending] = useState(false)
+  const [waking, setWaking] = useState(false)
 
   // Both dialogs close on Escape as well as their Close button, and the page
   // behind them stops scrolling.
@@ -70,12 +71,12 @@ export default function LoginPage() {
   /** @param {string} body */
   async function attemptLogin(body) {
     try {
-      // No short timeout: a Fly.io cold start is slow but alive, and treating it
-      // as unreachable used to mint a fake session that failed every later call.
-      return await api('/api/auth/login', { method: 'POST', body })
+      // No short timeout: a Render free-tier cold start is slow but alive, and
+      // aborting it at the default budget showed it as unreachable.
+      return await api('/api/auth/login', { method: 'POST', body, timeoutMs: LOGIN_TIMEOUT_MS })
     } catch (err) {
       if (isBackendUnreachable(err)) throw err
-      return api('/api/v1/auth/login', { method: 'POST', body })
+      return api('/api/v1/auth/login', { method: 'POST', body, timeoutMs: LOGIN_TIMEOUT_MS })
     }
   }
 
@@ -84,6 +85,8 @@ export default function LoginPage() {
     e.preventDefault()
     if (pending) return
     setPending(true)
+    // A cold start can hold the request for up to a minute; say so after 4s.
+    const wakeTimer = setTimeout(() => setWaking(true), 4000)
     try {
       const res = await attemptLogin(JSON.stringify({ email, password }))
       sessionSet('qnetra_token', res.access_token)
@@ -103,6 +106,8 @@ export default function LoginPage() {
       }
       toast.error('Login failed — check the email and password')
     } finally {
+      clearTimeout(wakeTimer)
+      setWaking(false)
       setPending(false)
     }
   }
@@ -117,7 +122,7 @@ export default function LoginPage() {
       return
     }
     try {
-      const res = await api('/api/v1/auth/register', { method: 'POST', body: JSON.stringify({ name, email: regEmail, password: regPassword, role: 'Citizen', badge, agency, city, mobile }) })
+      const res = await api('/api/v1/auth/register', { method: 'POST', body: JSON.stringify({ name, email: regEmail, password: regPassword, role: 'Citizen', badge, agency, city, mobile }), timeoutMs: LOGIN_TIMEOUT_MS })
       sessionSet('qnetra_token', res.access_token)
       sessionSet('qnetra_role', res.role)
       sessionSet('qnetra_user_email', res.email)
@@ -183,8 +188,9 @@ export default function LoginPage() {
               </div>
               <input className="w-full bg-obsidian border border-edge rounded px-3 py-2" type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Password" />
               <button className="w-full px-3 py-2 bg-cyan text-black rounded font-semibold disabled:opacity-70" type="submit" disabled={pending} aria-busy={pending}>
-                {pending ? 'Signing in…' : 'Sign In'}
+                {waking ? 'Server is waking up…' : pending ? 'Signing in…' : 'Sign In'}
               </button>
+              {waking && <p className="text-xs text-slate-400">The server is starting after a quiet period. This can take about a minute.</p>}
             </form>
           ) : (
             <form onSubmit={register} className="space-y-3">

@@ -16,6 +16,9 @@ function requireApi() {
 // substituted demo data, so the budgets are explicit.
 const DEFAULT_TIMEOUT_MS = 10000
 const LONG_TIMEOUT_MS = 30000
+// A free-tier backend cold start can take about 50 seconds, so sign-in waits
+// longer than the default budget instead of aborting as unreachable.
+export const LOGIN_TIMEOUT_MS = 90000
 
 const getToken = () => (typeof window !== 'undefined' ? sessionGet('qnetra_token') : null)
 

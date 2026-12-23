@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import LoginPage from '../../app/login/page'
 import { api, demoLogin } from '../mocks/api.js'
 import { router } from '../mocks/navigation.js'
@@ -45,6 +45,58 @@ describe('login page', () => {
     fireEvent.click(submit[submit.length - 1])
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Login failed — check the email and password'))
     expect(router.push).not.toHaveBeenCalled()
+  })
+
+  // A cold backend answers after it wakes: sign-in passes the long timeout and
+  // a slow response still signs in instead of taking the unreachable path.
+  it('signs in after a slow response with the long login timeout', async () => {
+    /** @type {(res: unknown) => void} */
+    let resolve = () => {}
+    api.mockReturnValue(new Promise(r => { resolve = r }))
+    renderPage(<LoginPage />)
+    fireEvent.change(screen.getByPlaceholderText('Email'), { target: { value: 'citizen@test.in' } })
+    fireEvent.change(screen.getByPlaceholderText('Password'), { target: { value: 'secret123' } })
+    const submit = screen.getAllByRole('button', { name: 'Sign In' })
+    fireEvent.click(submit[submit.length - 1])
+    expect(api).toHaveBeenCalledWith('/api/auth/login', expect.objectContaining({ method: 'POST', timeoutMs: 90000 }))
+    resolve({ access_token: 't', role: 'Citizen', email: 'citizen@test.in', name: 'Citizen' })
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith('/citizen/helpdesk'))
+    expect(api).toHaveBeenCalledTimes(1)
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  // A wait longer than 4 seconds shows the waking hint under the button.
+  it('shows a waking-up hint when sign-in takes longer than 4 seconds', async () => {
+    vi.useFakeTimers()
+    try {
+      /** @type {(res: unknown) => void} */
+      let resolve = () => {}
+      api.mockReturnValue(new Promise(r => { resolve = r }))
+      renderPage(<LoginPage />)
+      fireEvent.change(screen.getByPlaceholderText('Email'), { target: { value: 'citizen@test.in' } })
+      fireEvent.change(screen.getByPlaceholderText('Password'), { target: { value: 'secret123' } })
+      const submit = screen.getAllByRole('button', { name: 'Sign In' })
+      fireEvent.click(submit[submit.length - 1])
+      expect(screen.queryByRole('button', { name: 'Server is waking up…' })).toBeNull()
+      await act(async () => { vi.advanceTimersByTime(4000) })
+      expect(screen.getByRole('button', { name: 'Server is waking up…' })).toBeTruthy()
+      expect(screen.getByText(/server is starting after a quiet period/i)).toBeTruthy()
+      await act(async () => { resolve({ access_token: 't', role: 'Citizen', email: 'citizen@test.in', name: 'Citizen' }) })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // Registration hits the same cold start, so it passes the same long timeout.
+  it('uses the long timeout for registration', async () => {
+    api.mockResolvedValue({ access_token: 't', role: 'Citizen', email: 'new@test.in' })
+    renderPage(<LoginPage />)
+    fireEvent.click(screen.getByRole('button', { name: 'Create New Account' }))
+    fireEvent.change(screen.getByPlaceholderText('Name'), { target: { value: 'New Citizen' } })
+    fireEvent.change(screen.getByPlaceholderText('Email'), { target: { value: 'new@test.in' } })
+    fireEvent.change(screen.getByPlaceholderText('Password'), { target: { value: 'secret123' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create Account' }))
+    await waitFor(() => expect(api).toHaveBeenCalledWith('/api/v1/auth/register', expect.objectContaining({ method: 'POST', timeoutMs: 90000 })))
   })
 
   // Demo access signs in through the server route, never a local password.

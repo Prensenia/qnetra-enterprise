@@ -1,6 +1,7 @@
 import { vi } from 'vitest'
 
 /** Mocked API client functions shared by page tests. */
+export const LOGIN_TIMEOUT_MS = 90000
 export const api = vi.fn()
 export const fetchWalletHops = vi.fn()
 export const fetchWalletRisk = vi.fn()
