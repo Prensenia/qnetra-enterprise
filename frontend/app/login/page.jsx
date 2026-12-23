@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { api, demoLogin, isBackendUnreachable, LOGIN_TIMEOUT_MS } from '../../lib/api'
+import { api, demoLogin, demoLoginEnabled, isBackendUnreachable, LOGIN_TIMEOUT_MS } from '../../lib/api'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { sessionSet } from '../../lib/session'
@@ -27,6 +27,15 @@ export default function LoginPage() {
   const [regPassword, setRegPassword] = useState('')
   const [pending, setPending] = useState(false)
   const [waking, setWaking] = useState(false)
+  // Demo buttons show only when the server says demo sign-in is on; until the
+  // answer arrives the block stays hidden so no dead control is on screen.
+  const [demoEnabled, setDemoEnabled] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    demoLoginEnabled().then(enabled => { if (!cancelled) setDemoEnabled(enabled) })
+    return () => { cancelled = true }
+  }, [])
 
   // Both dialogs close on Escape as well as their Close button, and the page
   // behind them stops scrolling.
@@ -170,15 +179,17 @@ export default function LoginPage() {
             <button onClick={() => setMode('register')} className={`px-3 py-1 rounded text-sm ${mode==='register' ? 'bg-cyan text-black' : 'border border-edge'}`}>Create New Account</button>
           </div>
 
-          {/* Demo accounts: always visible, so no portal card has to be found first. */}
-          <div className="mb-4">
-            <div className="text-xs uppercase tracking-widest text-slate-400 mb-1">Demo access — signs in through the server</div>
-            <div className="flex gap-2 flex-wrap">
-              <button onClick={demoCitizen} className="px-3 py-2 rounded text-sm border border-emerald-500/70 text-emerald-300 hover:bg-emerald-950/60">Demo: Citizen (Victim)</button>
-              <button onClick={demoOfficer} className="px-3 py-2 rounded text-sm border border-cyan/60 text-cyan hover:bg-cyan/10">Demo: Lead Investigator</button>
-              <button onClick={demoAuditor} className="px-3 py-2 rounded text-sm border border-slate-500 text-slate-300 hover:border-cyan hover:text-cyan">Demo: Compliance Auditor</button>
+          {/* Demo accounts show only on a deployment where the server allows them. */}
+          {demoEnabled && (
+            <div className="mb-4">
+              <div className="text-xs uppercase tracking-widest text-slate-400 mb-1">Demo access — signs in through the server</div>
+              <div className="flex gap-2 flex-wrap">
+                <button onClick={demoCitizen} className="px-3 py-2 rounded text-sm border border-emerald-500/70 text-emerald-300 hover:bg-emerald-950/60">Demo: Citizen (Victim)</button>
+                <button onClick={demoOfficer} className="px-3 py-2 rounded text-sm border border-cyan/60 text-cyan hover:bg-cyan/10">Demo: Lead Investigator</button>
+                <button onClick={demoAuditor} className="px-3 py-2 rounded text-sm border border-slate-500 text-slate-300 hover:border-cyan hover:text-cyan">Demo: Compliance Auditor</button>
+              </div>
             </div>
-          </div>
+          )}
 
           {mode === 'login' ? (
             <form onSubmit={login} className="space-y-3">

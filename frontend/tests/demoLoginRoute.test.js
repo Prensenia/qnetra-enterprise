@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { POST } from '../app/api/demo-login/route'
+import { GET, POST } from '../app/api/demo-login/route'
 
 // Exercise the demo-login route handler with a stubbed fetch and environment.
 /** Build a demo-login request for the route tests.
@@ -76,6 +76,24 @@ describe('demo-login route', () => {
     vi.stubGlobal('fetch', okFetch())
     const res = await POST(request('admin@cybernautics.in'))
     expect(res.status).toBe(200)
+  })
+
+  // The login page asks first, so it hides demo buttons in production.
+  it('reports disabled in production when demo mode is not enabled', async () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.stubEnv('DEMO_LOGIN_ENABLED', '')
+    const res = GET()
+    expect(res.status).toBe(200)
+    expect((await res.json()).enabled).toBe(false)
+  })
+
+  // A sandbox deployment reports enabled so the login page can show the block.
+  it('reports enabled when DEMO_LOGIN_ENABLED is set', async () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.stubEnv('DEMO_LOGIN_ENABLED', '1')
+    const res = GET()
+    expect(res.status).toBe(200)
+    expect((await res.json()).enabled).toBe(true)
   })
 
   // N-02: repeated demo calls from one address are rate limited.

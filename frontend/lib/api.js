@@ -83,6 +83,9 @@ async function tryFetch(path, options) {
     return data
   } catch (e) {
     clearTimeout(id)
+    // A real call that could not reach the server is the only reason the shell
+    // may show the sandbox label on a live deployment.
+    if (isBackendUnreachable(e) && typeof window !== 'undefined') window.dispatchEvent(new Event('qnetra:backend-unreachable'))
     throw e
   }
 }
@@ -167,6 +170,20 @@ export async function downloadEvidence(caseId, evidenceId) {
     return res.blob()
   } finally {
     clearTimeout(timer)
+  }
+}
+
+// Ask the server whether demo sign-in is on; any failure means off, so a login
+// page never shows buttons that are sure to return 403.
+/** @returns {Promise<boolean>} */
+export async function demoLoginEnabled() {
+  try {
+    const res = await fetch('/api/demo-login', { method: 'GET' })
+    if (!res.ok) return false
+    const data = await res.json()
+    return Boolean(data && data.enabled)
+  } catch {
+    return false
   }
 }
 

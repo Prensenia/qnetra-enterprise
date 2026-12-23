@@ -59,6 +59,12 @@ function passwordFor(email) {
   return ''
 }
 
+/** Say whether demo sign-in is on, so the login page hides controls that would fail.
+ * @returns {Response} */
+export function GET() {
+  return NextResponse.json({ enabled: demoLoginAllowed() })
+}
+
 /** Demo sign-in handler: reads the server-side password and posts to the API with a bounded timeout.
  * @param {Request} request */
 export async function POST(request) {

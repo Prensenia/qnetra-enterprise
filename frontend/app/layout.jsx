@@ -7,6 +7,7 @@ import { DemoModeProvider } from '../context/DemoModeContext'
 export const metadata = {
   title: 'Q-Netra — Fiat-to-Crypto Fund-Flow Tracing, Exhibit Custody & Dossier Suite',
   description: 'Cybercrime & Financial Forensics Suite',
+  icons: { icon: '/icon.svg', shortcut: '/favicon.ico' },
 }
 
 /** @param {{ children: import('react').ReactNode }} props */

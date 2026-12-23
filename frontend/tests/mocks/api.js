@@ -10,6 +10,7 @@ export const correlateP2P = vi.fn()
 export const exportBsaPdf = vi.fn()
 export const downloadEvidence = vi.fn()
 export const demoLogin = vi.fn()
+export const demoLoginEnabled = vi.fn(() => Promise.resolve(false))
 export const fetchCaseAuditTrail = vi.fn()
 export const uploadForm = vi.fn()
 export const fetchCitizenCase = vi.fn()
@@ -38,6 +39,7 @@ export function resetApiMocks() {
     exportBsaPdf,
     downloadEvidence,
     demoLogin,
+    demoLoginEnabled,
     fetchCaseAuditTrail,
     uploadForm,
     fetchCitizenCase,

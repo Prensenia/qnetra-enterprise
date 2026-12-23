@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import LoginPage from '../../app/login/page'
-import { api, demoLogin } from '../mocks/api.js'
+import { DemoModeProvider } from '../../context/DemoModeContext'
+import DemoOverlay from '../../components/DemoOverlay'
+import { api, demoLogin, demoLoginEnabled } from '../mocks/api.js'
 import { router } from '../mocks/navigation.js'
 import { toast } from '../mocks/toast.js'
 import { renderPage } from './helpers.js'
@@ -10,14 +12,36 @@ vi.mock('../../lib/api', async () => await import('../mocks/api.js'))
 
 // Login page renders the auth card and sends the user to the right portal.
 describe('login page', () => {
-  // The page shows its heading, sign-in controls and server demo buttons.
-  it('renders the sign-in form and demo access buttons', () => {
+  // The page shows its heading and sign-in controls; demo buttons wait for the server.
+  it('renders the sign-in form and hides demo buttons until enabled', async () => {
+    demoLoginEnabled.mockResolvedValue(false)
     renderPage(<LoginPage />)
     expect(screen.getByRole('heading', { name: /Fiat-to-Crypto Fund-Flow Tracing/ })).toBeTruthy()
     expect(screen.getByPlaceholderText('Email')).toBeTruthy()
     expect(screen.getByPlaceholderText('Password')).toBeTruthy()
     expect(screen.getAllByRole('button', { name: 'Sign In' }).length).toBeGreaterThan(0)
-    expect(screen.getByRole('button', { name: 'Demo: Citizen (Victim)' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Demo: Citizen (Victim)' })).toBeNull()
+    await waitFor(() => expect(demoLoginEnabled).toHaveBeenCalled())
+    expect(screen.queryByRole('button', { name: 'Demo: Citizen (Victim)' })).toBeNull()
+  })
+
+  // A deployment with demo sign-in on still shows the demo block.
+  it('shows the demo block when the server says it is enabled', async () => {
+    demoLoginEnabled.mockResolvedValue(true)
+    renderPage(<LoginPage />)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Demo: Citizen (Victim)' })).toBeTruthy())
+  })
+
+  // The sandbox chip stays off on a live login page and shows only for a sandbox.
+  it('shows the sandbox chip on login only when the deployment is a sandbox', async () => {
+    demoLoginEnabled.mockResolvedValue(false)
+    const live = renderPage(<DemoModeProvider><LoginPage /><DemoOverlay /></DemoModeProvider>)
+    await waitFor(() => expect(demoLoginEnabled).toHaveBeenCalled())
+    expect(screen.queryByText('SANDBOX DATASET')).toBeNull()
+    live.unmount()
+    demoLoginEnabled.mockResolvedValue(true)
+    renderPage(<DemoModeProvider><LoginPage /><DemoOverlay /></DemoModeProvider>)
+    await waitFor(() => expect(screen.getByText('SANDBOX DATASET')).toBeTruthy())
   })
 
   // While the request is open the submit button shows progress, then the router moves.
@@ -101,9 +125,10 @@ describe('login page', () => {
 
   // Demo access signs in through the server route, never a local password.
   it('uses the server demo login and routes a citizen to the helpdesk', async () => {
+    demoLoginEnabled.mockResolvedValue(true)
     demoLogin.mockResolvedValue({ access_token: 't', role: 'Citizen', email: 'victim.demo@citizen.in', name: 'Citizen' })
     renderPage(<LoginPage />)
-    fireEvent.click(screen.getByRole('button', { name: 'Demo: Citizen (Victim)' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Demo: Citizen (Victim)' }))
     await waitFor(() => expect(demoLogin).toHaveBeenCalledWith('victim.demo@citizen.in'))
     await waitFor(() => expect(router.push).toHaveBeenCalledWith('/citizen/helpdesk'))
   })
