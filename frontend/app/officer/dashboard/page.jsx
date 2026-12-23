@@ -184,12 +184,12 @@ export default function OfficerDashboard() {
         <CompliancePill
           title="BSA 2023 Sec 63(4)"
           detail="Recomputable prev_hash SHA-256 ledger + Part A/B dossier"
-          href="/officer/investigate/CYB-2026-089"
+          href={queue[0]?.case_id ? `/officer/investigate/${queue[0].case_id}` : undefined}
         />
         <CompliancePill
           title="BNSS Sec 94 / 107 / 106"
           detail="Automated lien notice & proportional restoration routing"
-          href="/officer/cases/CYB-2026-089/dispatch"
+          href={queue[0]?.case_id ? `/officer/cases/${queue[0].case_id}/dispatch` : undefined}
         />
         <CompliancePill
           title="RBAC Enforcement"

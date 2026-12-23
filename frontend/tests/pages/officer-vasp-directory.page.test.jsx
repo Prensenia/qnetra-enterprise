@@ -6,7 +6,7 @@ import { renderPage } from './helpers.js'
 
 vi.mock('../../lib/api', async () => await import('../mocks/api.js'))
 
-// The directory shows server entries, an empty message, and the bundled fallback alert.
+// The directory shows server entries, an empty message, and an error with Retry.
 describe('officer vasp-directory page', () => {
   // The initial state is loading.
   it('renders the loading state', () => {
@@ -34,10 +34,14 @@ describe('officer vasp-directory page', () => {
     await waitFor(() => expect(screen.getByText('The directory returned no exchanges.')).toBeTruthy())
   })
 
-  // An unreachable server shows the bundled-copy alert.
-  it('shows the fallback alert when the server is unreachable', async () => {
-    api.mockRejectedValue(new TypeError('Failed to fetch'))
+  // An unreachable server shows a real error and a Retry, not a bundled copy.
+  it('shows an error with Retry when the server is unreachable', async () => {
+    api.mockRejectedValueOnce(new TypeError('Failed to fetch'))
     renderPage(<VaspDirectoryPage />)
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('The server did not answer. Showing the bundled copy.'))
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('The server did not answer, so no directory is shown.'))
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy()
+    api.mockResolvedValueOnce({ vasps: [{ name: 'CoinDCX', risk_tier: 'LOW', fiu_registered: true, re_id: 'RE-1' }], banks: [] })
+    screen.getByRole('button', { name: 'Retry' }).click()
+    await waitFor(() => expect(screen.getByText('CoinDCX')).toBeTruthy())
   })
 })

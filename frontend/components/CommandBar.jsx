@@ -30,7 +30,6 @@ export default function CommandBar() {
   const router = useRouter()
   const [health, setHealth] = useState(/** @type {HealthStatus | null} */ (null))
   const [engine, setEngine] = useState('Checking...')
-  const [agency, setAgency] = useState('Cyber Cell Unit - Chandigarh')
   const [query, setQuery] = useState('')
   const [lookup, setLookup] = useState(/** @type {LookupResult | null} */ (null))
   const [role, setRole] = useState('Lead Investigator')
@@ -67,7 +66,7 @@ export default function CommandBar() {
     if (!q) return
     if (q.toUpperCase().startsWith('CYB-')) return router.push(`/officer/investigate/${q.toUpperCase()}`)
     // Same scorer the workspace uses, so a repeat lookup of one identifier gets
-    // the same number on stage. Offline it resolves to the seeded score.
+    // the same answer. On a scorer failure the panel says so and shows no score.
     const looksLikeWallet = q.startsWith('0x') || q.startsWith('T')
     setLookup({ id: q, risk: '…', type: looksLikeWallet ? 'CryptoWallet' : 'UPI', status: 'Scoring' })
     try {
@@ -91,12 +90,6 @@ export default function CommandBar() {
         <span className="font-bold text-cyan tracking-wider">Q-NETRA</span>
         <span className="text-xs text-slate-400">Cybernautics</span>
       </div>
-
-      <select value={agency} onChange={e=>setAgency(e.target.value)} className="bg-obsidian border border-edge rounded px-2 py-1 text-xs">
-        <option>Cyber Cell Unit - Chandigarh</option>
-        <option>HDFC-ICICI AML Desk</option>
-        <option>FIU-IND Sandbox</option>
-      </select>
 
       <form onSubmit={search} className="flex-1 max-w-md">
         <div className="relative">
