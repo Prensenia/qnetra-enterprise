@@ -137,6 +137,32 @@ def test_upload_receipt_carries_evidence_id(client):
     assert evidence[0]["uploaded_at"]
 
 
+def test_unverified_creator_reads_lists_and_downloads_own_evidence(client):
+    """An unverified account reads, lists and downloads the case it filed."""
+    from app.db import load_audit_rows
+
+    email = f"owner.{uuid.uuid4().hex[:8]}@qnetra.test"
+    token = _register(client, email)
+    created = _file_case(client, email, token)
+    case_id = created["case_id"]
+    detail = client.get(f"/api/v1/citizen/cases/{case_id}", headers={"Authorization": f"Bearer {token}"})
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["case_id"] == case_id
+    listed = client.get("/api/v1/citizen/cases", headers={"Authorization": f"Bearer {token}"})
+    assert listed.status_code == 200, listed.text
+    assert case_id in {row["case_id"] for row in listed.json()}
+
+    receipt = _upload(client, case_id, token=token)
+    headers = {"Authorization": f"Bearer {token}"}
+    download = client.get(f"/api/v1/cases/{case_id}/evidence/{receipt['id']}/download", headers=headers)
+    assert download.status_code == 200, download.text
+    assert download.content == EVIDENCE
+    rows = [r for r in load_audit_rows() if r["action"] == "EVIDENCE_DOWNLOAD" and receipt["id"] in (r.get("details") or "")]
+    assert rows, "download must write an EVIDENCE_DOWNLOAD audit row"
+    assert rows[-1]["user_email"] == email
+    assert rows[-1]["role"] == "Citizen"
+
+
 def test_other_unverified_citizen_gets_403_on_case_and_evidence(client):
     """A different unverified account stays out of a case it did not create."""
     owner = f"owner.{uuid.uuid4().hex[:8]}@qnetra.test"
@@ -179,3 +205,23 @@ def test_anonymous_filed_case_still_needs_receipt_token(client):
     assert with_token.json()["case_id"] == case_id
 
 
+def test_staff_scope_and_machine_key_on_download_unchanged(client):
+    """The owning unit still downloads; another unit and a machine key still fail."""
+    from app.store import add_api_key
+
+    email = f"staffcase.{uuid.uuid4().hex[:8]}@qnetra.test"
+    token = _register(client, email)
+    case_id = _file_case(client, email, token)["case_id"]
+    receipt = _upload(client, case_id, token=token)
+    owning = _staff_token(client, "Cyber Cell Chandigarh", "own")
+    foreign = _staff_token(client, "FIU-IND Sandbox", "foreign")
+    path = f"/api/v1/cases/{case_id}/evidence/{receipt['id']}/download"
+    own_res = client.get(path, headers={"Authorization": f"Bearer {owning}"})
+    assert own_res.status_code == 200, own_res.text
+    assert own_res.content == EVIDENCE
+    foreign_res = client.get(path, headers={"Authorization": f"Bearer {foreign}"})
+    assert foreign_res.status_code == 403, foreign_res.text
+    assert "another unit" in foreign_res.json()["detail"].lower()
+    key = add_api_key("download test", "Cyber Cell Chandigarh")
+    machine_res = client.get(path, headers={"X-API-Key": key["key"]})
+    assert machine_res.status_code == 401, machine_res.text

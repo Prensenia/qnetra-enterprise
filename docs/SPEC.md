@@ -61,6 +61,7 @@ Prefixes come from the routers in `backend/app/routers/`. All private routes nee
 | `GET /api/v1/cases/{case_id}/graph` | `cases.py` | staff or case owner | nodes and edges of one case |
 | `GET /api/v1/cases/{case_id}/audit` | `cases.py` | staff | audit rows, capped page |
 | `GET /api/v1/cases/{case_id}/audit-trail` | `cases.py` | staff | server chain + evidence rows |
+| `GET /api/v1/cases/{case_id}/evidence/{evidence_id}/download` | `cases.py` | staff (unit scope) or case owner | re-hash check; 409 on mismatch; audits `EVIDENCE_DOWNLOAD` |
 | `GET /api/v1/cases/{case_id}/correlations` | `cases.py` | staff | cross-case links |
 | `POST /api/v1/cases/{case_id}/generate-notice` | `cases.py` | writer | Section 94 notice text |
 | `POST /api/v1/cases/{case_id}/export-pdf` | `cases.py` | writer | case PDF |

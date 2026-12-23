@@ -20,7 +20,16 @@ from ..auth import get_current_user
 from ..config import DEFAULT_INTAKE_UNIT, LLM_ENABLED, MAX_UPLOAD_MB, usdt_inr_rate
 from ..credentials import enabled_provider_key
 from ..onchain import score_from_trace, trace_taint
-from ..db import EVIDENCE_DIR, commit_case_event, evidence_db_enabled, get_case, lock_evidence_blob, next_case_sequence, page_cases
+from ..db import (
+    EVIDENCE_DIR,
+    SessionLocal,
+    commit_case_event,
+    evidence_db_enabled,
+    get_case,
+    lock_evidence_blob,
+    next_case_sequence,
+    page_cases,
+)
 from ..evidence_types import CITIZEN_EVIDENCE_TYPES, type_allowed
 from ..models import EvidenceBlob, EvidenceFile
 from ..net import client_ip as resolve_client_ip
@@ -278,6 +287,22 @@ def _citizen_creator(authorization: Optional[str]) -> Optional[str]:
     if (user.get("role") or "").strip().lower() != "citizen":
         return None
     return (user.get("email") or "").strip().lower() or None
+
+
+def _case_evidence(case_id: str) -> List[Dict[str, Any]]:
+    """Evidence metadata for a readable case, so the owner can download its id."""
+    with SessionLocal() as session:
+        rows = session.query(EvidenceFile).filter(EvidenceFile.case_id == case_id).all()
+        return [
+            {
+                "id": row.id,
+                "filename": row.filename,
+                "sha256": row.server_sha256,
+                "size_bytes": row.size_bytes,
+                "uploaded_at": row.uploaded_at_utc or row.uploaded_at_ist,
+            }
+            for row in rows
+        ]
 
 
 @router.post("/cases", response_model=CitizenCaseCreated)
@@ -560,7 +585,9 @@ def get_citizen_case(
         raise HTTPException(status_code=404, detail="Case not found")
     if not (receipt_token and _token_matches(case, receipt_token)):
         case = assert_case_access(case_id, get_current_user(authorization))
-    return {k: v for k, v in case.items() if k not in HIDDEN_CASE_KEYS}
+    body = {k: v for k, v in case.items() if k not in HIDDEN_CASE_KEYS}
+    body["evidence"] = _case_evidence(case_id)
+    return body
 
 
 @router.post("/cases/{case_id}/evidence", response_model=EvidenceReceipt)

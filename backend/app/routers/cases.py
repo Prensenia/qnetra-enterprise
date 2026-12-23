@@ -152,12 +152,13 @@ def download_evidence(
     case_id: str,
     evidence_id: str,
     request: Request,
-    user=Depends(require_staff),
+    user=Depends(get_current_user),
 ):
     """Serve one stored exhibit only if its bytes still match the captured digest.
 
     A certificate or a court copy must come from bytes that can be re-checked,
-    so a mismatch is a 409 and not a warning.
+    so a mismatch is a 409 and not a warning. Staff follow the unit scope; a
+    citizen is admitted only by the same ownership rule as every other case route.
     """
     _assert_case_access(case_id, user)
     with SessionLocal() as db:
