@@ -290,7 +290,7 @@ export default function ProviderKeysPage() {
         <div>
           <h2 className="text-xl font-bold text-cyan">Blockchain Data Providers (BYOK)</h2>
           <p className="text-xs text-slate-400 mt-1 max-w-2xl">
-            Optional. Address lookup is off until a provider key is saved. A saved key is encrypted in the database; only the mask, source and fingerprint come back.
+            Optional. Ethereum and TRON lookups work with no key through a public source. A saved key overrides the public source and is encrypted in the database; only the mask, source and fingerprint come back. Bitquery needs a key.
           </p>
         </div>
         {role !== null && !canManage && (
@@ -323,7 +323,7 @@ export default function ProviderKeysPage() {
                       {provider.key_fingerprint && <div className="font-mono text-slate-500 break-all">fingerprint {provider.key_fingerprint}</div>}
                     </div>
                   ) : (
-                    <div className="text-slate-400">No key saved. Address lookup for this provider is off.</div>
+                    <div className="text-slate-400">No key saved. Ethereum and TRON use the public source; Bitquery needs a key.</div>
                   )}
 
                   {open ? (
