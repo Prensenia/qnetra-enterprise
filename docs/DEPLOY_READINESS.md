@@ -1,4 +1,4 @@
-# Deploy readiness (2026-12-16)
+# Deploy readiness (2026-12-23)
 
 Current live path: **Render** (backend) + **Vercel** (frontend). The older Fly.io path is optional and is not in use.
 
@@ -14,7 +14,7 @@ Fly.io (`qnetra-api-bom.fly.dev`) is an older optional path. Do not use it for t
 
 ## Known limits of the free Render plan
 
-- **Evidence files are not persistent.** The free plan has no persistent disk. Evidence blobs are stored on local disk at `EVIDENCE_DIR`. They can disappear when the service restarts or redeploys. A database row can then point to an evidence file that no longer exists. The export path must refuse a missing or mismatched file.
+- **Evidence files on disk are not persistent.** The free plan has no persistent disk. Uploads still write a blob to local disk at `EVIDENCE_DIR`, which can disappear when the service restarts or redeploys. To keep the bytes, set `EVIDENCE_STORAGE=db` (and run migration `0016_evidence_blobs`). With that setting, each upload also writes one row to the `evidence_blobs` table in Postgres (Neon/Render DB) in the same transaction as the evidence row. Download and the Section 63 export read the disk blob first and fall back to the Postgres copy. The bytes are always re-hashed and compared with `server_sha256`, exactly as before. With the default (`EVIDENCE_STORAGE` unset or `disk`), only the disk copy is written (local dev and tests). Older disk-only rows with no `evidence_blobs` row keep the same clear 409 message when the disk file is gone. **Neon free plan holds 0.5 GB of storage in total**, so keep uploads small and do not store large media in this table.
 - **Treat all case data as demo data only.** Do not enter real complainant data, real case records or real evidence on the free deployment.
 - The free service sleeps after idle time. The first request after sleep can be slow. The frontend API client has explicit timeouts and shows a retry on a failed call.
 - The free Postgres database expires on **14 Jan 2027**. Upgrade or migrate before then, or the backend loses its database.
@@ -32,10 +32,11 @@ Set these on Render (or in `.env` for local work). Never commit values.
 | `CORS_ORIGINS` | Comma-separated allowed frontend origins. Must include `https://qnetra-enterprise.vercel.app`. |
 | `APP_ENV` | Environment name, for example `production`. |
 | `EVIDENCE_DIR` | Directory for stored evidence blobs. On the free Render plan this is not persistent. |
+| `EVIDENCE_STORAGE` | Set to `db` to also store each evidence blob in Postgres table `evidence_blobs` (migration `0016_evidence_blobs`). Default `disk` for local dev and tests. Requires Neon/Render DB space: the Neon free plan has 0.5 GB in total. |
 | `LLM_ENABLED` | Keep `false` (the default). Model calls are off. No local model. |
 | `SEED_ADMIN_EMAIL`, `SEED_DEMO_USERS` | Demo account seeding. Demo logins currently return 200. |
 
-Optional, for BYOK chain address lookups. A key can also be saved in the UI (`/officer/settings/api-keys`), where it is encrypted in the database and shown only masked. With no key, lookup is off.
+Optional, for BYOK chain address lookups. A key can also be saved in the UI (`/officer/settings/api-keys`), where it is encrypted in the database and shown only masked. With no key, lookup is off. **These onchain keys are not set on Render at present:** `ETHERSCAN_API_KEY`, `TRONGRID_API_KEY`, `BITQUERY_API_KEY`, `BITQUERY_URL`.
 
 | Variable | Purpose |
 |---|---|
@@ -59,7 +60,11 @@ cd backend
 ../.venv/Scripts/python.exe -m alembic upgrade head
 ```
 
-The latest migration is `0009_chain_provider_keys` (table `chain_provider_keys`). Never edit or delete a migration that has run.
+The latest migration is `0016_evidence_blobs` (table `evidence_blobs`). Never edit or delete a migration that has run.
+
+## Live Render environment (checked 2026-12-23)
+
+These variables are set on the live Render backend: `APP_ENV`, `AUDIT_HMAC_KEY`, `CORS_ORIGINS`, `CREDENTIAL_ENCRYPTION_KEY`, `DATABASE_URL`, `EVIDENCE_DIR`, `JWT_SECRET_KEY`, `WEB_CONCURRENCY`. These onchain provider variables are **not** set on Render: `ETHERSCAN_API_KEY`, `TRONGRID_API_KEY`, `BITQUERY_API_KEY`, `BITQUERY_URL`. `EVIDENCE_STORAGE` is not set yet; set it to `db` on Render to turn on Postgres evidence storage (this needs a manual Render deploy after the migration `0016_evidence_blobs` ships).
 
 ## Deploy state (2026-12-16)
 
@@ -84,7 +89,7 @@ The latest migration is `0009_chain_provider_keys` (table `chain_provider_keys`)
 ## Open blockers and follow-ups
 
 1. **Render free Postgres expires on 14 Jan 2027.** Migration to Neon is planned before that date.
-2. **Evidence volume is not persistent on the free plan.** Evidence files can vanish on restart or redeploy. The Section 63 export can then fail for affected cases. Do not use the free deployment as a system of record.
+2. **Evidence volume is not persistent on the free plan.** Evidence files can vanish on restart or redeploy. Set `EVIDENCE_STORAGE=db` on Render so uploads keep a Postgres copy in `evidence_blobs`; without it, a disk-only row still returns 409 after a redeploy. Keep an eye on the Neon free 0.5 GB limit. Do not use the free deployment as a system of record.
 3. **Demo data only.** Do not enter real complainant data or real evidence.
 4. **Render auto-deploy is off.** After each push to `main`, run a manual deploy in Render. The live backend does not update on its own.
 5. **Wave E UI browser check passed on the overhaul build (local, 2026-12-15).** On `http://127.0.0.1:3100` with the overhaul API on `127.0.0.1:8001`: the correlation panel called `POST /api/v1/correlate/p2p` with 200 and showed a 90/100 candidate; the chain key page listed providers (`GET` 200), saved a test key (`PUT` 200, masked only) and removed it (`DELETE` 200); the citizen privacy notice showed on helpdesk step 3. Sample CSV ingest (`POST /api/v1/ingest/batch` 200) followed by `POST /api/report/sec63-pdf` returned a 9,134-byte PDF (200) and the Download PDF link created `CP-CYBER-2026-001_sec63_dossier.pdf`.

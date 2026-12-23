@@ -52,8 +52,8 @@ After this pass the browser is a renderer. It no longer decides truth.
 | case id | Postgres sequence `qnetra_case_seq` | `app/db.py: next_case_sequence` |
 | case writes | one lock per case + one transaction | `app/store.py: locked_case` |
 | audit digest | server only | `app/audit.py: digest` |
-| evidence bytes | content-addressed blob on disk | `app/db.py: EVIDENCE_DIR` |
-| evidence hash | re-computed from the blob at export | `app/routers/reporting.py: verified_evidence` |
+| evidence bytes | content-addressed blob on disk, plus an optional Postgres copy in `evidence_blobs` when `EVIDENCE_STORAGE=db` | `app/db.py: EVIDENCE_DIR`, `app/models.py: EvidenceBlob` |
+| evidence hash | re-computed from the blob at export (disk first, then Postgres) | `app/routers/reporting.py: verified_evidence` |
 | API keys | `sha256(key)` only | `app/store.py: add_api_key` |
 | user identity and role | Postgres row, read per request | `app/auth.py: get_current_user` |
 | client IP | the trusted proxy chain, not the raw header | `app/net.py: client_ip` |
@@ -105,14 +105,20 @@ The chain is rebuilt in a defined order from the row links (`chain_order`), and
    `uploaded_at_utc` (the truthful field; migration `0015_evidence_uploaded_at_utc`
    backfilled it from the stored UTC value), and audits `EVIDENCE_UPLOAD` with
    the real client IP. A failed commit removes a blob this request created.
+   When `EVIDENCE_STORAGE=db`, the same transaction also writes one `evidence_blobs`
+   row (migration `0016_evidence_blobs`) with the evidence id, sha256, size and
+   bytes, so the exhibit survives a redeploy on a host with no persistent disk.
+   The default stays disk-only for local dev and tests. The Neon free plan holds
+   0.5 GB in total, so this table must stay small.
 2. The upload token is stored as a hash with a 24 h expiry and is burned on the
    first successful upload. Startup sweeps `.part` temp files older than an hour.
 3. `POST /api/report/sec63-pdf` (`require_writer`) then:
    * checks the case and its scope — unknown is 404, out-of-scope is 403;
    * verifies the keyed audit chain and the anchors — a failure is 409;
    * loads the `evidence_files` rows — none means 409;
-   * re-hashes each blob from disk and compares it with `server_sha256` — a
-     mismatch means 409 and no document;
+   * re-hashes each blob from disk, or from `evidence_blobs` when the disk file is
+     gone, and compares it with `server_sha256` — a mismatch means 409 and no
+     document. A disk-only row with no DB copy keeps the same clear 409 message;
    * builds the PDF from rows this server holds; no caller-supplied image, hash,
      score or name is trusted. P17-F01 removed the caller PNG / Annexure II
      entirely: the certificate has only server-generated content;
@@ -148,6 +154,11 @@ Rules:
 * Never delete evidence or audit rows. If something is wrong, append a
   correction row that names the earlier row.
 * Never commit `backend/evidence_store/`. It holds victim data.
+
+Migration `0016_evidence_blobs` adds `evidence_blobs` (`evidence_id` primary key
+and foreign key to `evidence_files.id`, `sha256`, `size_bytes`, `content`). It is
+write-once beside its evidence row and read on download and Section 63 export.
+With `EVIDENCE_STORAGE=db`, upload writes the row; without it, nothing changes.
 
 ---
 
@@ -255,7 +266,12 @@ buttons outside it are still 9–11 px; `docs/UI_CHECK.md` lists them.
 * `backend/tests/test_audit_chain.py` — digest fields, order, tamper detection.
 * `backend/tests/test_sec63_route.py` — export from real evidence, 404 for an
   unknown case, 409 for no evidence, 409 when the stored blob was altered.
-* `frontend/tests/` — vitest checks for session and API helpers (`npm test`).
+* `backend/tests/test_evidence_db_storage.py` — upload with `EVIDENCE_STORAGE=db`
+  writes an `evidence_blobs` row, then download and Section 63 export still pass
+  after the disk blob is deleted.
+* `backend/tests/test_client_ip.py` — trusted-proxy X-Forwarded-For handling.
+* `frontend/tests/` — vitest checks for session, API helpers, the trusted-proxy
+  client IP (`tests/net.test.js`), and others (`npm test`).
 
 The backend tests use the real app and the real database. Add a test here when
 you touch the export path or the digest.
@@ -288,11 +304,14 @@ Four items are not fixed. Each reason is in `docs/FIX_PLAN.md` or below.
 
 Free-tier hosting limit: the live demo API runs on Render's free plan, which has
 no persistent disk. Evidence files uploaded to the disk are lost when the service
-restarts or redeploys. The database still keeps the evidence rows and SHA-256
-digests, and the audit chain is not rewritten. A missing blob returns 409 with a
-plain message that says the stored file is missing from the server disk, so the
-app never serves or certifies bytes it cannot verify. For real use, mount a
-persistent volume or an object store (see `docs/DEPLOY.md` section 7).
+restarts or redeploys. Setting `EVIDENCE_STORAGE=db` on Render also stores each
+uploaded blob in the Postgres `evidence_blobs` table, so download and the Section
+63 export read the DB copy after the disk file is gone (still re-hashed against
+`server_sha256`). Without that setting, or for older disk-only rows, a missing
+blob returns 409 with the same plain message that says the stored file is missing
+from the server disk, so the app never serves or certifies bytes it cannot verify.
+The Neon free plan has 0.5 GB of total storage, so large blobs need a paid plan or
+an object store (see `docs/DEPLOY.md` section 7).
 
 Limits that are known and accepted:
 
@@ -336,3 +355,23 @@ Changes from the VibeBreaker re-check were applied in `backend/` and `frontend/`
 * A CSP header is set in `frontend/next.config.js`; `'unsafe-eval'` is added only
   in development, for Next's hot-reload runtime, and stays blocked in production.
 * The unused `passlib[bcrypt]` requirement was removed.
+
+## 11. Live environment and evidence persistence, 2026-12-23
+
+* Evidence storage: migration `0016_evidence_blobs` adds the Postgres
+  `evidence_blobs` table. Set `EVIDENCE_STORAGE=db` to write a DB copy at upload;
+  the default is `disk`. Download and Section 63 export read disk first, then DB,
+  and re-hash the bytes against `server_sha256` in both cases. Old disk-only rows
+  keep the same 409 message when the disk file is missing. Neon free plan limit is
+  0.5 GB in total; keep blobs small.
+* Live Render environment variables currently set: `APP_ENV`, `AUDIT_HMAC_KEY`,
+  `CORS_ORIGINS`, `CREDENTIAL_ENCRYPTION_KEY`, `DATABASE_URL`, `EVIDENCE_DIR`,
+  `JWT_SECRET_KEY`, `WEB_CONCURRENCY`.
+* Onchain provider variables currently **not** set on Render: `ETHERSCAN_API_KEY`,
+  `TRONGRID_API_KEY`, `BITQUERY_API_KEY`, `BITQUERY_URL`.
+* `EVIDENCE_STORAGE` is not set on Render yet. Set it to `db` and run a manual
+  Render deploy after this commit is live so the new upload path and migration
+  take effect.
+* CI now sets throwaway `SEED_ADMIN_PASSWORD`, `SEED_AUDITOR_PASSWORD` and
+  `SEED_CITIZEN_PASSWORD` values so the Postgres-backed route tests run instead
+  of skipping on the login fixture.
