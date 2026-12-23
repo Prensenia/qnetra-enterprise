@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { sessionSet } from '../../lib/session'
 import { Shield, Lock, User } from 'lucide-react'
+import { useDemoMode } from '../../context/DemoModeContext'
 
 export default function LoginPage() {
   const router = useRouter()
@@ -27,15 +28,30 @@ export default function LoginPage() {
   const [regPassword, setRegPassword] = useState('')
   const [pending, setPending] = useState(false)
   const [waking, setWaking] = useState(false)
+  const { setIsDemoMode } = useDemoMode()
+  // LIVE is the default. The switch reveals the demo block on this tab only.
+  const [demoView, setDemoView] = useState(false)
   // Demo buttons show only when the server says demo sign-in is on; until the
   // answer arrives the block stays hidden so no dead control is on screen.
-  const [demoEnabled, setDemoEnabled] = useState(false)
+  const [demoEnabled, setDemoEnabled] = useState(/** @type {boolean | null} */ (null))
 
   useEffect(() => {
     let cancelled = false
     demoLoginEnabled().then(enabled => { if (!cancelled) setDemoEnabled(enabled) })
     return () => { cancelled = true }
   }, [])
+
+  /** Toggle this login page between LIVE and DEMO mode. */
+  function toggleDemoMode() {
+    const next = !demoView
+    setDemoView(next)
+    setIsDemoMode(next)
+    sessionSet('qnetra_demo_mode', next ? '1' : '')
+    if (next) {
+      setDemoEnabled(null)
+      demoLoginEnabled().then(enabled => setDemoEnabled(enabled))
+    }
+  }
 
   // Both dialogs close on Escape as well as their Close button, and the page
   // behind them stops scrolling.
@@ -60,6 +76,7 @@ export default function LoginPage() {
     setPending(true)
     try {
       const res = await demoLogin(demoEmail)
+      sessionSet('qnetra_demo_mode', '1')
       sessionSet('qnetra_token', res.access_token)
       sessionSet('qnetra_role', res.role)
       sessionSet('qnetra_user_email', res.email)
@@ -98,6 +115,7 @@ export default function LoginPage() {
     const wakeTimer = setTimeout(() => setWaking(true), 4000)
     try {
       const res = await attemptLogin(JSON.stringify({ email, password }))
+      sessionSet('qnetra_demo_mode', '')
       sessionSet('qnetra_token', res.access_token)
       sessionSet('qnetra_role', res.role)
       sessionSet('qnetra_user_email', res.email)
@@ -147,8 +165,8 @@ export default function LoginPage() {
   }
 
   function demoCitizen() { handleDemoLogin('victim.demo@citizen.in', 'citizen') }
-  function demoOfficer() { handleDemoLogin('admin@cybernautics.in', 'officer') }
-  function demoAuditor() { handleDemoLogin('auditor@cybernautics.in', 'officer') }
+  function demoOfficer() { handleDemoLogin('demo.officer@demo.qnetra.in', 'officer') }
+  function demoAuditor() { handleDemoLogin('demo.auditor@demo.qnetra.in', 'officer') }
 
   return (
     <div className="min-h-screen bg-obsidian flex flex-col items-center justify-center p-6 pb-16">
@@ -174,21 +192,36 @@ export default function LoginPage() {
 
         {/* Right: auth card */}
         <div className="bg-panel border border-edge rounded-xl p-6">
-          <div className="flex gap-2 mb-4">
-            <button onClick={() => setMode('login')} className={`px-3 py-1 rounded text-sm ${mode==='login' ? 'bg-cyan text-black' : 'border border-edge'}`}>Sign In</button>
-            <button onClick={() => setMode('register')} className={`px-3 py-1 rounded text-sm ${mode==='register' ? 'bg-cyan text-black' : 'border border-edge'}`}>Create New Account</button>
+          <div className="flex items-center justify-between gap-2 mb-4">
+            <div className="flex gap-2">
+              <button onClick={() => setMode('login')} className={`px-3 py-1 rounded text-sm ${mode==='login' ? 'bg-cyan text-black' : 'border border-edge'}`}>Sign In</button>
+              <button onClick={() => setMode('register')} className={`px-3 py-1 rounded text-sm ${mode==='register' ? 'bg-cyan text-black' : 'border border-edge'}`}>Create New Account</button>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={demoView}
+              aria-label="Toggle between LIVE and DEMO mode"
+              onClick={toggleDemoMode}
+              className={`px-3 py-1 rounded text-xs font-semibold border ${demoView ? 'border-amber-500 text-amber-300 bg-amber-950/40' : 'border-emerald-500/70 text-emerald-300 hover:bg-emerald-950/60'}`}
+            >
+              {demoView ? 'DEMO — switch to LIVE' : 'LIVE — switch to DEMO'}
+            </button>
           </div>
 
-          {/* Demo accounts show only on a deployment where the server allows them. */}
-          {demoEnabled && (
+          {/* Demo accounts show only in DEMO mode and when the server allows them. */}
+          {demoView && demoEnabled === true && (
             <div className="mb-4">
               <div className="text-xs uppercase tracking-widest text-slate-400 mb-1">Demo access — signs in through the server</div>
               <div className="flex gap-2 flex-wrap">
                 <button onClick={demoCitizen} className="px-3 py-2 rounded text-sm border border-emerald-500/70 text-emerald-300 hover:bg-emerald-950/60">Demo: Citizen (Victim)</button>
-                <button onClick={demoOfficer} className="px-3 py-2 rounded text-sm border border-cyan/60 text-cyan hover:bg-cyan/10">Demo: Lead Investigator</button>
+                <button onClick={demoOfficer} className="px-3 py-2 rounded text-sm border border-cyan/60 text-cyan hover:bg-cyan/10">Demo: Officer</button>
                 <button onClick={demoAuditor} className="px-3 py-2 rounded text-sm border border-slate-500 text-slate-300 hover:border-cyan hover:text-cyan">Demo: Compliance Auditor</button>
               </div>
             </div>
+          )}
+          {demoView && demoEnabled === false && (
+            <p className="mb-4 text-xs text-amber-300">Demo mode is off on this server. Use LIVE sign-in.</p>
           )}
 
           {mode === 'login' ? (

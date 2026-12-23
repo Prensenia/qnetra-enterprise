@@ -178,7 +178,7 @@ export async function downloadEvidence(caseId, evidenceId) {
 /** @returns {Promise<boolean>} */
 export async function demoLoginEnabled() {
   try {
-    const res = await fetch('/api/demo-login', { method: 'GET' })
+    const res = await fetch('/api/demo-login', { method: 'GET', cache: 'no-store' })
     if (!res.ok) return false
     const data = await res.json()
     return Boolean(data && data.enabled)

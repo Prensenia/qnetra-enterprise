@@ -1,33 +1,21 @@
 import { NextResponse } from 'next/server'
 import { clientIp } from '../../../lib/net'
 
-// Demo sign-in runs on the server so seeded passwords never enter the browser
-// bundle. Operators set DEMO_*_PASSWORD (or the backend SEED_*_PASSWORD) here.
-/** @type {Record<string, string[]>} */
-const DEMO_ACCOUNTS = {
-  'admin@cybernautics.in': ['DEMO_ADMIN_PASSWORD', 'SEED_ADMIN_PASSWORD'],
-  'auditor@cybernautics.in': ['DEMO_AUDITOR_PASSWORD', 'SEED_AUDITOR_PASSWORD'],
-  'victim.demo@citizen.in': ['DEMO_CITIZEN_PASSWORD', 'SEED_CITIZEN_PASSWORD'],
-}
+// Demo sign-in goes through the API's own demo route. That route allows only
+// mock demo accounts, never real staff/admin accounts, and reads the runtime
+// demo switch from the database, so no Render env change is needed.
+export const dynamic = 'force-dynamic'
 
 // The demo login waits at most this long for the API so a hung server cannot
 // hold the request open. A free-tier cold start can take about 50 seconds.
 const DEMO_LOGIN_TIMEOUT_MS = 90000
 
-// N-02: this route hands out a staff token to an anonymous caller, so it is off
-// in production unless an operator turns explicit demo mode on. It is also rate
-// limited per address, since a demo password is still a real password.
-const DEMO_LOGIN_ENABLED = 'DEMO_LOGIN_ENABLED'
+// Rate limit per address, since the demo route still mints a real token.
 const DEMO_LOGINS_PER_WINDOW = 10
 const DEMO_WINDOW_MS = 60000
 const MAX_DEMO_KEYS = 1000
 /** @type {Map<string, number[]>} */
 const demoHits = new Map()
-
-/** Say whether this deployment allows demo sign-in at all. */
-function demoLoginAllowed() {
-  return process.env[DEMO_LOGIN_ENABLED] === '1' || process.env.NODE_ENV !== 'production'
-}
 
 /** Count one demo call for an address; drop only expired slots, never a live one. @param {string} address */
 function allowDemoCall(address) {
@@ -48,29 +36,39 @@ function allowDemoCall(address) {
   return true
 }
 
-/** @param {string} email @returns {string} */
-function passwordFor(email) {
-  const names = DEMO_ACCOUNTS[email]
-  if (!names) return ''
-  for (const name of names) {
-    const value = process.env[name]
-    if (value) return value
+/** The configured API base, without a trailing slash. @returns {string} */
+function apiBase() {
+  return (process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '')
+}
+
+/** Ask the API for the runtime demo switch; any failure means off. @returns {Promise<boolean>} */
+async function runtimeDemoEnabled() {
+  const base = apiBase()
+  if (!base) return false
+  try {
+    const res = await fetch(`${base}/api/v1/auth/demo-mode`, {
+      method: 'GET',
+      signal: AbortSignal.timeout(DEMO_LOGIN_TIMEOUT_MS),
+    })
+    if (!res.ok) return false
+    const data = await res.json()
+    return Boolean(data && data.enabled)
+  } catch {
+    return false
   }
-  return ''
 }
 
-/** Say whether demo sign-in is on, so the login page hides controls that would fail.
- * @returns {Response} */
-export function GET() {
-  return NextResponse.json({ enabled: demoLoginAllowed() })
+/** Say whether demo sign-in is on, so the login page can show or hide demo accounts.
+ * @returns {Promise<Response>} */
+export async function GET() {
+  const envOn = process.env.DEMO_LOGIN_ENABLED === '1' || process.env.NODE_ENV !== 'production'
+  const enabled = envOn ? true : await runtimeDemoEnabled()
+  return NextResponse.json({ enabled })
 }
 
-/** Demo sign-in handler: reads the server-side password and posts to the API with a bounded timeout.
+/** Demo sign-in handler: forwards the demo email to the API and keeps the bounded timeout.
  * @param {Request} request */
 export async function POST(request) {
-  if (!demoLoginAllowed()) {
-    return NextResponse.json({ detail: 'Demo sign-in is disabled in production.' }, { status: 403 })
-  }
   if (!allowDemoCall(clientIp(request))) {
     return NextResponse.json({ detail: 'Too many demo sign-in attempts. Try again shortly.' }, { status: 429 })
   }
@@ -82,22 +80,18 @@ export async function POST(request) {
     body = {}
   }
   const email = String(body.email || '').trim().toLowerCase()
-  const password = passwordFor(email)
-  if (!password) {
-    return NextResponse.json(
-      { detail: 'Demo sign-in is not configured on this server. Enter the account password.' },
-      { status: 503 }
-    )
+  if (!email || email.length > 254) {
+    return NextResponse.json({ detail: 'Enter a demo account email.' }, { status: 400 })
   }
-  const base = process.env.API_URL || process.env.NEXT_PUBLIC_API_URL
+  const base = apiBase()
   if (!base) {
     return NextResponse.json({ detail: 'API_URL is not set for demo sign-in.' }, { status: 503 })
   }
   try {
-    const res = await fetch(`${base.replace(/\/$/, '')}/api/v1/auth/login`, {
+    const res = await fetch(`${base}/api/v1/auth/demo-login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ email }),
       signal: AbortSignal.timeout(DEMO_LOGIN_TIMEOUT_MS),
     })
     const data = await res.json().catch(() => ({}))

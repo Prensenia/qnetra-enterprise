@@ -160,6 +160,11 @@ and foreign key to `evidence_files.id`, `sha256`, `size_bytes`, `content`). It i
 write-once beside its evidence row and read on download and Section 63 export.
 With `EVIDENCE_STORAGE=db`, upload writes the row; without it, nothing changes.
 
+Migration `0017_runtime_settings` adds `runtime_settings` (`key` primary key,
+`value`, `updated_by`, `updated_at`). It holds the demo-mode switch so an
+operator can turn demo sign-in on or off without a Render env change. No env
+var is required; the switch defaults to on when no row exists.
+
 ---
 
 ## 6. Frontend states that must stay
@@ -172,9 +177,9 @@ With `EVIDENCE_STORAGE=db`, upload writes the row; without it, nothing changes.
 | helpdesk | name, mobile and city are required and stored on the case |
 | dispatch | addressees and evidence come from the case graph and the API |
 
-Sandbox chip: it starts off. It turns on only when `/api/demo-login` GET reports
-demo mode enabled (a real sandbox) or a real API call fires `qnetra:backend-unreachable`,
-and turns off on the first successful API response (`qnetra:backend-live`).
+Sandbox chip: it starts off. It turns on when the login page LIVE/DEMO switch is
+set to DEMO or a real API call fires `qnetra:backend-unreachable`, and turns off on
+the first successful API response (`qnetra:backend-live`).
 
 The graph is keyboard reachable: a `<select>` of nodes drives the same selection
 as a click.
@@ -438,3 +443,26 @@ Open items that need the Render/Vercel dashboard or a live walkthrough:
   pytest 244 passed, 1 skipped on a fresh DB; frontend typecheck, lint,
   vitest 90 passed (24 files), `next build`, knip clean, backend and frontend
   Docker builds passed.
+
+## 14. LIVE/DEMO toggle, 2026-12-23
+
+* The login page has one LIVE/DEMO switch. LIVE is the default and shows only
+  real sign-in. DEMO reveals the demo block when the server switch is on; the
+  real sign-in form stays usable in both modes.
+* The server switch lives in the `runtime_settings` row `demo_login_enabled`
+  (migration `0017_runtime_settings`). `GET /api/v1/auth/demo-mode` is public;
+  `PUT /api/v1/auth/demo-mode` needs an admin token and writes an audit row.
+  The default when no row exists is on, so the toggle works on live without a
+  Render env change. `DEMO_LOGIN_ENABLED=1` and non-production still force on.
+* `POST /api/v1/auth/demo-login` accepts only three mock accounts:
+  `victim.demo@citizen.in` (Citizen), `demo.officer@demo.qnetra.in`
+  (Demo Officer, not an admin role) and `demo.auditor@demo.qnetra.in`
+  (Auditor, read-only). Real accounts such as `admin@cybernautics.in` are
+  refused with 403 and keep using the real login path. Mock accounts get a
+  random password so the real login route cannot sign them in.
+* The Next `/api/demo-login` route no longer reads `DEMO_*_PASSWORD`. Its GET
+  asks the API switch in production; its POST rate limits and forwards the demo
+  email to the API route. Demo passwords are no longer needed anywhere.
+* Tests: backend `test_demo_login.py` (8 cases across the parametrised run);
+  frontend route, demo login and login page tests updated. Counting the full
+  run at this HEAD: pytest 252 passed, 1 skipped; vitest 95 passed (24 files).

@@ -47,4 +47,5 @@ export function resetApiMocks() {
   ]) {
     fn.mockReset()
   }
+  demoLoginEnabled.mockResolvedValue(false)
 }

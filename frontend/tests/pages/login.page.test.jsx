@@ -6,7 +6,7 @@ import DemoOverlay from '../../components/DemoOverlay'
 import { api, demoLogin, demoLoginEnabled } from '../mocks/api.js'
 import { router } from '../mocks/navigation.js'
 import { toast } from '../mocks/toast.js'
-import { renderPage } from './helpers.js'
+import { clearBrowserStorage, renderPage } from './helpers.js'
 
 vi.mock('../../lib/api', async () => await import('../mocks/api.js'))
 
@@ -25,22 +25,38 @@ describe('login page', () => {
     expect(screen.queryByRole('button', { name: 'Demo: Citizen (Victim)' })).toBeNull()
   })
 
-  // A deployment with demo sign-in on still shows the demo block.
-  it('shows the demo block when the server says it is enabled', async () => {
+  // The LIVE/DEMO switch shows the demo block only in DEMO mode and hides it again.
+  it('toggles LIVE and DEMO mode with one switch', async () => {
     demoLoginEnabled.mockResolvedValue(true)
     renderPage(<LoginPage />)
+    const toggle = screen.getByRole('switch', { name: 'Toggle between LIVE and DEMO mode' })
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    await waitFor(() => expect(demoLoginEnabled).toHaveBeenCalled())
+    expect(screen.queryByRole('button', { name: 'Demo: Citizen (Victim)' })).toBeNull()
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-checked')).toBe('true')
     await waitFor(() => expect(screen.getByRole('button', { name: 'Demo: Citizen (Victim)' })).toBeTruthy())
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Demo: Citizen (Victim)' })).toBeNull())
   })
 
-  // The sandbox chip stays off on a live login page and shows only for a sandbox.
-  it('shows the sandbox chip on login only when the deployment is a sandbox', async () => {
+  // DEMO mode on a server with demo sign-in off shows a note, not dead buttons.
+  it('shows a note in DEMO mode when the server switch is off', async () => {
     demoLoginEnabled.mockResolvedValue(false)
-    const live = renderPage(<DemoModeProvider><LoginPage /><DemoOverlay /></DemoModeProvider>)
-    await waitFor(() => expect(demoLoginEnabled).toHaveBeenCalled())
-    expect(screen.queryByText('SANDBOX DATASET')).toBeNull()
-    live.unmount()
+    renderPage(<LoginPage />)
+    fireEvent.click(screen.getByRole('switch', { name: 'Toggle between LIVE and DEMO mode' }))
+    await waitFor(() => expect(screen.getByText(/Demo mode is off on this server/i)).toBeTruthy())
+    expect(screen.queryByRole('button', { name: 'Demo: Citizen (Victim)' })).toBeNull()
+  })
+
+  // The sandbox chip stays off in LIVE mode and shows after switching to DEMO.
+  it('shows the sandbox chip only after switching to DEMO mode', async () => {
+    clearBrowserStorage()
     demoLoginEnabled.mockResolvedValue(true)
     renderPage(<DemoModeProvider><LoginPage /><DemoOverlay /></DemoModeProvider>)
+    expect(screen.queryByText('SANDBOX DATASET')).toBeNull()
+    fireEvent.click(screen.getByRole('switch', { name: 'Toggle between LIVE and DEMO mode' }))
     await waitFor(() => expect(screen.getByText('SANDBOX DATASET')).toBeTruthy())
   })
 
@@ -124,12 +140,39 @@ describe('login page', () => {
   })
 
   // Demo access signs in through the server route, never a local password.
-  it('uses the server demo login and routes a citizen to the helpdesk', async () => {
+  it('uses the server demo login in DEMO mode and routes a citizen to the helpdesk', async () => {
     demoLoginEnabled.mockResolvedValue(true)
     demoLogin.mockResolvedValue({ access_token: 't', role: 'Citizen', email: 'victim.demo@citizen.in', name: 'Citizen' })
     renderPage(<LoginPage />)
+    fireEvent.click(screen.getByRole('switch', { name: 'Toggle between LIVE and DEMO mode' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Demo: Citizen (Victim)' }))
     await waitFor(() => expect(demoLogin).toHaveBeenCalledWith('victim.demo@citizen.in'))
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith('/citizen/helpdesk'))
+  })
+
+  // The officer demo uses a mock account, never the seeded admin account.
+  it('routes the demo officer to the officer dashboard', async () => {
+    demoLoginEnabled.mockResolvedValue(true)
+    demoLogin.mockResolvedValue({ access_token: 't', role: 'Demo Officer', email: 'demo.officer@demo.qnetra.in', name: 'Demo Officer' })
+    renderPage(<LoginPage />)
+    fireEvent.click(screen.getByRole('switch', { name: 'Toggle between LIVE and DEMO mode' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Demo: Officer' }))
+    await waitFor(() => expect(demoLogin).toHaveBeenCalledWith('demo.officer@demo.qnetra.in'))
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith('/officer/dashboard'))
+  })
+
+  // Real login works in both modes: DEMO mode keeps the normal sign-in form.
+  it('keeps the real sign-in form in DEMO mode', async () => {
+    demoLoginEnabled.mockResolvedValue(true)
+    api.mockResolvedValue({ access_token: 't', role: 'Citizen', email: 'citizen@test.in', name: 'Citizen' })
+    renderPage(<LoginPage />)
+    fireEvent.click(screen.getByRole('switch', { name: 'Toggle between LIVE and DEMO mode' }))
+    await screen.findByRole('button', { name: 'Demo: Citizen (Victim)' })
+    fireEvent.change(screen.getByPlaceholderText('Email'), { target: { value: 'citizen@test.in' } })
+    fireEvent.change(screen.getByPlaceholderText('Password'), { target: { value: 'secret123' } })
+    const submit = screen.getAllByRole('button', { name: 'Sign In' })
+    fireEvent.click(submit[submit.length - 1])
+    await waitFor(() => expect(api).toHaveBeenCalledWith('/api/auth/login', expect.objectContaining({ method: 'POST' })))
     await waitFor(() => expect(router.push).toHaveBeenCalledWith('/citizen/helpdesk'))
   })
 })

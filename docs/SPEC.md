@@ -23,7 +23,7 @@ BNSS 2023."
 | route | file | what it does |
 |---|---|---|
 | `/` | `app/page.jsx` | entry screen; routes to login or the citizen flow |
-| `/login` | `app/login/page.jsx` | staff and citizen sign-in; role decides the landing screen; signs in through a Render cold start (90 s timeout, waking hint after 4 s); demo buttons show only when `/api/demo-login` GET reports `enabled: true` |
+| `/login` | `app/login/page.jsx` | staff and citizen sign-in; role decides the landing screen; signs in through a Render cold start (90 s timeout, waking hint after 4 s); one LIVE/DEMO switch; in DEMO mode demo buttons show when `/api/demo-login` GET reports `enabled: true` |
 | `/register` | `app/register/page.jsx` | citizen self-registration only; staff accounts are made by an admin |
 | `/citizen/helpdesk` | `app/citizen/helpdesk/page.jsx` | Q-Sahayak triage: narrative, form, AI helper, file attach, submit |
 | `/citizen/case-submitted/[caseId]` | same folder | acknowledgement receipt: case id, evidence id, server digest, next steps |
@@ -36,7 +36,7 @@ BNSS 2023."
 | `/officer/settings/api-keys` | `app/officer/settings/api-keys/page.jsx` | admin-only: create and revoke API keys |
 | `/dashboard`, `/settings/api-keys`, `/vasp-directory`, `/investigate/[caseId]` | `app/...` | older paths, kept as redirects or aliases |
 | `/api/q-sahayak` | `app/api/q-sahayak/route.js` | Next route handler used by `QSahayakBot.jsx`; on-device by default, remote model only when `NEXT_PUBLIC_QSAHAYAK_REMOTE=1` |
-| `/api/demo-login` | `app/api/demo-login/route.js` | `GET` reports `{enabled}` from the server; `POST` signs in a demo account only when demo mode is allowed |
+| `/api/demo-login` | `app/api/demo-login/route.js` | `GET` reports `{enabled}` from the API runtime switch; `POST` rate limits and forwards the demo email to the API demo route |
 
 Shared shell and parts: `components/AppShell.jsx`, `CitizenShell.jsx`, `CommandBar.jsx`,
 `NavRail.jsx`, `GoldenHourBanner.jsx`, `QSahayakBot.jsx`, `Narrator.jsx`, and
@@ -55,6 +55,9 @@ Prefixes come from the routers in `backend/app/routers/`. All private routes nee
 |---|---|---|---|
 | `POST /api/v1/auth/register` | `auth.py` | public | citizen sign-up |
 | `POST /api/v1/auth/login` | `auth.py` | public, throttled | JWT + role |
+| `GET /api/v1/auth/demo-mode` | `auth.py` | public | `{enabled}` from the runtime switch in `runtime_settings` (default on) |
+| `PUT /api/v1/auth/demo-mode` | `auth.py` | admin | set the runtime demo switch; writes an audit row |
+| `POST /api/v1/auth/demo-login` | `auth.py` | public, throttled | mock demo accounts only while demo mode is on; refuses real staff/admin accounts |
 | `POST /api/auth/login`, `/api/auth/register` | `main.py` | public | legacy aliases |
 | `GET /health` | `health.py` | public | Postgres state, graph state; no raw driver error |
 | `GET /api/v1/dashboard/summary` | `dashboard.py` | staff | KPIs, cluster count, bridge queue |
@@ -133,11 +136,13 @@ Seeded accounts: `admin@cybernautics.in` (Lead Investigator), `auditor@cybernaut
 before any real deploy.
 
 There is no offline demo path and no client-side stand-in record. Every screen shows the
-real error and a retry when the API fails. Demo sign-in and the demo account preset
-(`victim.demo@citizen.in`) work only when the server reports demo mode on
-(`DEMO_LOGIN_ENABLED=1` or non-production). The `SANDBOX DATASET` chip starts off, turns on
-only when the server reports demo mode on or a real API call finds the backend unreachable,
-and turns off again on the first successful API response (`qnetra:backend-live`).
+real error and a retry when the API fails. Demo sign-in works in DEMO mode when the server
+reports demo mode on (`DEMO_LOGIN_ENABLED=1`, non-production, or the `runtime_settings`
+switch, which defaults to on). The API demo route accepts only the three mock accounts
+(`victim.demo@citizen.in`, `demo.officer@demo.qnetra.in`, `demo.auditor@demo.qnetra.in`);
+real staff/admin accounts keep using the real login path. The `SANDBOX DATASET` chip starts
+off, turns on when the login switch is set to DEMO or a real API call finds the backend
+unreachable, and turns off again on the first successful API response (`qnetra:backend-live`).
 
 ## 6. Demo and live split
 
@@ -156,6 +161,6 @@ branch and is deployed separately.
 
 ## 7. Known gaps in the code (confirmed at `72c9b61`)
 
-- Frontend tests run with `npm test` (vitest); 87 tests across 23 files at the current HEAD.
+- Frontend tests run with `npm test` (vitest); 95 tests across 24 files at the current HEAD.
 - Neo4j is optional, so graph screens read the case document by default.
 - The login throttle is per process, so it holds only while one API machine runs.
