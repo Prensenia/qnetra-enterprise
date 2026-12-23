@@ -28,7 +28,7 @@ from sqlalchemy.orm import sessionmaker
 
 from .audit import GENESIS, audit_hmac, chain_order
 from .config import APP_ENV, AUDIT_HMAC_KEY, DATABASE_URL
-from .models import ApiKeyRow, AuditLogRow, Base, CaseRow, ChainAnchor, EvidenceBlob, UserRow
+from .models import ApiKeyRow, AuditLogRow, Base, CaseRow, ChainAnchor, EvidenceBlob, RuntimeSettingRow, UserRow
 from .security import hash_password
 
 BASE_DIR = Path(__file__).resolve().parents[1]  # backend/
@@ -276,6 +276,42 @@ def _seed_password(env_name: str, role: str) -> str:
     if not value:
         raise RuntimeError(f"[seed] {env_name} is required to create {role}; set it and restart")
     return value
+
+
+DEMO_LOGIN_SETTING_KEY = "demo_login_enabled"
+
+
+def demo_login_enabled() -> bool:
+    """Say whether demo sign-in is on: env flag, dev/test, or the DB switch.
+
+    The DB switch defaults to on when no operator has written one, so the login
+    page toggle works on a live deployment without an env change. An operator
+    turns demo mode off with the admin route, which writes this row.
+    """
+    if os.getenv("DEMO_LOGIN_ENABLED", "").strip() == "1":
+        return True
+    if APP_ENV.strip().lower() in {"development", "dev", "test"}:
+        return True
+    with SessionLocal() as session:
+        row = session.get(RuntimeSettingRow, DEMO_LOGIN_SETTING_KEY)
+    if row is None:
+        return True
+    return str(row.value).strip().lower() in {"1", "true", "yes", "on"}
+
+
+def set_demo_login_enabled(enabled: bool, updated_by: str) -> bool:
+    """Write the demo-mode switch with who changed it and when."""
+    stamp = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    with SessionLocal() as session:
+        row = session.get(RuntimeSettingRow, DEMO_LOGIN_SETTING_KEY)
+        if row is None:
+            row = RuntimeSettingRow(key=DEMO_LOGIN_SETTING_KEY, value="0", updated_by="", updated_at=stamp)
+            session.add(row)
+        row.value = "1" if enabled else "0"
+        row.updated_by = updated_by
+        row.updated_at = stamp
+        session.commit()
+    return enabled
 
 
 def seed_users() -> None:

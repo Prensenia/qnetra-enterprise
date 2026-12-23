@@ -269,6 +269,16 @@ class CaseNote(Base):
     notes: Mapped[str | None] = mapped_column(Text)
 
 
+class RuntimeSettingRow(Base):
+    """One operator switch that changes behaviour without a redeploy."""
+
+    __tablename__ = "runtime_settings"
+    key: Mapped[str] = mapped_column(String, primary_key=True)
+    value: Mapped[str] = mapped_column(String, nullable=False)
+    updated_by: Mapped[str | None] = mapped_column(String)
+    updated_at: Mapped[str | None] = mapped_column(String)
+
+
 class ChainAnchor(Base):
     """One anchor per audit row: its sequence, HMAC and the HMAC before it.
 

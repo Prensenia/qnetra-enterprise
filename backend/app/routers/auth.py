@@ -1,12 +1,13 @@
 import hashlib
+import secrets
 from time import time
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from ..auth import create_token
-from ..db import SessionLocal, get_user
+from ..auth import create_token, require_admin
+from ..db import SessionLocal, demo_login_enabled, get_user, set_demo_login_enabled
 from ..models import UserRow
 from ..net import client_ip as resolve_client_ip
 from ..security import hash_password, verify_password
@@ -27,6 +28,20 @@ ELEVATED_ROLES = {
     "supervisor",
     "analyst",
 }
+
+# Mock accounts that demo sign-in may use. Real seeded accounts such as
+# admin@cybernautics.in are deliberately absent, so demo sign-in can never hand
+# out a real staff or admin session; those accounts use the real login path.
+DEMO_ACCOUNTS: dict[str, dict[str, str]] = {
+    "victim.demo@citizen.in": {"role": "Citizen", "name": "Demo Victim", "agency": "Chandigarh"},
+    "demo.officer@demo.qnetra.in": {"role": "Demo Officer", "name": "Demo Officer", "agency": "Cyber Cell Chandigarh"},
+    "demo.auditor@demo.qnetra.in": {"role": "Auditor", "name": "Demo Auditor", "agency": "FIU-IND Sandbox"},
+}
+
+# The public demo sign-in route has its own per-address budget.
+_DEMO_HITS: dict[str, list[float]] = {}
+_DEMO_WINDOW = 60.0
+_DEMO_MAX = 30
 
 # Simple in-process throttle: 5 failed attempts per email+host in 5 minutes.
 _FAILS: dict[str, list[float]] = {}
@@ -119,6 +134,14 @@ class LoginRequest(BaseModel):
     password: str = Field(max_length=256)
 
 
+class DemoModeRequest(BaseModel):
+    enabled: bool
+
+
+class DemoLoginRequest(BaseModel):
+    email: str = Field(max_length=254)
+
+
 class RegisterRequest(BaseModel):
     name: str = Field(default="", max_length=120)
     email: str = Field(max_length=254)
@@ -128,6 +151,87 @@ class RegisterRequest(BaseModel):
     agency: str = Field(default="", max_length=120)
     city: str = Field(default="", max_length=80)
     mobile: str = Field(default="", max_length=20)
+
+
+def _demo_ready(host: str) -> bool:
+    """Bounded per-address limit for the public demo sign-in route."""
+    now = time()
+    recent = [t for t in _DEMO_HITS.get(host, []) if now - t < _DEMO_WINDOW]
+    if recent:
+        _DEMO_HITS[host] = recent
+    else:
+        _DEMO_HITS.pop(host, None)
+    if len(recent) >= _DEMO_MAX:
+        return False
+    if host not in _DEMO_HITS and not _make_room(_DEMO_HITS, now, _DEMO_WINDOW):
+        return False
+    _DEMO_HITS.setdefault(host, []).append(now)
+    return True
+
+
+def _ensure_demo_user(email: str) -> dict[str, str]:
+    """Create or repair one mock demo account with a random password.
+
+    The random password means the real login path cannot sign in a mock demo
+    account. The seeded victim.demo row keeps its existing password so the
+    development seed and its tests still work.
+    """
+    spec = DEMO_ACCOUNTS[email]
+    with SessionLocal() as session:
+        row = session.get(UserRow, email)
+        if row is None:
+            row = UserRow(
+                email=email,
+                password=hash_password(secrets.token_urlsafe(32)),
+                role=spec["role"],
+                name=spec["name"],
+                badge="DEMO",
+                agency=spec["agency"],
+                email_verified=True,
+            )
+            session.add(row)
+        else:
+            row.role = spec["role"]
+            row.name = spec["name"]
+            row.badge = "DEMO"
+            row.agency = spec["agency"]
+            row.email_verified = True
+            if email != "victim.demo@citizen.in":
+                row.password = hash_password(secrets.token_urlsafe(32))
+        session.commit()
+    return spec
+
+
+@router.get("/demo-mode")
+def get_demo_mode() -> dict[str, bool]:
+    """Public: report whether the runtime demo mode switch is on."""
+    return {"enabled": demo_login_enabled()}
+
+
+@router.put("/demo-mode")
+def put_demo_mode(req: DemoModeRequest, request: Request, user=Depends(require_admin)) -> dict[str, bool]:
+    """Admin: flip the runtime demo switch without a Render env change or redeploy."""
+    enabled = set_demo_login_enabled(req.enabled, user["email"])
+    from ..store import add_audit
+
+    add_audit("*", user["email"], user["role"], "DEMO_MODE_CHANGED", f"enabled={enabled}", client_ip=resolve_client_ip(request))
+    return {"enabled": enabled}
+
+
+@router.post("/demo-login")
+def demo_login(req: DemoLoginRequest, request: Request) -> dict[str, str]:
+    """Sign in a mock demo account only, and only while demo mode is on."""
+    if not demo_login_enabled():
+        raise HTTPException(status_code=403, detail="Demo sign-in is disabled.")
+    host = resolve_client_ip(request) or "unknown"
+    if not _demo_ready(host):
+        raise HTTPException(status_code=429, detail="Too many demo sign-in attempts. Try again shortly.")
+    email = req.email.strip().lower()
+    if email not in DEMO_ACCOUNTS:
+        raise HTTPException(status_code=403, detail="Demo sign-in accepts demo accounts only.")
+    spec = _ensure_demo_user(email)
+    token = create_token(email, spec["role"])
+    return {"access_token": token, "token_type": "bearer", "role": spec["role"], "email": email, "name": spec["name"]}
 
 
 @router.post("/register")
