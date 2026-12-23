@@ -31,12 +31,14 @@ def assert_case_access(case_id: str, user: dict) -> dict:
         raise HTTPException(status_code=404, detail="Case not found")
     role = (user.get("role") or "").strip().lower()
     if role == CITIZEN_ROLE:
-        owner = (case.get("complainant", {}).get("email") or "").lower()
-        if owner != (user.get("email") or "").lower():
+        email = (user.get("email") or "").strip().lower()
+        owner = (case.get("complainant", {}).get("email") or "").strip().lower()
+        if owner != email:
             raise HTTPException(status_code=403, detail="Not your case")
         # An unverified address is a claim, not an identity: anyone could register
-        # a complainant's mailbox and read the complaint that names it.
-        if not user.get("email_verified"):
+        # a complainant's mailbox and read the complaint that names it. A case the
+        # account filed itself records its creator, so the owner can read it.
+        if not user.get("email_verified") and (case.get("created_by_email") or "").strip().lower() != email:
             raise HTTPException(
                 status_code=403,
                 detail="Verify this email address, or open the case with its receipt token",

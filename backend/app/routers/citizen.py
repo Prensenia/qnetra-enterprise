@@ -263,8 +263,25 @@ def _optional_text(value: Optional[str], limit: int = 200) -> Optional[str]:
     return text[:limit] or None
 
 
+def _citizen_creator(authorization: Optional[str]) -> Optional[str]:
+    """Email of the signed-in citizen filing this complaint, or None for anonymous.
+
+    The creator comes only from a valid bearer token; a request body cannot set it.
+    """
+    if not authorization:
+        return None
+    try:
+        user = get_current_user(authorization)
+    except HTTPException:
+        return None
+    if (user.get("role") or "").strip().lower() != "citizen":
+        return None
+    return (user.get("email") or "").strip().lower() or None
+
+
 @router.post("/cases", response_model=CitizenCaseCreated)
-def create_citizen_case(req: CitizenCaseRequest, request: Request):
+def create_citizen_case(req: CitizenCaseRequest, request: Request, authorization: str = Header(None)):
+    creator = _citizen_creator(authorization)
     # Public endpoint by design: a victim must be able to file without an account.
     # The number comes from a Postgres sequence, so two filings that arrive in the
     # same second can never be handed one id and overwrite each other.
@@ -409,6 +426,8 @@ def create_citizen_case(req: CitizenCaseRequest, request: Request):
         "total_inr": req.amount_inr or 0,
         "total_usdt": usdt_amount,
     }
+    if creator:
+        case["created_by_email"] = creator
     for content in req.evidence_contents or []:
         try:
             df = pd.read_csv(io.StringIO(content))
@@ -513,10 +532,11 @@ def list_citizen_cases(
     so a complaint past the first page is never hidden by an unordered slice.
     """
     role = (user["role"] or "").strip().lower()
-    if role == "citizen" and not user.get("email_verified"):
-        add_audit("*", user["email"], user["role"], "READ_OWN_CASES", "0 case(s) - email not verified")
-        return []
-    page, total = page_cases(role, user.get("email") or "", limit, offset)
+    email = user.get("email") or ""
+    # An unverified citizen still lists the complaints filed from this account;
+    # cases filed without an account never had a creator and stay hidden.
+    require_creator = role == "citizen" and not user.get("email_verified")
+    page, total = page_cases(role, email, limit, offset, require_creator=require_creator)
     body = [{k: v for k, v in c.items() if k not in HIDDEN_CASE_KEYS} for c in page]
     action = "READ_OWN_CASES" if role == "citizen" else "READ_CASE_QUEUE"
     add_audit("*", user["email"], user["role"], action, f"{len(body)} of {total} case(s) from offset {offset}")

@@ -156,7 +156,7 @@ def list_cases() -> list[dict[str, Any]]:
     return [json.loads(data) for data in rows]
 
 
-def page_cases(role: str, email: str, limit: int, offset: int) -> tuple[list[dict[str, Any]], int]:
+def page_cases(role: str, email: str, limit: int, offset: int, require_creator: bool = False) -> tuple[list[dict[str, Any]], int]:
     """Read one page of citizen complaints from Postgres, filtered and ordered in SQL.
 
     The queue grows with the case load, so loading every document and slicing it
@@ -171,6 +171,9 @@ def page_cases(role: str, email: str, limit: int, offset: int) -> tuple[list[dic
     filters = [func.coalesce(func.jsonb_typeof(complainant), "null") != "null"]
     if role == "citizen":
         filters.append(func.lower(func.coalesce(complainant["email"].astext, "")) == (email or "").lower())
+        # An unverified account lists only complaints it filed while signed in.
+        if require_creator:
+            filters.append(func.lower(func.coalesce(data["created_by_email"].astext, "")) == (email or "").lower())
     order_by = (
         func.coalesce(data["created_at"].astext, "").desc(),
         func.coalesce(data["case_id"].astext, "").desc(),
