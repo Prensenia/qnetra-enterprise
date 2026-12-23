@@ -9,6 +9,8 @@ import hashlib
 import inspect
 import io
 import uuid
+from collections.abc import Callable, Iterable, Iterator
+from typing import Any, cast
 
 import pytest
 
@@ -167,13 +169,24 @@ def test_the_owning_unit_reads_the_audit_chain(client, admin_token, owned_case):
     assert trail.json()["case_id"] == owned_case
 
 
+def _all_routes(app: Any) -> Iterator[Any]:
+    """Every effective route, also inside the lazy included routers of FastAPI 0.168+."""
+    for route in app.routes:
+        contexts = getattr(route, "effective_route_contexts", None)
+        if callable(contexts):
+            emit = cast(Callable[[], Iterable[Any]], contexts)
+            yield from emit()
+        else:
+            yield route
+
+
 def test_every_case_route_names_the_scope_guard(client):
     from app.main import app
 
     guarded = PATH_ROUTES | BODY_ROUTES | WALLET_ROUTES
     for method, path in guarded:
         route = next(
-            (r for r in app.routes if getattr(r, "path", None) == path and method in getattr(r, "methods", set())),
+            (r for r in _all_routes(app) if getattr(r, "path", None) == path and method in getattr(r, "methods", set())),
             None,
         )
         assert route is not None, f"{method} {path} is missing"
@@ -187,7 +200,7 @@ def test_no_case_route_is_missing_from_the_guard_table(client):
     from app.main import app
 
     guarded = PATH_ROUTES | BODY_ROUTES
-    for route in app.routes:
+    for route in _all_routes(app):
         path = getattr(route, "path", "")
         if "{case_id}" not in path:
             continue
@@ -282,5 +295,5 @@ def test_a_citizen_queue_page_only_lists_own_complaints(client, citizen_token):
 def test_the_legacy_export_route_is_gone(client):
     from app.main import app
 
-    paths = {getattr(route, "path", "") for route in app.routes}
+    paths = {getattr(route, "path", "") for route in _all_routes(app)}
     assert not any(path.endswith("/export-pdf") for path in paths)

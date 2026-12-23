@@ -22,7 +22,7 @@ function Pill({ label, state, title }) {
 }
 
 /**
- * @typedef {{ status?: string, database?: { connected?: boolean }, graph?: { enabled?: boolean }, rpc_adapter?: string }} HealthStatus
+ * @typedef {{ status?: string, database_connected?: boolean, database?: { connected?: boolean }, graph?: { enabled?: boolean }, rpc_adapter?: string }} HealthStatus
  * @typedef {{ id: string, risk: number | string, type: string, status: string }} LookupResult
  */
 
@@ -79,7 +79,8 @@ export default function CommandBar() {
 
   // Each dot is driven by its own field. /health reports the graph as disabled
   // and the RPC adapter as a fallback, and both were shown green from one boolean.
-  const dbState = health?.database?.connected === true ? 'up' : health ? 'down' : 'off'
+  const dbConnected = health?.database_connected === true || health?.database?.connected === true
+  const dbState = dbConnected ? 'up' : health ? 'down' : 'off'
   const graphState = health?.graph?.enabled === true ? 'up' : 'off'
   const rpcState = health?.rpc_adapter === 'live' ? 'up' : 'off'
 
@@ -99,7 +100,7 @@ export default function CommandBar() {
       </form>
 
       <div className="flex items-center gap-2">
-        <Pill label="PostgreSQL" state={dbState} title={health?.database?.connected ? 'Database connected' : 'Database not reachable'} />
+        <Pill label="PostgreSQL" state={dbState} title={dbConnected ? 'Database connected' : 'Database not reachable'} />
         <Pill label="Neo4j" state={graphState} title={health?.graph?.enabled ? 'Graph queries enabled' : 'Optional — graph reads fall back to the case data'} />
         <Pill label="RPC" state={rpcState} title={health?.rpc_adapter === 'live' ? 'On-chain RPC configured' : 'Fallback simulator — no on-chain RPC configured'} />
       </div>

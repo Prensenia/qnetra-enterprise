@@ -1,0 +1,23 @@
+import { describe, expect, it, vi } from 'vitest'
+import { screen, waitFor } from '@testing-library/react'
+import CommandBar from '../../components/CommandBar'
+import { api } from '../mocks/api.js'
+import { renderPage } from './helpers.js'
+
+vi.mock('../../lib/api', async () => await import('../mocks/api.js'))
+
+describe('command bar health pills', () => {
+  // /health sends database_connected at the top level; the pill must read it.
+  it('shows PostgreSQL connected from the flat health field', async () => {
+    api.mockResolvedValue({ status: 'ok', database_connected: true, graph: { enabled: false }, rpc_adapter: 'fallback_simulator' })
+    renderPage(<CommandBar />)
+    await waitFor(() => expect(screen.getByTitle('Database connected')).toBeTruthy())
+  })
+
+  // A failed health call shows the database as not reachable.
+  it('shows PostgreSQL as not reachable when health fails', async () => {
+    api.mockRejectedValue(new TypeError('Failed to fetch'))
+    renderPage(<CommandBar />)
+    await waitFor(() => expect(screen.getByTitle('Database not reachable')).toBeTruthy())
+  })
+})

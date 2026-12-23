@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import InvestigatePage from '../../app/officer/investigate/[caseId]/page'
-import { api, fetchCaseAuditTrail, fetchWalletRisk } from '../mocks/api.js'
+import { api, fetchCaseAuditTrail, fetchWalletRisk, uploadForm } from '../mocks/api.js'
 import { routeState } from '../mocks/navigation.js'
 import { clearBrowserStorage, renderPage } from './helpers.js'
 
@@ -10,6 +10,14 @@ vi.mock('../../components/organs/GraphCanvas', async () => {
   const { forwardRef } = await import('react')
   return { default: forwardRef(() => null) }
 })
+vi.mock('../../hooks/useFileIngest', () => ({
+  computeSha256Hex: async () => 'b'.repeat(64),
+  useFileIngest: () => ({
+    hash: '',
+    mapped: [],
+    ingest: async () => ({ hash: 'b'.repeat(64), mapped: [], rows: [], headerIndex: 0 }),
+  }),
+}))
 
 // The investigation page loads a case graph and shows loading, missing, empty, error and ready states.
 describe('officer investigate page', () => {
@@ -57,5 +65,23 @@ describe('officer investigate page', () => {
     renderPage(<InvestigatePage />)
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Investigation: CYB-1' })).toBeTruthy())
     expect(screen.getByRole('button', { name: 'Sec 63(4) BSA Dossier — Issue from server' })).toBeTruthy()
+  })
+
+  // A server response without sha256 is shown as missing, never as the browser digest.
+  it('does not present the browser digest as the server digest', async () => {
+    clearBrowserStorage()
+    routeState.params = { caseId: 'CYB-1' }
+    api.mockResolvedValue({ nodes: [{ id: 'n1', label: 'Wallet One', type: 'wallet' }], edges: [] })
+    fetchCaseAuditTrail.mockResolvedValue({ entries: [], evidence: [{ id: 'ev-1', filename: 's.csv', sha256: 'a'.repeat(64) }], chain: { verified: true } })
+    fetchWalletRisk.mockResolvedValue(null)
+    uploadForm.mockResolvedValue({ rows: 1 })
+    renderPage(<InvestigatePage />)
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Investigation: CYB-1' })).toBeTruthy())
+    const input = /** @type {HTMLInputElement} */ (document.getElementById('evidence-csv-input'))
+    const file = new File(['utr,amount\n1,2'], 's.csv', { type: 'text/csv' })
+    fireEvent.change(input, { target: { files: [file] } })
+    await waitFor(() => expect(screen.getByText('not returned by the server')).toBeTruthy())
+    expect(screen.queryByText('b'.repeat(64))).toBeNull()
+    expect(screen.getByText('Stored bytes could not be matched to the chain row')).toBeTruthy()
   })
 })

@@ -185,11 +185,14 @@ export default function InvestigatePage() {
     const chain = await refreshChain()
     const evidenceRows = /** @type {EvidenceLite[]} */ (chain?.evidence || [])
     const row = evidenceRows.find(e => e.filename === file.name)
+    // No browser-digest fallback: a response without the server digest shows
+    // that fact instead of presenting the browser hash as custody.
+    const serverSha = String(stored?.sha256 || '')
     setSeal({
       filename: file.name,
-      sha256: stored.sha256 || result.hash,
+      sha256: serverSha,
       evidenceId: row?.id || null,
-      verified: Boolean(row && row.sha256 === (stored.sha256 || result.hash)),
+      verified: Boolean(serverSha && row && row.sha256 === serverSha),
     })
     return result
   }
@@ -332,7 +335,7 @@ export default function InvestigatePage() {
             {seal && (
               <div className="mt-2 text-xs border border-edge rounded p-2 space-y-0.5">
                 <div className="text-slate-400">Server digest</div>
-                <div className="font-mono text-emerald-300 break-all">{seal.sha256}</div>
+                <div className="font-mono text-emerald-300 break-all">{seal.sha256 || 'not returned by the server'}</div>
                 <div className="text-slate-400">Evidence id: <span className="font-mono text-slate-200">{seal.evidenceId || 'not returned by the server'}</span></div>
                 <div className={seal.verified ? 'text-emerald-400' : 'text-amber-300'}>
                   {seal.verified ? 'Stored bytes match the recorded digest' : 'Stored bytes could not be matched to the chain row'}
