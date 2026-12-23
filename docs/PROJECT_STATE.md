@@ -406,6 +406,14 @@ Changes from `e2da494` to this HEAD:
 * `137e9e1` the VASP directory shows a real error with Retry instead of a bundled
   copy; dashboard compliance links and the graph rail no longer hardcode a seeded
   case id; the dead agency selector is removed from the command bar.
+* `fbed60a` audit fixes: the investigate upload seal never shows the browser
+  digest as the server digest; the command bar reads the flat
+  `database_connected` health field; dependencies upgraded to FastAPI 0.168.4,
+  Starlette 1.11.2, python-multipart 0.0.37, python-jose 3.5.0, pyasn1 0.6.5,
+  python-dotenv 1.2.2 and pytest 9.0.3, with a cross-spawn override in the
+  frontend dev tree. Remaining pip advisories (python-jose 3.5.0, ecdsa 0.19.2,
+  pillow 13.0.0) have no fix and no reachable path in this app (HS256 only, no
+  ECDSA, no Pillow image arithmetic).
 
 Open items that need the Render/Vercel dashboard or a live walkthrough:
 
@@ -416,4 +424,17 @@ Open items that need the Render/Vercel dashboard or a live walkthrough:
   A Render deploy of this HEAD is needed before the live check.
 * Render env facts that cannot be read from the repo: `DEMO_LOGIN_ENABLED`,
   `EVIDENCE_STORAGE`, seed passwords and the content of existing live rows.
-* Dependency advisory scan output is saved under `.vibebreaker/`.
+* Dependency advisory scan output is saved under `.vibebreaker/`: after the
+  upgrades pip-audit reports 4 rows / 3 unique advisories in 3 packages (all
+  no-fix, not reachable) and npm audit reports 0 vulnerabilities.
+
+## 13. VibeBreaker fresh FULL audit, 2026-12-23
+
+* Fresh FULL audit on `f6c7fc8`, then fixes in `fbed60a`. Raw passes and the
+  report are under `.vibebreaker/` (git-ignored).
+* Verdict after fixes: `SURVIVED*` with 0 CRITICAL, 0 HIGH, 0 open CONFIRMED
+  findings, 0 open UNVERIFIED code items; UV-01 dashboard-only facts stay open.
+* Checks after the fixes: ruff, ruff format, pyright basic and strict passed;
+  pytest 244 passed, 1 skipped on a fresh DB; frontend typecheck, lint,
+  vitest 90 passed (24 files), `next build`, knip clean, backend and frontend
+  Docker builds passed.
