@@ -166,14 +166,15 @@ With `EVIDENCE_STORAGE=db`, upload writes the row; without it, nothing changes.
 
 | screen | required states |
 |---|---|
-| dashboard | loading, live, 401 → login, 5xx → error panel, demo only when the network fails |
+| dashboard | loading, live, 401 → login, 5xx → error panel with Retry; no demo queue |
 | investigate | loading, ready, notFound, error |
 | case submitted / my cases | live read via `GET /api/v1/citizen/cases/{id}`, empty state |
 | helpdesk | name, mobile and city are required and stored on the case |
 | dispatch | addressees and evidence come from the case graph and the API |
 
-Sandbox chip: it shows only until the backend answers 2xx once; the
-`qnetra:backend-live` window event clears it.
+Sandbox chip: it starts off. It turns on only when `/api/demo-login` GET reports
+demo mode enabled (a real sandbox) or a real API call fires `qnetra:backend-unreachable`,
+and turns off on the first successful API response (`qnetra:backend-live`).
 
 The graph is keyboard reachable: a `<select>` of nodes drives the same selection
 as a click.
@@ -382,3 +383,37 @@ Changes from the VibeBreaker re-check were applied in `backend/` and `frontend/`
 * CI now sets throwaway `SEED_ADMIN_PASSWORD`, `SEED_AUDITOR_PASSWORD` and
   `SEED_CITIZEN_PASSWORD` values so the Postgres-backed route tests run instead
   of skipping on the login fixture.
+
+## 12. Live defects and clean sweep, 2026-12-23
+
+Changes from `e2da494` to this HEAD:
+
+* `e2da494` citizen creator ownership: an unverified self-registered citizen reads
+  and lists only cases whose complainant email and `created_by_email` both match
+  the bearer email; `created_by_email` comes from the token only.
+* `4e2876b` the citizen upload receipt carries the evidence `id`.
+* `31bff59` a citizen owner may download own-case evidence through the staff route;
+  the citizen case detail includes evidence metadata; `HIDDEN_CASE_KEYS` still
+  hides upload and receipt token hashes.
+* `604b265` the helpdesk receipt stores `server_sha256` (no browser-digest
+  fallback) and the receipt page shows the evidence id.
+* `193106f` sign-in and register wait up to 90 s (`LOGIN_TIMEOUT_MS`) for a Render
+  cold start; the button shows a waking hint after 4 s; the demo-login route
+  waits the same 90 s.
+* `93adf45` `/api/demo-login` GET reports `{enabled}`; the login demo block shows
+  only when enabled; the sandbox chip no longer shows on a live login page;
+  `app/icon.svg` and `app/favicon.ico` replace the 404 `/favicon.ico`.
+* `137e9e1` the VASP directory shows a real error with Retry instead of a bundled
+  copy; dashboard compliance links and the graph rail no longer hardcode a seeded
+  case id; the dead agency selector is removed from the command bar.
+
+Open items that need the Render/Vercel dashboard or a live walkthrough:
+
+* Live backend `/health` answered `rpc_adapter: fallback_simulator`, graph off,
+  database connected. CORS preflight allows only the production origin.
+* Live routes answer for every frontend call except `PUT /api/v1/settings/providers/{provider}`
+  returned 405 on the deployed build; the current local build has that route.
+  A Render deploy of this HEAD is needed before the live check.
+* Render env facts that cannot be read from the repo: `DEMO_LOGIN_ENABLED`,
+  `EVIDENCE_STORAGE`, seed passwords and the content of existing live rows.
+* Dependency advisory scan output is saved under `.vibebreaker/`.

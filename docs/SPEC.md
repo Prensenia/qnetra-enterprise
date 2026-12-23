@@ -23,10 +23,10 @@ BNSS 2023."
 | route | file | what it does |
 |---|---|---|
 | `/` | `app/page.jsx` | entry screen; routes to login or the citizen flow |
-| `/login` | `app/login/page.jsx` | staff and citizen sign-in; role decides the landing screen |
+| `/login` | `app/login/page.jsx` | staff and citizen sign-in; role decides the landing screen; signs in through a Render cold start (90 s timeout, waking hint after 4 s); demo buttons show only when `/api/demo-login` GET reports `enabled: true` |
 | `/register` | `app/register/page.jsx` | citizen self-registration only; staff accounts are made by an admin |
 | `/citizen/helpdesk` | `app/citizen/helpdesk/page.jsx` | Q-Sahayak triage: narrative, form, AI helper, file attach, submit |
-| `/citizen/case-submitted/[caseId]` | same folder | acknowledgement receipt: case id, hashes, next steps |
+| `/citizen/case-submitted/[caseId]` | same folder | acknowledgement receipt: case id, evidence id, server digest, next steps |
 | `/citizen/my-cases` | `app/citizen/my-cases/page.jsx` | the signed-in citizen's own complaints |
 | `/officer/dashboard` | `app/officer/dashboard/page.jsx` | KPI cards, case queue, audit ledger, ingest actions |
 | `/officer/investigate/[caseId]` | `app/officer/investigate/[caseId]/page.jsx` | 3-pane workspace: case rail, graph, inspector |
@@ -35,7 +35,8 @@ BNSS 2023."
 | `/officer/vasp-directory` | `app/officer/vasp-directory/page.jsx` | VASP directory and nodal desk details |
 | `/officer/settings/api-keys` | `app/officer/settings/api-keys/page.jsx` | admin-only: create and revoke API keys |
 | `/dashboard`, `/settings/api-keys`, `/vasp-directory`, `/investigate/[caseId]` | `app/...` | older paths, kept as redirects or aliases |
-| `/api/q-sahayak` | `app/api/q-sahayak/route.js` | Next route handler for the on-device helper (unconfirmed: it is not called by the citizen page) |
+| `/api/q-sahayak` | `app/api/q-sahayak/route.js` | Next route handler used by `QSahayakBot.jsx`; on-device by default, remote model only when `NEXT_PUBLIC_QSAHAYAK_REMOTE=1` |
+| `/api/demo-login` | `app/api/demo-login/route.js` | `GET` reports `{enabled}` from the server; `POST` signs in a demo account only when demo mode is allowed |
 
 Shared shell and parts: `components/AppShell.jsx`, `CitizenShell.jsx`, `CommandBar.jsx`,
 `NavRail.jsx`, `GoldenHourBanner.jsx`, `QSahayakBot.jsx`, `Narrator.jsx`, and
@@ -61,10 +62,10 @@ Prefixes come from the routers in `backend/app/routers/`. All private routes nee
 | `GET /api/v1/cases/{case_id}/graph` | `cases.py` | staff or case owner | nodes and edges of one case |
 | `GET /api/v1/cases/{case_id}/audit` | `cases.py` | staff | audit rows, capped page |
 | `GET /api/v1/cases/{case_id}/audit-trail` | `cases.py` | staff | server chain + evidence rows |
+| `GET /api/v1/vasp/directory` | `vasp.py` | staff | VASP list; the VASP screen shows an error with Retry when this fails, no bundled copy |
 | `GET /api/v1/cases/{case_id}/evidence/{evidence_id}/download` | `cases.py` | staff (unit scope) or case owner | re-hash check; 409 on mismatch; audits `EVIDENCE_DOWNLOAD` |
 | `GET /api/v1/cases/{case_id}/correlations` | `cases.py` | staff | cross-case links |
 | `POST /api/v1/cases/{case_id}/generate-notice` | `cases.py` | writer | Section 94 notice text |
-| `POST /api/v1/cases/{case_id}/export-pdf` | `cases.py` | writer | case PDF |
 | `POST /api/report/sec63-pdf` | `reporting.py` | writer | Section 63(4) dossier PDF |
 | `POST /api/v1/report/sec63-pdf` | `reporting.py` | writer | same route, hidden alias |
 | `POST /api/v1/citizen/cases` | `citizen.py` | public, 5/hour per IP | file a complaint; a citizen bearer records `created_by_email`; returns `upload_token` and `receipt_token` |
@@ -131,9 +132,12 @@ Seeded accounts: `admin@cybernautics.in` (Lead Investigator), `auditor@cybernaut
 (Auditor), `victim.demo@citizen.in` (Citizen). Passwords are in `README.md`; rotate them
 before any real deploy.
 
-The browser has an offline demo path in `lib/api.js`. It runs only when the backend cannot
-be reached at all (network error or timeout), never for a 4xx or 5xx answer. `NEXT_PUBLIC_DEMO_MODE`
-gates the explicit demo mode.
+There is no offline demo path and no client-side stand-in record. Every screen shows the
+real error and a retry when the API fails. Demo sign-in and the demo account preset
+(`victim.demo@citizen.in`) work only when the server reports demo mode on
+(`DEMO_LOGIN_ENABLED=1` or non-production). The `SANDBOX DATASET` chip starts off, turns on
+only when the server reports demo mode on or a real API call finds the backend unreachable,
+and turns off again on the first successful API response (`qnetra:backend-live`).
 
 ## 6. Demo and live split
 
@@ -152,6 +156,6 @@ branch and is deployed separately.
 
 ## 7. Known gaps in the code (confirmed at `72c9b61`)
 
-- Frontend tests run with `npm test` (vitest).
+- Frontend tests run with `npm test` (vitest); 87 tests across 23 files at the current HEAD.
 - Neo4j is optional, so graph screens read the case document by default.
 - The login throttle is per process, so it holds only while one API machine runs.
