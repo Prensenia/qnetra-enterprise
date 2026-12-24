@@ -16,6 +16,7 @@ from reportlab.pdfgen import canvas
 
 from ..access import assert_case_access
 from ..audit import verify_anchors, verify_chain
+from ..case_intel import score_wallet
 from ..auth import require_writer
 from ..config import AUDIT_HMAC_KEY, HOSTING_LOCATION
 from ..db import SessionLocal, commit_report_event, load_audit_rows, load_chain_anchors, load_evidence_blob
@@ -160,10 +161,12 @@ def verified_evidence(case_id: str) -> list[dict]:
 
 
 def case_risk(case: dict, target_wallet: str | None) -> dict:
-    """The score recorded on the case graph for the named wallet.
+    """The score recorded on the case graph, or computed from the graph rules.
 
-    A node with no computed score is printed as UNSCORED. A missing number is not
-    zero, and a court document must not turn an absence into a low score.
+    A stored score is printed as recorded. When none is stored, the explainable
+    case-graph rules run at export time; they are printed only when at least one
+    rule fires, with the rule names as the basis. A wallet that fires no rule
+    stays UNSCORED, because a missing number must not become a low score.
     """
     nodes = case.get("nodes", [])
     node = next((n for n in nodes if n.get("id") == target_wallet), None)
@@ -171,6 +174,15 @@ def case_risk(case: dict, target_wallet: str | None) -> dict:
         return {}
     score = node.get("risk_score")
     if score is None or isinstance(score, str):
+        scored = score_wallet(case, str(target_wallet))
+        rules = scored.get("rule_points") or []
+        if rules and int(scored.get("overall_score") or 0) > 0:
+            basis = "; ".join(f"{item['rule']} +{item['points']} ({item['description']})" for item in rules)
+            return {
+                "Target entity": node.get("label") or node.get("id"),
+                "Composite risk score": f"{scored['overall_score']}/100 ({scored['risk_level']})",
+                "Basis": f"Explainable rules over the stored case graph at export: {basis}",
+            }
         return {
             "Target entity": node.get("label") or node.get("id"),
             "Composite risk score": "UNSCORED (no tracer score recorded for this node)",

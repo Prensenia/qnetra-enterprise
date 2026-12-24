@@ -150,7 +150,9 @@ def test_known_good_exclusion_clears_risk_with_reason_and_audit(client, token):
     )
     assert hook.status_code == 200, hook.text
     before = client.get(f"/api/risk/{wallet}", headers=headers).json()
-    assert before["risk_level"] == "UNSCORED"
+    # One stored transfer with no mixer, bridge, cluster or fan-out rule gives 0 LOW.
+    assert before["risk_level"] == "LOW"
+    assert before["overall_score"] == 0
     marked = client.post(
         f"/api/v1/cases/{case_id}/known-good",
         headers=headers,

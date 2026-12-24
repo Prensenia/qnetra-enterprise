@@ -122,9 +122,27 @@ def _row_locator(line: int, is_xlsx: bool) -> str:
     return f"sheet 1 row {line}" if is_xlsx else f"line {line}"
 
 
+def _detect_bank(df) -> str:
+    """Name the bank whose header map matches this file, or empty when none does.
+
+    A statement in a bank's own column names (SBI/HDFC/ICICI) is normalised from
+    its header row, so the officer does not have to send a bank label with the file.
+    """
+    columns = {str(col).strip().lower() for col in df.columns}
+    best = ""
+    best_hits = 0
+    for name, mapping in BANK_COLUMN_MAPS.items():
+        hits = sum(1 for key in mapping if key in columns)
+        if hits > best_hits:
+            best = name
+            best_hits = hits
+    # Two matching headers (for example Date + Amount) are not enough to pick a bank.
+    return best if best_hits >= 3 else ""
+
+
 def _apply_bank_map(df, bank: str | None):
     """Rename one bank's headers to the canonical schema, or refuse the bank."""
-    name = (bank or "").strip().lower()
+    name = (bank or "").strip().lower() or _detect_bank(df)
     if not name:
         return df
     mapping = BANK_COLUMN_MAPS.get(name)

@@ -6,7 +6,6 @@ test_dilution.py and test_dilution_route.py.
 
 import pytest
 
-from app import onchain
 from app.graph_store import get_hops, risk
 from app.onchain import UNSCORED
 from app.db import SessionLocal
@@ -169,14 +168,16 @@ def test_neo4j_hops_label_dedupe_and_explicit_null_block_data():
     assert all(params["labels"] == NEO4J_MATCH_LABELS for _cypher, params in queries)
 
 
-def test_risk_without_a_live_feed_is_unscored(stored_case, monkeypatch):
+def test_risk_scores_from_stored_case_rules(stored_case):
     assert stored_case["case_id"] == CASE_ID
-    monkeypatch.setattr(onchain, "live_feed_configured", lambda: False)
     result = risk("FP_W1")
-    assert result["source"] == "stored_exhibits"
+    # No mixer, bridge, critical cluster or rapid fan-out in this fixture: 0 LOW,
+    # with the engine named so a reader knows where the number came from.
+    assert result["source"] == "case_graph_rules"
     assert result["case_id"] == CASE_ID
-    assert result["score"] == UNSCORED
-    assert result["overall_score"] is None
+    assert result["score"] == 0
+    assert result["risk_level"] == "LOW"
+    assert result["rule_points"] == []
 
 
 def test_inbound_hops_are_traced_with_their_own_cap():
@@ -226,24 +227,56 @@ def test_outbound_and_inbound_caps_are_independent():
     assert by_dir == {"outbound": ["o1", "o2"], "inbound": ["i1", "i2"]}
 
 
-def test_risk_with_a_live_feed_scores_from_the_fixed_hop_depth(stored_case, monkeypatch):
-    assert stored_case["case_id"] == CASE_ID
-    monkeypatch.setattr(onchain, "live_feed_configured", lambda: True)
-    result = risk("FP_W1")
-    # Two stored hops give depth 2, so the fixed rule gives 20 + 10 * 2.
-    assert result["overall_score"] == 40
-    assert result["risk_level"] == "ELEVATED"
-    assert result["score_breakdown"]["traced_hop_depth"] == 2
-    assert result["rule_points"] == [
-        {"rule": "Tracer base rule", "points": 20, "description": "fixed base when a live chain source is configured"},
-        {"rule": "Traced hop depth", "points": 20, "description": "2 hop(s) traced over stored exhibits"},
-    ]
+def test_risk_four_rules_sum_to_seventy_critical_on_a_full_trail():
+    case_id = "TEST-FORENSICS-RULES"
+    _store_case(
+        {
+            "case_id": case_id,
+            "nodes": [
+                {"id": "R_WALLET", "type": "CryptoWallet", "label": "Mule", "risk_tier": "CRITICAL"},
+                {"id": "R_BRIDGE", "type": "Bridge", "label": "Bridge", "risk_tier": "CRITICAL"},
+                {"id": "R_MIXER", "type": "Mixer", "label": "Mixer", "risk_tier": "CRITICAL"},
+            ],
+            "edges": [
+                {
+                    "id": "r1",
+                    "source": "R_WALLET",
+                    "target": "R_BRIDGE",
+                    "amount": 100,
+                    "asset": "USDT",
+                    "timestamp": "2026-03-15T10:04:00+05:30",
+                },
+                {
+                    "id": "r2",
+                    "source": "R_WALLET",
+                    "target": "R_MIXER",
+                    "amount": 200,
+                    "asset": "USDT",
+                    "timestamp": "2026-03-15T10:05:00+05:30",
+                },
+            ],
+        }
+    )
+    try:
+        result = risk("R_WALLET")
+        again = risk("R_WALLET")
+    finally:
+        _remove_case(case_id)
+    assert result["overall_score"] == 70
+    assert result["risk_level"] == "CRITICAL"
+    assert result["score_breakdown"] == {
+        "mixer_exposure": 20,
+        "scam_cluster_proximity": 20,
+        "bridge_traversal": 15,
+        "rapid_fan_out": 15,
+    }
     assert sum(item["points"] for item in result["rule_points"]) == result["overall_score"]
     assert all(isinstance(item["points"], int) and item["rule"] for item in result["rule_points"])
+    # The same stored case always gives the same answer.
+    assert result["rule_points"] == again["rule_points"]
 
 
-def test_unscored_risk_has_no_rule_points(stored_case, monkeypatch):
+def test_low_risk_has_no_rule_points(stored_case):
     assert stored_case["case_id"] == CASE_ID
-    monkeypatch.setattr(onchain, "live_feed_configured", lambda: False)
     result = risk("FP_W1")
     assert result["rule_points"] == []

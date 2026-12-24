@@ -26,6 +26,7 @@ OTHER_EMAIL = f"other.unit.{uuid.uuid4().hex[:8]}@example.invalid"
 # Routes that name a case in the path, and the three that name it in the body.
 PATH_ROUTES = {
     ("GET", "/api/v1/cases/{case_id}/graph"),
+    ("GET", "/api/v1/cases/{case_id}/graph/analytics"),
     ("GET", "/api/v1/cases/{case_id}/audit"),
     ("GET", "/api/v1/cases/{case_id}/audit-trail"),
     ("GET", "/api/v1/cases/{case_id}/evidence/{evidence_id}/download"),

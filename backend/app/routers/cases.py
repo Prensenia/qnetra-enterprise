@@ -9,6 +9,7 @@ from fastapi.responses import Response
 from ..access import assert_case_access as _assert_case_access
 from ..audit import GENESIS, verify_anchors, verify_chain
 from ..auth import get_current_user, require_staff, require_writer
+from ..case_intel import PLACEHOLDER_NODE_IDS, graph_metrics
 from ..config import AUDIT_HMAC_KEY
 from ..db import SessionLocal, load_audit_rows, load_chain_anchors, load_evidence_blob, shared_node_cases
 from ..models import EvidenceFile
@@ -43,6 +44,22 @@ def get_graph(case_id: str, request: Request, user=Depends(get_current_user)):
         client_ip=_client_ip(request),
     )
     return {"case_id": case_id, "nodes": case["nodes"], "edges": case["edges"]}
+
+
+@router.get("/cases/{case_id}/graph/analytics")
+def get_graph_analytics(case_id: str, request: Request, user=Depends(get_current_user)):
+    """Clusters, centrality, choke point, shortest cash-out path and patterns of one case."""
+    case = _assert_case_access(case_id, user)
+    result = graph_metrics(case)
+    add_audit(
+        case_id,
+        user["email"],
+        user["role"],
+        "READ_GRAPH_INTEL",
+        f"nodes={result['node_count']} edges={result['edge_count']} patterns={len(result['patterns'])}",
+        client_ip=_client_ip(request),
+    )
+    return result
 
 
 @router.get("/cases/{case_id}/audit")
@@ -216,7 +233,9 @@ def download_evidence(
 @router.get("/cases/{case_id}/correlations")
 def correlations(case_id: str, user=Depends(get_current_user)):
     case = _assert_case_access(case_id, user)
-    ids = {n["id"] for n in case["nodes"]}
+    # Placeholder ids from citizen intake are not entities: two unrelated
+    # complaints both have "VICTIM" and must not show up as correlated cases.
+    ids = {n["id"] for n in case["nodes"] if n.get("id") not in PLACEHOLDER_NODE_IDS}
     shared = []
     # P08-F02: shared node ids come from one SQL query, not a full scan of every
     # case document. The scope rule still hides another unit's case.

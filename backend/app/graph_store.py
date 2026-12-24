@@ -16,8 +16,9 @@ grow when it mixes with clean money, only its share of the balance falls.
 
 import math
 
+from .case_intel import score_wallet
 from .db import list_cases
-from .onchain import UNSCORED, score_from_trace, trace_taint
+from .onchain import UNSCORED, trace_taint
 
 HOP_LIMIT = 3
 LEGAL_DISCLAIMER = "This is an analytical lead, not a final finding of guilt."
@@ -173,32 +174,11 @@ def risk(wallet_id: str, agency: str = "") -> dict:
             "source": "stored_exhibits",
             "legal_disclaimer": LEGAL_DISCLAIMER,
         }
-    trace = trace_taint(case.get("edges", []), wallet_id, hop_limit=HOP_LIMIT)
-    scored = score_from_trace(trace)
-    numeric = isinstance(scored["score"], int)
-    depth = max((hop["hop"] for hop in trace["hops"]), default=0)
-    rule_points = (
-        [
-            {"rule": "Tracer base rule", "points": 20, "description": "fixed base when a live chain source is configured"},
-            {"rule": "Traced hop depth", "points": 10 * depth, "description": f"{depth} hop(s) traced over stored exhibits"},
-        ]
-        if numeric
-        else []
-    )
-    return {
-        "wallet_address": wallet_id,
-        "overall_score": scored["score"] if numeric else None,
-        "score": scored["score"],
-        "risk_level": ("CRITICAL" if scored["score"] >= 80 else "HIGH" if scored["score"] >= 60 else "ELEVATED") if numeric else "UNSCORED",
-        "score_breakdown": {"traced_hop_depth": depth},
-        "rule_points": rule_points,
-        "score_basis": scored["basis"],
-        "totals": trace["totals"],
-        "hop_limit": HOP_LIMIT,
-        "case_id": case.get("case_id"),
-        "source": "stored_exhibits",
-        "legal_disclaimer": LEGAL_DISCLAIMER,
-    }
+    # Explainable rules over this case's own trail: no live chain measurement is
+    # claimed, and every point names the node or edge that produced it.
+    result = score_wallet(case, wallet_id, hop_limit=HOP_LIMIT)
+    result["known_good"] = case.get("known_good", [])
+    return result
 
 
 def _finite(value, name: str) -> float:

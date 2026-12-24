@@ -1,8 +1,9 @@
 import hashlib
 from datetime import datetime, timedelta
 
+import jwt
 from fastapi import Depends, Header, HTTPException
-from jose import JWTError, jwt
+from jwt import InvalidTokenError
 
 from .config import JWT_ALGORITHM, JWT_EXPIRE_MINUTES, JWT_SECRET_KEY
 from typing import cast
@@ -23,9 +24,11 @@ def create_token(email, role):
 
 
 def decode_token(token):
+    # PyJWT replaced python-jose 3.5.0, which carries an unpatched critical
+    # advisory (CVE-2026-85394). Only HS256 is accepted, as before.
     try:
         return jwt.decode(token, JWT_SECRET_KEY, algorithms=[JWT_ALGORITHM])
-    except JWTError:
+    except InvalidTokenError:
         raise HTTPException(status_code=401, detail="Invalid or expired token")
 
 

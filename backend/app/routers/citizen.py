@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from .. import ratelimit
 from ..access import assert_case_access
 from ..auth import get_current_user
+from ..case_intel import triage_summary
 from ..config import DEFAULT_INTAKE_UNIT, LLM_ENABLED, MAX_UPLOAD_MB, usdt_inr_rate
 from ..credentials import enabled_provider_key
 from ..onchain import score_from_trace, trace_taint
@@ -519,9 +520,9 @@ def create_citizen_case(req: CitizenCaseRequest, request: Request, authorization
         node["risk_score"] = scored["score"]
         node["risk_tier"] = "UNSCORED" if isinstance(scored["score"], str) else node["risk_tier"]
         node["metadata"]["score_basis"] = scored["basis"]
-    case["triage_summary"] = (
-        f"Q-Sahayak triage: {req.victim_bank}, amount {req.amount_inr}, UTRs {req.utrs}. Downstream platforms: {req.victim_bank}, ICICI/Paytm Mule Nodal Desk, {req.exchange or 'VASP'}."
-    )
+    # Built from the nodes and edges this complaint actually produced; the old
+    # fixed sentence named an ICICI/Paytm desk even when no such node existed.
+    case["triage_summary"] = triage_summary(case)
     # A short-lived token lets the anonymous complainant attach the files they
     # just filed with, without opening evidence upload to the whole internet.
     # Only its digest is stored.
