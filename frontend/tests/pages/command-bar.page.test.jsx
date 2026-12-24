@@ -15,6 +15,13 @@ describe('command bar health pills', () => {
     await waitFor(() => expect(screen.getByTitle('Database connected')).toBeTruthy())
   })
 
+  // Neo4j enabled but unreachable is a warning title, not a green graph query pill.
+  it('shows Neo4j as unreachable when health says enabled but down', async () => {
+    api.mockResolvedValue({ status: 'ok', database_connected: true, graph: { enabled: true, status: 'unreachable' }, rpc_adapter: 'fallback_simulator' })
+    renderPage(<CommandBar />)
+    await waitFor(() => expect(screen.getByTitle('Neo4j enabled but unreachable — reads fall back to the stored case data')).toBeTruthy())
+  })
+
   // A failed health call shows the database as not reachable.
   it('shows PostgreSQL as not reachable when health fails', async () => {
     api.mockRejectedValue(new TypeError('Failed to fetch'))

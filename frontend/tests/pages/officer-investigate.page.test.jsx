@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import InvestigatePage from '../../app/officer/investigate/[caseId]/page'
-import { api, fetchCaseAuditTrail, fetchWalletRisk, uploadForm } from '../mocks/api.js'
+import { api, fetchCaseAuditTrail, fetchGraphAnalytics, fetchWalletRisk, uploadForm } from '../mocks/api.js'
 import { routeState } from '../mocks/navigation.js'
 import { clearBrowserStorage, renderPage } from './helpers.js'
 
@@ -60,11 +60,13 @@ describe('officer investigate page', () => {
     clearBrowserStorage()
     routeState.params = { caseId: 'CYB-1' }
     api.mockResolvedValue({ nodes: [{ id: 'n1', label: 'Wallet One', type: 'wallet' }], edges: [] })
+    fetchGraphAnalytics.mockResolvedValue({ node_count: 1, choke_point: { node: 'n1' }, patterns: [] })
     fetchCaseAuditTrail.mockResolvedValue({ entries: [], evidence: [], chain: { verified: true } })
     fetchWalletRisk.mockResolvedValue(null)
     renderPage(<InvestigatePage />)
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Investigation: CYB-1' })).toBeTruthy())
     expect(screen.getByRole('button', { name: 'Sec 63(4) BSA Dossier — Issue from server' })).toBeTruthy()
+    expect(fetchGraphAnalytics).toHaveBeenCalledWith('CYB-1')
   })
 
   // A server response without sha256 is shown as missing, never as the browser digest.

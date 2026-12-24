@@ -53,6 +53,30 @@ describe('officer dashboard page', () => {
     expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy()
   })
 
+  // KPI cards use the server totals, not just the first page of the queue.
+  it('shows server totals when the queue is only one page', async () => {
+    clearBrowserStorage()
+    fetchCaseAuditTrail.mockResolvedValue({ entries: [], evidence: [], chain: null })
+    api.mockImplementation(async path => {
+      if (String(path).includes('summary')) {
+        return {
+          bridge_queue: [{ case_id: 'CYB-1', title: 'Page one', risk_tier: 'HIGH', total_inr: 100000 }],
+          bridge_queue_total: 60,
+          total_traced_inr: 900000,
+          total_traced_usdt: 1234,
+          flagged_mule_clusters: 7,
+          active_investigations: 60,
+        }
+      }
+      return []
+    })
+    renderPage(<OfficerDashboard />)
+    await waitFor(() => expect(screen.getByText('₹0.09 Cr')).toBeTruthy())
+    expect(screen.getByText('$1,234')).toBeTruthy()
+    expect(screen.getByText('60')).toBeTruthy()
+    expect(screen.getByText('7')).toBeTruthy()
+  })
+
   // An auditor sees the read-only banner.
   it('shows the read-only banner for an auditor', async () => {
     signInAs('Auditor')

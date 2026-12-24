@@ -17,7 +17,7 @@ SBI_ACC_001,ICICI_MULE_01,15000,INR,2026-09-08T10:33:02+05:30,420192830196,ICICI
 `
 
 /**
- * @typedef {{ row: number, utr: string, amount: number | null, when: string, bank: string, ist: string | null, ok: boolean, reason: string }} ValidatedRow
+ * @typedef {{ row: number, utr: string, amount: number | null, when: string, bank: string, ist: string | null, ok: boolean, warnings?: string[], reason: string }} ValidatedRow
  * @typedef {{ score?: number, risk_level?: string, score_breakdown?: Record<string, unknown>, rule_points?: Array<{ rule?: string, description?: string, points?: number | string }>, totals?: Record<string, unknown>, score_basis?: string, case_id?: string, source?: string }} RiskResult
  * @typedef {{ edges?: Array<{ id?: string, verification_status?: string, evidence_id?: string, hop?: number }> }} HopData
  * @typedef {{ case_id: string, title?: string, scam_type?: string }} CaseOption
@@ -88,15 +88,15 @@ function pick(row, aliases) {
 }
 
 // Bank statements often open with account metadata and blank lines. Find the
-// header row by looking for a line that mentions both a UTR-ish column and an
-// amount column, then parse from there.
+// header row by looking for an amount column plus a reference or party column;
+// the server does not require a UTR column, so a canonical CSV without one is valid.
 /** @param {string[]} lines @returns {number} */
 function findHeaderRow(lines) {
   for (let i = 0; i < Math.min(lines.length, 40); i++) {
     const lower = lines[i].toLowerCase()
-    const hasUtr = /utr|rrn|transaction id|ref no/.test(lower)
-    const hasAmount = /amount|debit|credit/.test(lower)
-    if (hasUtr && hasAmount) return i
+    const hasAmount = /amount|debit|credit|value/.test(lower)
+    const hasParty = /utr|rrn|transaction id|ref no|source|debit account|from account/.test(lower)
+    if (hasAmount && hasParty) return i
   }
   return -1
 }
@@ -104,7 +104,9 @@ function findHeaderRow(lines) {
 /** @param {Record<string, unknown>} row @param {number} index @returns {ValidatedRow} */
 function validateRow(row, index) {
   /** @type {string[]} */
-  const reasons = []
+  const errors = []
+  /** @type {string[]} */
+  const warnings = []
   const source = pick(row, COLUMNS.source)
   const target = pick(row, COLUMNS.target)
   const utr = pick(row, COLUMNS.utr)
@@ -112,26 +114,25 @@ function validateRow(row, index) {
   const when = pick(row, COLUMNS.timestamp)
   const bank = pick(row, COLUMNS.bank)
 
-  if (!source) reasons.push('Missing source_id or source')
-  if (!target) reasons.push('Missing target_id or target')
-  if (!utr) reasons.push('Missing UTR / RRN')
-  else if (!/^\d{12}$/.test(utr)) reasons.push(`Invalid ${utr.length}-digit UTR (${utr})`)
-
+  // The server refuses the whole file for a bad source, target or amount.
+  if (!source) errors.push('Missing source_id or source')
+  if (!target) errors.push('Missing target_id or target')
   const amount = Number(amountRaw)
-  if (!amountRaw) reasons.push('Missing amount')
-  else if (!Number.isFinite(amount) || amount <= 0) reasons.push(`Invalid amount (${pick(row, COLUMNS.amount)})`)
+  if (!amountRaw) errors.push('Missing amount')
+  else if (!Number.isFinite(amount) || amount <= 0) errors.push(`Invalid amount (${pick(row, COLUMNS.amount)})`)
 
-  // Every accepted row is normalised to IST here, because the notice and the
-  // dossier both cite IST timestamps as the timeline of record.
+  // A missing or odd UTR, time or bank name is stored as alleged by the server,
+  // so these are warnings, not rejections.
+  if (!utr) warnings.push('Missing UTR / RRN — stored as alleged')
+  else if (!/^\d{12}$/.test(utr)) warnings.push(`Invalid ${utr.length}-digit UTR (${utr}) — stored as alleged`)
   let ist = null
-  if (!when) reasons.push('Missing timestamp')
+  if (!when) warnings.push('Missing timestamp — stored as alleged')
   else {
     const parsed = Date.parse(when.replace(' ', 'T'))
-    if (Number.isNaN(parsed)) reasons.push(`Unparseable timestamp (${when})`)
+    if (Number.isNaN(parsed)) warnings.push(`Unparseable timestamp (${when}) — stored as alleged`)
     else ist = new Date(parsed).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false })
   }
-
-  if (!bank) reasons.push('Missing bank name')
+  if (!bank) warnings.push('Missing bank name — stored as alleged')
 
   return {
     row: index,
@@ -140,8 +141,9 @@ function validateRow(row, index) {
     when,
     bank,
     ist,
-    ok: reasons.length === 0,
-    reason: reasons.join('; '),
+    ok: errors.length === 0,
+    warnings,
+    reason: [...errors, ...warnings].join('; '),
   }
 }
 
@@ -269,7 +271,8 @@ function RiskScorer() {
             {scored
               ? <span className="text-3xl font-bold text-cyan">{result.score}<span className="text-base text-slate-400">/100</span></span>
               : <span className="text-sm font-bold text-amber-300 break-words">{result.score || 'UNSCORED — NO LIVE ON-CHAIN FEED'}</span>}
-            <span className="px-2 py-0.5 rounded text-xs bg-critical/20 text-critical font-semibold">{scored ? result.risk_level : 'UNSCORED'}</span>
+            {/* A known-good wallet is CLEARED, not UNSCORED; show the server's own level. */}
+            <span className="px-2 py-0.5 rounded text-xs bg-critical/20 text-critical font-semibold">{result.risk_level || 'UNSCORED'}</span>
           </div>
           {result.score_basis && <div className="text-xs text-slate-400">Basis: {result.score_basis}</div>}
           {(result.case_id || result.source) && (
@@ -332,6 +335,13 @@ export default function OfficerTools() {
   const [uploadError, setUploadError] = useState('')
   const lastFile = useRef(/** @type {File | null} */ (null))
   const chosenCase = caseId || manualCase.trim()
+  const warnedCount = report ? report.accepted.filter(r => (r.warnings || []).length > 0).length : 0
+  const flaggedRows = report
+    ? [
+        ...report.accepted.filter(r => (r.warnings || []).length > 0).map(r => ({ ...r, level: 'warning' })),
+        ...report.rejected.map(r => ({ ...r, level: 'rejected' })),
+      ].sort((a, b) => a.row - b.row)
+    : []
 
   useEffect(() => {
     let cancelled = false
@@ -501,6 +511,8 @@ export default function OfficerTools() {
                 <span className="text-slate-400">{report.file}</span>
                 <span className="text-slate-400"> · </span>
                 <span className="text-emerald-300">{report.accepted.length} rows accepted</span>
+                <span className="text-slate-400"> · </span>
+                <span className={warnedCount ? 'text-amber-300' : 'text-slate-400'}>{warnedCount} rows with warnings</span>
                 <span className="text-slate-400"> / </span>
                 <span className={report.rejected.length ? 'text-red-300' : 'text-slate-400'}>{report.rejected.length} rows rejected</span>
                 {report.headerRow && <span className="text-slate-400"> · header at line {report.headerRow}</span>}
@@ -531,13 +543,13 @@ export default function OfficerTools() {
                 </table>
                 </div>
               )}
-              {report.rejected.length > 0 && (
+              {flaggedRows.length > 0 && (
                 <div className="overflow-x-auto">
                 <table className="w-full text-xs">
-                  <thead><tr className="text-slate-400 text-left"><th className="py-1 w-16">Row</th><th>Reason</th></tr></thead>
+                  <thead><tr className="text-slate-400 text-left"><th className="py-1 w-16">Row</th><th className="w-20">Status</th><th>Reason</th></tr></thead>
                   <tbody className="[&>tr>td]:py-1 [&>tr]:border-t [&>tr]:border-edge">
-                    {report.rejected.map(r => (
-                      <tr key={r.row}><td className="font-mono">Row {r.row}</td><td className="text-red-300">{r.reason}</td></tr>
+                    {flaggedRows.map(r => (
+                      <tr key={r.row}><td className="font-mono">Row {r.row}</td><td className={r.level === 'rejected' ? 'text-red-300' : 'text-amber-300'}>{r.level}</td><td className={r.level === 'rejected' ? 'text-red-300' : 'text-amber-300'}>{r.reason}</td></tr>
                     ))}
                   </tbody>
                 </table>

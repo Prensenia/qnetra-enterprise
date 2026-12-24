@@ -18,7 +18,7 @@ import Table from '../../../components/ui/Table'
 /**
  * @typedef {{ case_id: string, title: string, risk_tier?: string, status?: string, total_inr?: number | string, total_usdt?: number | string, mule_clusters?: number | string, rails?: string[], created_at?: string }} QueueCase
  * @typedef {QueueCase & { _sla?: { breached: boolean, warn: boolean, text: string } | null }} QueueRow
- * @typedef {{ bridge_queue?: QueueCase[], total_traced_inr?: number, active_investigations?: number, total_traced_usdt?: number | string, flagged_mule_clusters?: number }} DashboardSummary
+ * @typedef {{ bridge_queue?: QueueCase[], bridge_queue_total?: number, total_traced_inr?: number, active_investigations?: number, total_traced_usdt?: number | string, flagged_mule_clusters?: number }} DashboardSummary
  * @typedef {{ tier: string, cases: number, volume: number }} TierRow
  */
 
@@ -123,12 +123,14 @@ export default function OfficerDashboard() {
   // never disagree with the rows underneath them.
   /** @type {QueueCase[]} */
   const queue = summary.bridge_queue || []
-  const tracedFiat = queue.reduce((n, q) => n + (Number(q.total_inr) || 0), 0) || Number(summary.total_traced_inr) || 0
-  const activeCases = queue.length || summary.active_investigations || 0
-  const tracedUsdt = queue.reduce((n, q) => n + (Number(q.total_usdt) || 0), 0) || Number(summary.total_traced_usdt) || 0
-  const clusterCount = queue.reduce((n, q) => n + (Number(q.mule_clusters) || 0), 0) || summary.flagged_mule_clusters || 0
+  // The queue is one page; the KPI cards are server totals over every case, so
+  // a deployment with more than one page does not show only the first 50 rows.
+  const tracedFiat = Number(summary.total_traced_inr) || 0
+  const activeCases = Number(summary.bridge_queue_total) || summary.active_investigations || queue.length
+  const tracedUsdt = Number(summary.total_traced_usdt) || 0
+  const clusterCount = Number(summary.flagged_mule_clusters) || 0
   const filtered = (summary.bridge_queue || []).filter(q => q.case_id.toLowerCase().includes(search.toLowerCase()) || (q.title || '').toLowerCase().includes(search.toLowerCase()))
-  const avgExposure = queue.length ? tracedFiat / queue.length : 0
+  const avgExposure = activeCases ? tracedFiat / activeCases : 0
 
   const CHIPS = ['All', 'Critical', 'High', 'SBI', 'HDFC', 'VASP']
   /** @param {QueueCase} q @returns {string} */

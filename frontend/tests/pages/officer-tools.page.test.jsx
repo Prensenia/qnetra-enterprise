@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import OfficerTools from '../../app/officer/tools/page'
-import { api, fetchWalletHops, fetchWalletRisk } from '../mocks/api.js'
+import { api, fetchWalletHops, fetchWalletRisk, uploadForm } from '../mocks/api.js'
 import { renderPage } from './helpers.js'
 
 vi.mock('../../lib/api', async () => await import('../mocks/api.js'))
+vi.mock('../../hooks/useFileIngest', () => ({ computeSha256Hex: async () => 'a'.repeat(64) }))
 
 // The tools page loads the case list, chooses a case and runs the wallet risk scorer.
 describe('officer tools page', () => {
@@ -53,5 +54,37 @@ describe('officer tools page', () => {
     await waitFor(() => expect(screen.getByText(/Case: CASE-WALLET-1/)).toBeTruthy())
     expect(screen.getByText(/source: case_graph_rules/)).toBeTruthy()
     expect(screen.getByText('No stored hops returned for this wallet.')).toBeTruthy()
+  })
+
+  // A known-good wallet is CLEARED, not labelled UNSCORED in the level badge.
+  it('shows the CLEARED level for a known-good wallet', async () => {
+    api.mockResolvedValue([])
+    fetchWalletRisk.mockResolvedValue({
+      score: 'CLEARED — KNOWN-GOOD EXCLUSION',
+      risk_level: 'CLEARED',
+      score_basis: 'excluded: verified exchange wallet',
+    })
+    fetchWalletHops.mockResolvedValue({ edges: [], nodes: [] })
+    renderPage(<OfficerTools />)
+    fireEvent.change(screen.getByLabelText('Wallet address'), { target: { value: 'WALLET-CLEARED' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Score wallet' }))
+    await waitFor(() => expect(screen.getByText('CLEARED')).toBeTruthy())
+    expect(screen.queryByText('UNSCORED')).toBeNull()
+  })
+
+  // A valid CSV without a UTR column is accepted: missing UTR is a warning, not a rejection.
+  it('accepts a CSV without a UTR column and marks it as a warning', async () => {
+    api.mockResolvedValue([{ case_id: 'CYB-1', title: 'Test case' }])
+    uploadForm.mockResolvedValue({ rows: 1, sha256: 'a'.repeat(64) })
+    renderPage(<OfficerTools />)
+    fireEvent.change(screen.getByLabelText('Case id'), { target: { value: 'CYB-1' } })
+    const input = /** @type {HTMLInputElement} */ (document.querySelector('input[type="file"]'))
+    const file = new File(['source_id,target_id,amount,asset\nS1,T1,500,INR\n'], 'statement.csv', { type: 'text/csv' })
+    fireEvent.change(input, { target: { files: [file] } })
+    await waitFor(() => expect(screen.getByText('1 rows accepted')).toBeTruthy())
+    expect(screen.getByText('1 rows with warnings')).toBeTruthy()
+    expect(screen.getByText('0 rows rejected')).toBeTruthy()
+    expect(screen.getByText(/Missing UTR/)).toBeTruthy()
+    expect(uploadForm).toHaveBeenCalled()
   })
 })

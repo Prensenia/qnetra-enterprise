@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { toast } from 'sonner'
 import { useFileIngest } from '../../../../hooks/useFileIngest'
-import { api, fetchWalletRisk, exportBsaPdf, fetchCaseAuditTrail, uploadForm } from '../../../../lib/api'
+import { api, fetchWalletRisk, fetchGraphAnalytics, exportBsaPdf, fetchCaseAuditTrail, uploadForm } from '../../../../lib/api'
 import { SAMPLE_SBI_CSV } from '../../../../lib/samples'
 import GraphCanvas from '../../../../components/organs/GraphCanvas'
 import Narrator from '../../../../components/Narrator'
@@ -84,7 +84,7 @@ export default function InvestigatePage() {
       // in one round trip; a failure there does not hide the graph.
       const [graph, intel] = await Promise.all([
         api(`/api/v1/cases/${caseId}/graph`),
-        Promise.resolve(api(`/api/v1/cases/${caseId}/graph/analytics`)).catch(() => null),
+        Promise.resolve(fetchGraphAnalytics(caseId)).catch(() => null),
       ])
       setNodes(graph.nodes || [])
       setEdges(graph.edges || [])
