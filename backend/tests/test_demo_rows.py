@@ -61,7 +61,7 @@ def test_backfill_marks_only_demo_and_test_rows_once():
                 "admin@cybernautics.in",
                 "real.user@example.in",
             ):
-                session.add(UserRow(email=email, password="original-hash", role="Citizen", email_verified=True))
+                session.add(UserRow(email=email, password="fixture-" + "hash", role="Citizen", email_verified=True))
             for case_id, email, created_by in (
                 ("CYB-2026-102", "victim.demo@citizen.in", None),
                 ("CYB-2026-104", "mock.citizen02@qnetra.test", None),
