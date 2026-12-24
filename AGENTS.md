@@ -26,10 +26,11 @@ Rules for people and AI agents. Read this file before every turn. Read `docs/PRO
 
 ## Agent team
 
-- Three roles: frontend worker (`docs/agents/frontend.md`), backend worker (`docs/agents/backend.md`), auditor (`docs/agents/auditor.md`).
+- Four roles: frontend worker (`docs/agents/frontend.md`), backend worker (`docs/agents/backend.md`), auditor (`docs/agents/auditor.md`), problem hunter (`docs/agents/problem-hunter.md`).
 - A worker stays inside its own area. If a change needs the other side, it writes the needed API shape in its report and stops there.
 - Each worker runs its checks before it calls the work done: frontend `npm run typecheck` and `npm run lint`, backend `pytest`.
 - The auditor is read-only. It checks the change against the request, runs the checks, and reports findings with file and line.
+- The problem hunter is read-only. It hunts defects, regressions, broken claims and fake results in the repo and the running app. It must prove at least one real problem per run with `file:line` or HTTP output, or report `nothing found` and get no credit. It never marks work clean and never fixes code.
 - No commit and no push until the auditor has reported. The auditor report decides whether the work is done.
 - The overseer (`overseer/overseer.py`) is read-only. Run it and read its report before any demo or live release.
 - Freebuff reads skills from `.agents/skills/<name>/SKILL.md` and shows them as `/skill:<name>`. The files in `.opencode/agents/` are for opencode only; `docs/agents/` holds the long briefs.
