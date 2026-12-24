@@ -537,9 +537,12 @@ Open items that need the Render/Vercel dashboard or a live walkthrough:
   "Q-SAHAYAK PRE-TRIAGED". Narration numbers corrected.
 * Section 63 PDF risk annexure computes the explainable wallet rules at export
   when no score is stored, and still prints UNSCORED when no rule fired.
-* Dependency fix: `python-jose`/`ecdsa` removed, `PyJWT==2.10.1` in
-  `backend/requirements.txt` and `backend/app/auth.py` (closes the Trivy
-  CRITICAL CVE-2026-85394 on the next deploy).
+* Dependency fix: `python-jose`/`ecdsa` removed, `PyJWT==2.15.1` in
+  `backend/requirements.txt` and `backend/app/auth.py` (2.10.1 also carried
+  advisories, so it was bumped to the current fixed release). Trivy on final
+  HEAD: 0 pip CRITICAL/HIGH, 0 npm advisories, 2 LOW Dockerfile HEALTHCHECK;
+  pip-audit leaves only `pillow 13.0.0` CVE-2026-137940 (no fix, pre-existing).
+  Closes the python-jose CVE-2026-85394 finding on the next deploy.
 * Verified locally on a fresh audit DB (`qnetra_audit_test`, 24 Dec 2026): see
   CLAIM_AUDIT.md for every HTTP status and timing. pytest: 261+ passed, 1
   skipped; frontend vitest 95 passed; next build passed. VibeBreaker FULL and
