@@ -281,6 +281,15 @@ buttons outside it are still 9–11 px; `docs/UI_CHECK.md` lists them.
   writes an `evidence_blobs` row, then download and Section 63 export still pass
   after the disk blob is deleted.
 * `backend/tests/test_client_ip.py` — trusted-proxy X-Forwarded-For handling.
+* `backend/tests/test_round2.py` — VASP directory auth, read-only dilution refusal,
+  upload quota before auth, proof risk from a wallet label, queue tier, register
+  email check, negative citizen amount.
+* `backend/tests/test_round3.py` — proof annexure prints a cleared (known-good)
+  wallet as CLEARED, not a score.
+* `backend/tests/test_round4.py` — ingest webhook refuses negative and non-finite
+  amounts.
+* `frontend/tests/csp.test.js` — CSP keeps `frame-src 'self' blob:` so the proof
+  PDF preview works.
 * `frontend/tests/` — vitest checks for session, API helpers, the trusted-proxy
   client IP (`tests/net.test.js`), and others (`npm test`).
 
@@ -365,6 +374,7 @@ Changes from the VibeBreaker re-check were applied in `backend/` and `frontend/`
   and write no audit row (P16-F03).
 * A CSP header is set in `frontend/next.config.js`; `'unsafe-eval'` is added only
   in development, for Next's hot-reload runtime, and stays blocked in production.
+  `frame-src 'self' blob:` lets the proof page show its generated PDF in an iframe.
 * The unused `passlib[bcrypt]` requirement was removed.
 
 ## 11. Live environment and evidence persistence, 2026-12-23
