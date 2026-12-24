@@ -49,7 +49,7 @@ in this wave; page behaviour is covered by the component tests only.
 - **Graph embeddings / GNNs** — rejected: no labelled training data, unexplainable in a court document, and unnecessary for four-rule scoring and path analysis.
 - **Paid chain analytics provider (Bitquery key)** — not required: keyless Ethplorer (ETH) and TronGrid (TRON) work; Bitquery remains optional.
 - **Decorative/filler graph** — removed from the claim: every node/edge shown comes from the case document; the analytics card is computed from that same graph (`GET /api/v1/cases/{id}/graph/analytics`).
-- **"178 ms Q-Sahayak", "five hops twenty-one minutes", "60% decays to 12% across five hops"** — corrected in README to measured/real values. `frontend/lib/chain.js`, `taint.js`, `vaspFallback.js` references removed because those files do not exist.
+- **"178 ms Q-Sahayak", "five hops twenty-one minutes", "60% decays to 12% across five hops"** — corrected in README to measured/real values. references to the old browser chain, taint and VASP fallback helper modules were removed because those modules do not exist in the tree.
 
 ## True speed numbers (local fresh audit DB, 2026-12-24)
 
