@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import io
 import logging
+import math
 import os
 import secrets
 import uuid
@@ -29,6 +30,7 @@ from ..db import (
     lock_evidence_blob,
     next_case_sequence,
     page_cases,
+    remove_blob,
 )
 from ..evidence_types import CITIZEN_EVIDENCE_TYPES, type_allowed
 from ..models import EvidenceBlob, EvidenceFile
@@ -460,7 +462,14 @@ def create_citizen_case(req: CitizenCaseRequest, request: Request, authorization
             for _, r in df.iterrows():
                 src = str(r.get("source_id", r.get("source", "")))
                 tgt = str(r.get("target_id", r.get("target", "")))
-                amt = float(str(r.get("amount", 0) or 0))
+                try:
+                    amt = float(str(r.get("amount", 0) or 0))
+                except (TypeError, ValueError) as exc:
+                    raise HTTPException(status_code=400, detail="evidence row amount must be a number") from exc
+                # A negative or non-finite amount would poison the stored graph
+                # and the case total, so the whole complaint is refused.
+                if not math.isfinite(amt) or amt <= 0:
+                    raise HTTPException(status_code=400, detail="evidence row amount must be a positive finite number")
                 asset = str(r.get("asset", "INR"))
                 ts = str(r.get("timestamp", ""))
                 if src and not any(n["id"] == src for n in case["nodes"]):
@@ -508,8 +517,10 @@ def create_citizen_case(req: CitizenCaseRequest, request: Request, authorization
                         "evidence_reference": None,
                     }
                 )
+        except HTTPException:
+            raise
         except Exception:
-            logger.warning("wallet risk read failed; the node stays unscored", exc_info=True)
+            logger.warning("inline evidence block could not be parsed and was skipped", exc_info=True)
     # Use the same rule engine as /api/risk so the graph node and the risk route
     # give one answer for the stored complaint.
     scored = score_wallet(case, "SUSPECT_WALLET")
@@ -746,7 +757,7 @@ async def upload_evidence(
                 commit_case_event(case=locked, evidence=evidence, evidence_blob=blob_row, audit=audit)
             except Exception:
                 if created:
-                    blob.unlink(missing_ok=True)
+                    remove_blob(blob)
                 raise
     else:
         blob, created = store_blob()
@@ -756,7 +767,7 @@ async def upload_evidence(
             commit_case_event(evidence=evidence, evidence_blob=blob_row, audit=audit)
         except Exception:
             if created:
-                blob.unlink(missing_ok=True)
+                remove_blob(blob)
             raise
     return EvidenceReceipt(
         id=evidence.id,

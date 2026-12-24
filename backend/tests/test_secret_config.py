@@ -53,8 +53,11 @@ def test_the_source_holds_no_password_or_previous_signing_key():
         assert literal not in source
         assert literal not in Path(BACKEND / "app" / "config.py").read_text(encoding="utf-8")
     assert "SEED_ADMIN_PASSWORD" in source
-    # P04-F01: no default Neo4j password in the source tree either.
-    assert "qnetra_neo4j_secure_2026" not in Path(BACKEND / "app" / "config.py").read_text(encoding="utf-8")
+    # P04-F01: no default Neo4j password in the source tree either, including
+    # seed_neo4j.py (the old test checked config.py only and missed that file).
+    sources = [BACKEND / "seed_neo4j.py", BACKEND / "seed_enterprise.py", *sorted((BACKEND / "app").rglob("*.py"))]
+    for path in sources:
+        assert "qnetra_neo4j_secure_2026" not in path.read_text(encoding="utf-8"), path
 
 
 def test_neo4j_enabled_without_a_password_refuses_to_start():

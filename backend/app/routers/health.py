@@ -9,8 +9,9 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 
 from ..auth import require_staff
-from ..config import APP_ENV, LLM_ENABLED
+from ..config import APP_ENV, LLM_ENABLED, USE_NEO4J
 from ..db import EVIDENCE_DIR, alembic_config, engine, ping
+from .forensics import neo4j_available
 
 router = APIRouter(tags=["health"])
 log = logging.getLogger("qnetra.health")
@@ -66,6 +67,17 @@ def _llm_check() -> dict:
     return {"status": "ok", "enabled": LLM_ENABLED, "provider": provider}
 
 
+def _graph_check() -> dict:
+    """Report the optional Neo4j path truthfully: off, on, or on but unreachable.
+
+    The old hardcoded false told the UI the graph was off even when
+    QNETRA_USE_NEO4J was set, so the Neo4j pill could never go green.
+    """
+    if not USE_NEO4J:
+        return {"enabled": False, "status": "optional"}
+    return {"enabled": True, "status": "ok" if neo4j_available() else "unreachable"}
+
+
 def _checks() -> dict:
     """Run every dependency check once for both the public and staff routes."""
     return {
@@ -73,6 +85,7 @@ def _checks() -> dict:
         "evidence": _evidence_check(),
         "migrations": _migration_check(),
         "llm": _llm_check(),
+        "graph": _graph_check(),
     }
 
 
@@ -80,12 +93,15 @@ def _checks() -> dict:
 def health():
     """Short public status only: no env, revisions, provider or error detail."""
     checks = _checks()
-    ok = all(check["status"] == "ok" for check in checks.values())
+    # Graph is optional: an unreachable Neo4j must not fail the public health
+    # check because every graph read falls back to the stored case data.
+    required = ("database", "evidence", "migrations", "llm")
+    ok = all(checks[name]["status"] == "ok" for name in required)
     body = {
         "status": "ok" if ok else "degraded",
         # Kept for the dashboard and the Fly probe that read the old flat fields.
         "database_connected": checks["database"]["connected"],
-        "graph": {"enabled": False, "status": "optional"},
+        "graph": checks["graph"],
         "rpc_adapter": "fallback_simulator",
     }
     return body if ok else JSONResponse(status_code=503, content=body)
@@ -95,12 +111,13 @@ def health():
 def health_details(user=Depends(require_staff)):
     """Full diagnostics for staff: env, migration revisions and provider name."""
     checks = _checks()
-    ok = all(check["status"] == "ok" for check in checks.values())
+    required = ("database", "evidence", "migrations", "llm")
+    ok = all(checks[name]["status"] == "ok" for name in required)
     return {
         "status": "ok" if ok else "degraded",
         "env": APP_ENV,
         "checks": checks,
         "database_connected": checks["database"]["connected"],
-        "graph": {"enabled": False, "status": "optional"},
+        "graph": checks["graph"],
         "rpc_adapter": "fallback_simulator",
     }

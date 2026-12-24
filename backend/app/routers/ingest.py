@@ -4,6 +4,7 @@ import json
 import math
 import os
 import uuid
+from pathlib import Path
 
 import pandas as pd
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
@@ -13,7 +14,7 @@ from ..access import assert_case_access as _assert_case_access
 from ..access import claim_case
 from ..auth import machine_or_staff
 from ..config import MAX_UPLOAD_MB
-from ..db import EVIDENCE_DIR, commit_case_event, get_case, lock_evidence_blob
+from ..db import EVIDENCE_DIR, commit_case_event, get_case, lock_evidence_blob, remove_blob
 from ..evidence_types import INGEST_EVIDENCE_TYPES, type_allowed
 from ..models import EvidenceFile
 from ..net import client_ip as resolve_client_ip
@@ -102,20 +103,23 @@ def _check_capacity(case) -> None:
         raise HTTPException(status_code=413, detail="Case graph limit reached")
 
 
-def _store_blob(content: bytes, digest: str):
+def _store_blob(content: bytes, digest: str) -> tuple[Path, bool]:
     """Write the bytes once, content addressed, so a later check reads the bytes.
 
     A digest stored only in a row proves nothing: this keeps the object that
-    produced it.
+    produced it. Returns the path and whether this call created it, so a failed
+    commit can remove a blob it alone wrote.
     """
     EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
     blob = EVIDENCE_DIR / digest
+    created = False
     if not blob.exists():
-        tmp = EVIDENCE_DIR / f".{digest}.part"
+        tmp = EVIDENCE_DIR / f".{digest}.{uuid.uuid4().hex}.part"
         tmp.write_bytes(content)
         os.replace(tmp, blob)
+        created = True
     lock_evidence_blob(blob)
-    return blob
+    return blob, created
 
 
 def _row_locator(line: int, is_xlsx: bool) -> str:
@@ -204,6 +208,8 @@ def _row_values(row, position: int, is_xlsx: bool) -> dict:
         amt = float(raw_amount)
     except ValueError:
         raise HTTPException(status_code=400, detail=f"{locator}: amount is not a number: {raw_amount!r}")
+    if not math.isfinite(amt) or amt <= 0:
+        raise HTTPException(status_code=400, detail=f"{locator}: amount must be a positive finite number: {raw_amount!r}")
     return {
         "locator": locator,
         "src": src,
@@ -313,23 +319,6 @@ async def ingest_batch(
     # whole file with its locator instead of vanishing from the import.
     rows = [_row_values(r, position, is_xlsx) for position, (_, r) in enumerate(df.iterrows(), start=2)]
 
-    # Bytes and their evidence row land before any graph row is built. A node
-    # must never cite a file the server did not keep.
-    blob = _store_blob(content, file_hash)
-    uploaded_stamp = utc_now()
-    evidence = EvidenceFile(
-        id=str(uuid.uuid4()),
-        case_id=case_id,
-        filename=filename,
-        file_type=detected,
-        client_sha256=client_sha256,
-        server_sha256=file_hash,
-        storage_path=str(blob),
-        size_bytes=len(content),
-        uploaded_by=user["email"],
-        uploaded_at_ist=uploaded_stamp,
-        uploaded_at_utc=uploaded_stamp,
-    )
     rows_added = 0
     added_inr = 0.0
     with locked_case(case_id) as case:
@@ -346,80 +335,100 @@ async def ingest_batch(
                 client_ip=_client_ip(request),
             )
             return IngestResult(status="duplicate", filename=filename, sha256=file_hash, rows=0)
-        # The evidence row is written only after the duplicate check, and a failed
-        # save raises out of this call, so no graph is written without its file.
-        commit_case_event(evidence=evidence)
-
-        for values in rows:
-            src = values["src"]
-            stype = values["stype"]
-            tgt = values["tgt"]
-            ttype = values["ttype"]
-            amt = values["amt"]
-            asset = values["asset"]
-            ts = values["ts"]
-            provenance = _provenance(evidence.id, values["locator"], values["utr"])
-            if not any(n["id"] == src for n in case["nodes"]):
-                case["nodes"].append(
-                    {
-                        "id": src,
-                        "type": stype,
-                        "label": src,
-                        "risk_score": None,
-                        "risk_tier": "UNSCORED",
-                        "amount_inr": amt if asset == "INR" else None,
-                        "amount_usdt": amt if asset != "INR" else None,
-                        "timestamp": ts,
-                        "metadata": {},
-                        **provenance,
-                    }
-                )
-            if not any(n["id"] == tgt for n in case["nodes"]):
-                case["nodes"].append(
-                    {
-                        "id": tgt,
-                        "type": ttype,
-                        "label": tgt,
-                        "risk_score": None,
-                        "risk_tier": "UNSCORED",
-                        "amount_inr": None,
-                        "amount_usdt": None,
-                        "timestamp": ts,
-                        "metadata": {},
-                        **provenance,
-                    }
-                )
-            edge = {
-                "id": f"ing_{_digest([src, tgt, amt, asset, ts])}",
-                "source": src,
-                "target": tgt,
-                "type": asset,
-                "amount": amt,
-                "asset": asset,
-                "timestamp": ts,
-                "evidence_type": provenance["verification_status"],
-                **provenance,
-            }
-            if _add_edge(case, edge):
-                rows_added += 1
-                if asset == "INR":
-                    added_inr += amt
-
-        _check_capacity(case)
-        case["total_inr"] = case.get("total_inr", 0) + added_inr
-        seen.append(file_hash)
-        # The case document and its audit row are one transaction.
-        commit_case_event(
-            case=case,
-            audit={
-                "case_id": case_id,
-                "user_email": user["email"],
-                "role": user["role"],
-                "action": "INGEST_BATCH",
-                "details": f"{filename} sha256={file_hash} rows={rows_added} evidence={evidence.id}",
-                "client_ip": _client_ip(request),
-            },
+        # Bytes and their evidence row land with the case and its audit row in
+        # one transaction. Writing the evidence row alone used to leave an
+        # exhibit with no ledger entry when the capacity check refused the file.
+        blob, created = _store_blob(content, file_hash)
+        uploaded_stamp = utc_now()
+        evidence = EvidenceFile(
+            id=str(uuid.uuid4()),
+            case_id=case_id,
+            filename=filename,
+            file_type=detected,
+            client_sha256=client_sha256,
+            server_sha256=file_hash,
+            storage_path=str(blob),
+            size_bytes=len(content),
+            uploaded_by=user["email"],
+            uploaded_at_ist=uploaded_stamp,
+            uploaded_at_utc=uploaded_stamp,
         )
+        try:
+            for values in rows:
+                src = values["src"]
+                stype = values["stype"]
+                tgt = values["tgt"]
+                ttype = values["ttype"]
+                amt = values["amt"]
+                asset = values["asset"]
+                ts = values["ts"]
+                provenance = _provenance(evidence.id, values["locator"], values["utr"])
+                if not any(n["id"] == src for n in case["nodes"]):
+                    case["nodes"].append(
+                        {
+                            "id": src,
+                            "type": stype,
+                            "label": src,
+                            "risk_score": None,
+                            "risk_tier": "UNSCORED",
+                            "amount_inr": amt if asset == "INR" else None,
+                            "amount_usdt": amt if asset != "INR" else None,
+                            "timestamp": ts,
+                            "metadata": {},
+                            **provenance,
+                        }
+                    )
+                if not any(n["id"] == tgt for n in case["nodes"]):
+                    case["nodes"].append(
+                        {
+                            "id": tgt,
+                            "type": ttype,
+                            "label": tgt,
+                            "risk_score": None,
+                            "risk_tier": "UNSCORED",
+                            "amount_inr": None,
+                            "amount_usdt": None,
+                            "timestamp": ts,
+                            "metadata": {},
+                            **provenance,
+                        }
+                    )
+                edge = {
+                    "id": f"ing_{_digest([src, tgt, amt, asset, ts])}",
+                    "source": src,
+                    "target": tgt,
+                    "type": asset,
+                    "amount": amt,
+                    "asset": asset,
+                    "timestamp": ts,
+                    "evidence_type": provenance["verification_status"],
+                    **provenance,
+                }
+                if _add_edge(case, edge):
+                    rows_added += 1
+                    if asset == "INR":
+                        added_inr += amt
+
+            _check_capacity(case)
+            case["total_inr"] = case.get("total_inr", 0) + added_inr
+            seen.append(file_hash)
+            # The case document, its evidence row and its audit row are one transaction.
+            commit_case_event(
+                case=case,
+                evidence=evidence,
+                audit={
+                    "case_id": case_id,
+                    "user_email": user["email"],
+                    "role": user["role"],
+                    "action": "INGEST_BATCH",
+                    "details": f"{filename} sha256={file_hash} rows={rows_added} evidence={evidence.id}",
+                    "client_ip": _client_ip(request),
+                },
+            )
+        except Exception:
+            if created:
+                remove_blob(blob)
+            raise
     return IngestResult(
         status="ok",
         filename=filename,

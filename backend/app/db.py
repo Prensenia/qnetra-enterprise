@@ -55,6 +55,19 @@ def lock_evidence_blob(path: Path) -> None:
     os.chmod(path, stat.S_IREAD | stat.S_IRGRP | stat.S_IROTH)
 
 
+def remove_blob(path: Path) -> None:
+    """Remove a blob this request created, even after the read-only lock.
+
+    A rolled-back upload left a read-only orphan on Windows because unlink
+    refused a locked file; clearing the lock first makes cleanup possible.
+    """
+    try:
+        os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+        path.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
 def evidence_db_enabled() -> bool:
     """True when evidence bytes are also stored in Postgres (EVIDENCE_STORAGE=db).
 
@@ -563,6 +576,7 @@ __all__: Iterable[str] = (
     "next_case_sequence",
     "EVIDENCE_DIR",
     "lock_evidence_blob",
+    "remove_blob",
     "evidence_db_enabled",
     "load_evidence_blob",
     "Base",

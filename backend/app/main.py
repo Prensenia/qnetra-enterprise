@@ -39,7 +39,8 @@ async def lifespan(app: FastAPI):
     # health check, so seeding is opt-in.
     if os.getenv("QNETRA_SEED_NEO4J", "").strip().lower() in {"1", "true", "yes"}:
         try:
-            sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
+            # seed_neo4j.py lives in backend/, one level above app/.
+            sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
             import seed_neo4j
 
             seed_neo4j.main()
