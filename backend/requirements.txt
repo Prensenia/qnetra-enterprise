@@ -4,6 +4,7 @@ uvicorn[standard]==0.30.6
 pydantic==2.9.2
 python-multipart==0.0.37
 pyjwt==2.15.1
+cryptography==51.0.1
 psycopg2-binary==2.9.9
 neo4j==5.24.0
 reportlab==4.2.2
