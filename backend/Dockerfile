@@ -29,4 +29,7 @@ ENV FORWARDED_ALLOW_IPS=127.0.0.1
 # One worker: the case cache in app/store.py is per process, so a second one would
 # serve a stale case and fork the audit chain.
 ENV WEB_CONCURRENCY=1
+# Trivy DS-0026: probe /health with Python (slim has no curl) on the platform PORT.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD ["python", "-c", "import os, sys, urllib.request; port = os.environ.get('PORT', '8000'); sys.exit(0 if urllib.request.urlopen(f'http://127.0.0.1:{port}/health', timeout=4).status == 200 else 1)"]
 CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers ${WEB_CONCURRENCY:-1} --proxy-headers --forwarded-allow-ips=${FORWARDED_ALLOW_IPS}"]

@@ -142,6 +142,10 @@ def hops(wallet_id: str, user=Depends(require_staff)):
             logger.warning("Neo4j hop read failed; answered from the stored case", exc_info=True)
     if result is None:
         result = stored
+    else:
+        # Keep the audit row attached to the case whose access check admitted
+        # the read; Neo4j answers have no case id of their own.
+        result["case_id"] = case_id
     add_audit(
         result.get("case_id") or "*",
         user["email"],
