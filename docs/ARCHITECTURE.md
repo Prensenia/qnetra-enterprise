@@ -1,6 +1,6 @@
 # Q-Netra — Architecture
 
-How a request moves through the system, as the code at commit `72c9b61` shows it. Read
+How a request moves through the system, as the code at `main` `25a1b4c` shows it. Read
 `docs/SPEC.md` for the screens and routes. Anything not confirmed in the code is marked
 "(unconfirmed)".
 
@@ -58,6 +58,11 @@ source of truth.
   citizen. Admin: lead investigator, admin, administrator, agency admin, super admin.
 - Machine clients use `X-API-Key`. Only `sha256(key)` is stored; the raw key is shown once at
   creation. Ingest accepts a key or a writer token.
+- Demo sign-in (`POST /api/v1/auth/demo-login`) signs in the three mock accounts only,
+  while demo mode is on. Demo mode is on when `DEMO_LOGIN_ENABLED=1`, in non-production,
+  or when the `runtime_settings` row `demo_login_enabled` is on; with no row it defaults
+  to on. `GET /api/v1/auth/demo-mode` is public; `PUT` needs an admin and writes an audit
+  row. Real staff/admin accounts use the real login path.
 - The login throttle and the intake limits (`app/ratelimit.py`) are in-process. They are
   correct only while one API process runs.
 - CORS is an allow-list (`CORS_ORIGINS`), credentials off, because the token travels in the
@@ -105,9 +110,8 @@ check the server chain; it never writes one.
   an audit digest or a PDF.
 - The backend owns identity, roles, case state, numbering, evidence bytes, hashes, the audit
   chain and every document.
-- The offline demo path in `lib/api.js` exists for the hosted prototype when the API host is
-  unreachable. It is a display fallback, marked `source: 'demo_fallback'`, and it must never
-  run for a real 4xx/5xx answer.
+- There is no offline demo path. The browser calls the API for demo sign-in and shows
+  the server error when the call fails.
 - `app/api/q-sahayak/route.js` is a Next route handler kept for the on-device helper. It does
   not proxy to FastAPI (unconfirmed whether any page still calls it).
 

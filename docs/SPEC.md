@@ -1,6 +1,6 @@
 # Q-Netra — Specification
 
-What the product does, as the code at commit `72c9b61` shows it. Design source of truth
+What the product does, as the code at `main` `25a1b4c` shows it, plus the `0018_demo_test_rows` clean-up. Design source of truth
 together with `docs/ARCHITECTURE.md`. Anything not confirmed in the code is marked
 "(unconfirmed)".
 
@@ -98,8 +98,8 @@ Schema is owned by Alembic (`backend/alembic/versions`), applied on boot under
 
 | table | key | content |
 |---|---|---|
-| `users` | `email` | PBKDF2 password hash, role, name, badge, agency |
-| `cases` | `case_id` | the whole case document as JSON text: title, complainant, amounts, `nodes`, `edges`, status |
+| `users` | `email` | PBKDF2 password hash, role, name, badge, agency, `is_demo` |
+| `cases` | `case_id` | the whole case document as JSON text: title, complainant, amounts, `nodes`, `edges`, status; `is_demo` marks demo/test rows |
 | `audit_logs` | `id` | one hash-chained row: case, actor, role, client IP, action, details, UTC time, `payload_sha256`, `prev_hash` |
 | `evidence_files` | `id` | case, filename, type, `client_sha256`, `server_sha256`, blob path, size, uploader, time |
 | `generated_reports` | `report_id` | one immutable row per Section 63 dossier export, with the PDF digest |
@@ -116,7 +116,7 @@ the source of truth for all workers.
 `docker-compose.yml` runs Neo4j 5.15-community. The backend uses it only for graph hops in
 `forensics.py` (`GET /api/hops/{wallet_id}`) and only when `QNETRA_USE_NEO4J` is on. It is
 off in the deployed pilot. `backend/seed_neo4j.py` loads the demo graph when
-`QNETRA_SEED_NEO4J=1`. There is no `backend/app/neo4j_client.py` at `72c9b61`, although
+`QNETRA_SEED_NEO4J=1`. There is no `backend/app/neo4j_client.py` at `25a1b4c`, although
 `docs/PROJECT_STATE.md` names one: stale doc line, not code.
 
 ### Evidence store
@@ -140,7 +140,11 @@ real error and a retry when the API fails. Demo sign-in works in DEMO mode when 
 reports demo mode on (`DEMO_LOGIN_ENABLED=1`, non-production, or the `runtime_settings`
 switch, which defaults to on). The API demo route accepts only the three mock accounts
 (`victim.demo@citizen.in`, `demo.officer@demo.qnetra.in`, `demo.auditor@demo.qnetra.in`);
-real staff/admin accounts keep using the real login path. The `SANDBOX DATASET` chip starts
+real staff/admin accounts keep using the real login path. An operator turns the runtime
+switch off with `PUT /api/v1/auth/demo-mode` body `{"enabled": false}` (admin token);
+`GET /api/v1/auth/demo-mode` is public. Demo/test rows on live are marked `is_demo = true`
+by migration `0018_demo_test_rows` (`mock.*` users, the three demo accounts, cases
+`CYB-2026-102` to `CYB-2026-116`); no row is deleted. The `SANDBOX DATASET` chip starts
 off, turns on when the login switch is set to DEMO or a real API call finds the backend
 unreachable, and turns off again on the first successful API response (`qnetra:backend-live`).
 
@@ -159,7 +163,7 @@ unreachable, and turns off again on the first successful API response (`qnetra:b
 Do not mix the two: a change for the demo goes on `main`; a live change goes on its `live/*`
 branch and is deployed separately.
 
-## 7. Known gaps in the code (confirmed at `72c9b61`)
+## 7. Known gaps in the code (confirmed at `25a1b4c`)
 
 - Frontend tests run with `npm test` (vitest); 95 tests across 24 files at the current HEAD.
 - Neo4j is optional, so graph screens read the case document by default.

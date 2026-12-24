@@ -1,7 +1,7 @@
 # Q-Netra — Project State
 
-Date: 2026-12-11. This file describes what the system does **now**, after the
-critical and high fixes in `docs/FIX_PLAN.md`. Read it before you change the
+Date: 2026-12-24. This file describes what the system does **now**, at `main`
+`25a1b4c` plus the clean-up commit. Read it before you change the
 audit chain, the evidence store or the Section 63 export: those three are the
 parts a court case depends on.
 
@@ -9,13 +9,10 @@ parts a court case depends on.
 
 ## 0. Pushed
 
-On 2026-12-11 `main` was pushed to GitHub at commit
-`55b794f` (30 commits, from `40030ed`). It carries the demo fixes: the
-audit-ledger check for a case view, the timeline sort, the dilution states, the
-401 session end, the 404 and error screens, the helpdesk fields, the tools
-caption, the Fly config and the deploy checklist. The three trial clones
-(`D:/Q-Netra-Trial/frontend`, `backend`, `audit`) are fast-forwarded to the same
-commit on their `trial/*` branches. Nothing is deployed.
+On 2026-12-24 `main` is at `25a1b4c`, which carries the LIVE/DEMO toggle
+(`1d69153`, `25a1b4c`); this clean-up adds the demo/test row marking and the
+docs. Earlier pushes carried the demo fixes and the audit fixes (`55b794f`,
+`df3d086`). The Render and Vercel deploys are run by Pranshu.
 
 ## 1. What runs where
 
@@ -38,8 +35,9 @@ cd backend && ../.venv/Scripts/python.exe -m uvicorn app.main:app --host 127.0.0
 cd frontend && npm run dev
 ```
 
-`frontend/.env.local` needs `NEXT_PUBLIC_API_URL`. Demo mode is **off** unless
-`NEXT_PUBLIC_DEMO_MODE === '1'`.
+`frontend/.env.local` needs `NEXT_PUBLIC_API_URL`. Demo mode follows the runtime
+server switch (section 14); `NEXT_PUBLIC_DEMO_MODE` is not read by the
+frontend.
 
 ---
 
@@ -164,6 +162,13 @@ Migration `0017_runtime_settings` adds `runtime_settings` (`key` primary key,
 `value`, `updated_by`, `updated_at`). It holds the demo-mode switch so an
 operator can turn demo sign-in on or off without a Render env change. No env
 var is required; the switch defaults to on when no row exists.
+
+Migration `0018_demo_test_rows` adds `is_demo` (boolean, default false) to
+`users` and `cases` and backfills only demo/test rows: `mock.*` users, the three
+demo sign-in accounts, cases `CYB-2026-102` to `CYB-2026-116`, and any case
+filed by a `mock.*` address. Seeded cases (`089`, `094`, `101`,
+`CP-CYBER-2026-001`), real rows and the audit chain are not changed. No row is
+deleted.
 
 ---
 
@@ -370,11 +375,14 @@ Changes from the VibeBreaker re-check were applied in `backend/` and `frontend/`
   and re-hash the bytes against `server_sha256` in both cases. Old disk-only rows
   keep the same 409 message when the disk file is missing. Neon free plan limit is
   0.5 GB in total; keep blobs small.
-* Live Render environment variables currently set: `APP_ENV`, `AUDIT_HMAC_KEY`,
-  `CORS_ORIGINS`, `CREDENTIAL_ENCRYPTION_KEY`, `DATABASE_URL`, `EVIDENCE_DIR`,
-  `JWT_SECRET_KEY`, `WEB_CONCURRENCY`.
-* Onchain provider variables currently **not** set on Render: `ETHERSCAN_API_KEY`,
-  `TRONGRID_API_KEY`, `BITQUERY_API_KEY`, `BITQUERY_URL`. Onchain address lookup
+* Live Render environment variables set (verified on the Render dashboard,
+  2026-12-24): `APP_ENV`, `AUDIT_HMAC_KEY`, `CORS_ORIGINS`,
+  `CREDENTIAL_ENCRYPTION_KEY`, `DATABASE_URL`, `EVIDENCE_DIR`,
+  `EVIDENCE_STORAGE`, `JWT_SECRET_KEY`, `WEB_CONCURRENCY`. Values are masked and
+  not verified.
+* Render variables **not** set (verified 2026-12-24): `DEMO_LOGIN_ENABLED`,
+  `SEED_ADMIN_PASSWORD`, `SEED_AUDITOR_PASSWORD`, `SEED_CITIZEN_PASSWORD`,
+  `ETHERSCAN_API_KEY`, `TRONGRID_API_KEY`, `BITQUERY_API_KEY`. Onchain address lookup
   works without any key: Ethereum uses Ethplorer public (`apiKey=freekey`, native
   plus token history), TRON uses TronGrid public with one Tronscan public backup
   call on a 429 or 5xx. Bitquery stays key-only (`no_key`). A saved or env key
@@ -382,9 +390,11 @@ Changes from the VibeBreaker re-check were applied in `backend/` and `frontend/`
   adapter's own calls, no retry loop; HTTP 429 returns `error: "rate_limited"`.
   Responses carry a truthful `provider` and `key_source` (`public`, `env`,
   `stored`, or `none`).
-* `EVIDENCE_STORAGE` is not set on Render yet. Set it to `db` and run a manual
-  Render deploy after this commit is live so the new upload path and migration
-  take effect.
+* `EVIDENCE_STORAGE` is set on Render; whether its value is `db` or `disk` is
+  masked and not verified. For the DB copy path a manual Render deploy is still
+  needed after a commit that changes the upload path.
+* Live database: Neon Postgres, project `qnetra`, AWS Singapore. Migrations ran
+  through `0017_runtime_settings` (verified 2026-12-24).
 * CI now sets throwaway `SEED_ADMIN_PASSWORD`, `SEED_AUDITOR_PASSWORD` and
   `SEED_CITIZEN_PASSWORD` values so the Postgres-backed route tests run instead
   of skipping on the login fixture.
@@ -427,8 +437,9 @@ Open items that need the Render/Vercel dashboard or a live walkthrough:
 * Live routes answer for every frontend call except `PUT /api/v1/settings/providers/{provider}`
   returned 405 on the deployed build; the current local build has that route.
   A Render deploy of this HEAD is needed before the live check.
-* Render env facts that cannot be read from the repo: `DEMO_LOGIN_ENABLED`,
-  `EVIDENCE_STORAGE`, seed passwords and the content of existing live rows.
+* Render env keys were verified on the dashboard on 2026-12-24 (see section
+  11). Secret values stay masked and are not verified. Live rows were read
+  through the live API (see section 15).
 * Dependency advisory scan output is saved under `.vibebreaker/`: after the
   upgrades pip-audit reports 4 rows / 3 unique advisories in 3 packages (all
   no-fix, not reachable) and npm audit reports 0 vulnerabilities.
@@ -438,7 +449,9 @@ Open items that need the Render/Vercel dashboard or a live walkthrough:
 * Fresh FULL audit on `f6c7fc8`, then fixes in `fbed60a`. Raw passes and the
   report are under `.vibebreaker/` (git-ignored).
 * Verdict after fixes: `SURVIVED*` with 0 CRITICAL, 0 HIGH, 0 open CONFIRMED
-  findings, 0 open UNVERIFIED code items; UV-01 dashboard-only facts stay open.
+  findings, 0 open UNVERIFIED code items. UV-01 and UV-03 were closed on
+  2026-12-24 (see section 15); one new CRITICAL advisory (python-jose
+  CVE-2026-85394) is reported by Trivy and left open, not fixed.
 * Checks after the fixes: ruff, ruff format, pyright basic and strict passed;
   pytest 244 passed, 1 skipped on a fresh DB; frontend typecheck, lint,
   vitest 90 passed (24 files), `next build`, knip clean, backend and frontend
@@ -466,3 +479,29 @@ Open items that need the Render/Vercel dashboard or a live walkthrough:
 * Tests: backend `test_demo_login.py` (8 cases across the parametrised run);
   frontend route, demo login and login page tests updated. Counting the full
   run at this HEAD: pytest 252 passed, 1 skipped; vitest 95 passed (24 files).
+
+## 15. Clean-up, 2026-12-24
+
+* UV-01 closed: Render dashboard facts recorded in section 11 (env keys set and
+  not set, live DB Neon Postgres project `qnetra` AWS Singapore, migrations
+  through `0017_runtime_settings`, keyless onchain fallback works). Secret
+  values stay masked and are not verified.
+* UV-03 closed: gitleaks, semgrep and Trivy ran on HEAD `25a1b4c`; raw output
+  is in `.vibebreaker/raw/UV-03-*`. gitleaks: 0 leaks. semgrep: 0 findings
+  (one parse warning on `backend/Dockerfile`). Trivy: 0 npm advisories, 1
+  CRITICAL pip advisory (python-jose 3.5.0, CVE-2026-85394, no fixed version
+  listed), 2 LOW misconfig warnings (no Dockerfile `HEALTHCHECK`). Nothing was
+  fixed in that step.
+* Demo/test row marking: migration `0018_demo_test_rows` adds `is_demo` to
+  `users` and `cases` and backfills only demo/test rows. Live cases read from
+  the live API: 19 total, 4 seeded (`CYB-2026-089`, `094`, `101`,
+  `CP-CYBER-2026-001`) and 15 demo/test (`CYB-2026-102` to `CYB-2026-116`).
+  Live rows get the mark when Render runs migration `0018_demo_test_rows`; the
+  live user row count is not visible through the API and stays not verified.
+* Test `backend/tests/test_demo_rows.py` runs the exact backfill SQL on a
+  throwaway database and checks that real rows and the audit chain stay
+  unchanged.
+* Checks at this HEAD: ruff check and format passed; pyright basic and strict 0
+  errors; pytest 253 passed, 1 skipped on a fresh database; frontend typecheck
+  and lint passed (2 pre-existing hook warnings); vitest 95 passed (24 files);
+  `next build` passed.

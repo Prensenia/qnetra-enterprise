@@ -49,6 +49,7 @@ Set with `fly secrets set NAME=value`. Never in a file that is committed.
 | `GROQ_API_KEY` / `GEMINI_API_KEY` / `OPENAI_API_KEY` | Optional. The citizen helper falls back to the rule-based reply. |
 | `MAX_UPLOAD_MB` | Upload cap, default 25. |
 | `QNETRA_USE_NEO4J` | Leave unset. Graph reads fall back to case data. |
+| `DEMO_LOGIN_ENABLED` | Optional. `1` forces demo mode on. When unset, the runtime switch in `runtime_settings.demo_login_enabled` decides (default on; admin turns it off with `PUT /api/v1/auth/demo-mode` body `{"enabled": false}`). |
 
 Already in `fly.toml` `[env]`: `APP_ENV=production`, `TZ=Asia/Kolkata`,
 `AWS_REGION=ap-south-1`, `EVIDENCE_DIR=/data/evidence`, `TRUSTED_PROXY_CIDRS`.
@@ -61,7 +62,7 @@ build time: a wrong value needs a rebuild, not a restart.
 | name | value and purpose |
 |---|---|
 | `NEXT_PUBLIC_API_URL` | `https://qnetra-api-bom.fly.dev` |
-| `NEXT_PUBLIC_DEMO_MODE` | Leave unset. `1` turns on the offline demo fallback. |
+| `NEXT_PUBLIC_DEMO_MODE` | Leave unset. Not read by the frontend at `25a1b4c`; demo mode uses the server runtime switch. |
 
 ## 4. Commands, in order
 
