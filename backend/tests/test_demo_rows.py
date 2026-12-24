@@ -18,6 +18,8 @@ from app.models import AuditLogRow, Base, CaseRow, UserRow  # noqa: E402
 pytestmark = pytest.mark.skipif(not db.ping()[0], reason="Postgres is not running")
 
 MIGRATION = Path(__file__).resolve().parents[1] / "alembic" / "versions" / "0018_demo_test_rows.py"
+# Fixture hash for throwaway test accounts; not a credential.
+FIXTURE_HASH = "fixture-hash"
 
 
 def _load_migration():
@@ -61,7 +63,7 @@ def test_backfill_marks_only_demo_and_test_rows_once():
                 "admin@cybernautics.in",
                 "real.user@example.in",
             ):
-                session.add(UserRow(email=email, role="Citizen", email_verified=True, **{"password": "fixture-hash"}))
+                session.add(UserRow(email=email, role="Citizen", email_verified=True, password=FIXTURE_HASH))
             for case_id, email, created_by in (
                 ("CYB-2026-102", "victim.demo@citizen.in", None),
                 ("CYB-2026-104", "mock.citizen02@qnetra.test", None),
