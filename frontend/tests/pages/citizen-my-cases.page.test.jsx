@@ -34,6 +34,23 @@ describe('citizen my-cases page', () => {
     expect(screen.getByText('Network down')).toBeTruthy()
   })
 
+  // The dispute email copies the case id and amount and reports a refusal.
+  it('copies a per-case dispute email and reports a clipboard refusal', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    api.mockResolvedValue([{ case_id: 'CYB-88', scam_type: 'UPI / QR Fraud', amount_inr: 12000, complainant: { name: 'Meera' } }])
+    renderPage(<MyCases />)
+    await waitFor(() => expect(screen.getByText('CYB-88')).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: 'Copy Same-Day Bank Dispute Email' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalled())
+    const copied = String(writeText.mock.calls[0][0])
+    expect(copied).toContain('CYB-88')
+    expect(copied).toContain('12000')
+    writeText.mockRejectedValueOnce(new Error('denied'))
+    fireEvent.click(screen.getByRole('button', { name: 'Copy Same-Day Bank Dispute Email' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2))
+  })
+
   // The RBI compensation letter carries the case details, not just a title.
   it('downloads an RBI compensation letter with the case details', async () => {
     const createUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:comp')

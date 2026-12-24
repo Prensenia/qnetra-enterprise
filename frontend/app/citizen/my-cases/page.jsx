@@ -25,10 +25,17 @@ export default function MyCases() {
 
   useEffect(() => { load() }, [])
 
-  function copyEmail() {
-    const text = 'Subject: Cyber Fraud Dispute - Lien Request\nI am reporting cyber fraud. Please place lien on disputed amount and escalate to Principal Nodal Officer.'
-    navigator.clipboard.writeText(text)
-    toast.success('Email copied')
+  // Copy a dispute email for this case, with its id and amount, and report a
+  // clipboard refusal instead of claiming success.
+  /** @param {CitizenCase} c */
+  async function copyEmail(c) {
+    const text = `Subject: Cyber Fraud Dispute - Lien Request - Case ${c.case_id}\n\nI am reporting cyber fraud in case ${c.case_id}\nComplainant: ${c.complainant?.name || ''}\nAmount claimed: INR ${Number(c.amount_inr) || 0}\n\nPlease place a lien on the disputed amount and escalate to the Principal Nodal Officer.\n`
+    try {
+      await navigator.clipboard.writeText(text)
+      toast.success(`Dispute email for ${c.case_id} copied`)
+    } catch {
+      toast.error('Could not copy the email — copy it from the case details instead')
+    }
   }
 
   // The packet is a real document: the button used to toast a success message
@@ -112,7 +119,7 @@ This is an analytical lead, not a final finding of guilt. Output generated requi
             <li>After a lien hold: apply for restoration of untainted money under Section 107 BNSS 2023 (Indemnity Bond, Bank Statement, NCRP Ack).</li>
           </ol>
           <div className="flex flex-wrap gap-2">
-            <button onClick={copyEmail} className="px-3 py-1 bg-slate-700 text-white rounded text-xs">Copy Same-Day Bank Dispute Email</button>
+            <button onClick={() => copyEmail(c)} className="px-3 py-1 bg-slate-700 text-white rounded text-xs">Copy Same-Day Bank Dispute Email</button>
             <button onClick={() => downloadCompLetter(c)} className="px-3 py-1 bg-slate-700 text-white rounded text-xs">Download RBI Compensation Letter</button>
             <button onClick={() => downloadRestorationPacket(c)} className="px-3 py-1 bg-slate-700 text-white rounded text-xs">Download BNSS Sec 107 Restoration Packet</button>
           </div>
