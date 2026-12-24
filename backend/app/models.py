@@ -1,7 +1,7 @@
 from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
-from sqlalchemy import Boolean, ForeignKey, Integer, LargeBinary, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, ForeignKey, Integer, LargeBinary, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -185,12 +185,16 @@ class UserRow(Base):
     # Registration proves control of a mailbox to nobody, so a self-registered
     # account starts unverified and cannot read a complaint by email match.
     email_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # True for mock/demo accounts so reports and queues can tell them apart.
+    is_demo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
 
 
 class CaseRow(Base):
     __tablename__ = "cases"
     case_id: Mapped[str] = mapped_column(String, primary_key=True)
     data: Mapped[str] = mapped_column(Text, nullable=False)
+    # True for demo/test cases; the seeded cases stay false.
+    is_demo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
 
 
 class AuditLogRow(Base):
