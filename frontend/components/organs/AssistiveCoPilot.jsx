@@ -1,6 +1,7 @@
 'use client'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
+import { fetchAgentAnalysis } from '../../lib/api'
 
 const DISCLAIMER =
   'This is an analytical lead, not a final finding of guilt. Output generated requires independent verification under Section 94 BNSS 2023.'
@@ -39,6 +40,30 @@ function summarise(nodes = [], edges = []) {
 /** @param {{ caseId: string, nodes?: GraphNode[], edges?: GraphEdge[] }} props */
 export default function AssistiveCoPilot({ caseId, nodes = [], edges = [] }) {
   const [lang, setLang] = useState('en')
+  const [agent, setAgent] = useState(/** @type {Record<string, any> | null} */ (null))
+  const [agentError, setAgentError] = useState('')
+  const [agentLoading, setAgentLoading] = useState(false)
+
+  // Ask the server for the deterministic pre-analysis of this case. The panel
+  // shows only what the server returned; a failure is shown, never filled in.
+  async function loadAgent() {
+    if (!caseId) return
+    setAgentLoading(true)
+    setAgentError('')
+    try {
+      setAgent(await fetchAgentAnalysis(caseId))
+    } catch (err) {
+      setAgent(null)
+      setAgentError(String(err instanceof Error ? err.message : err).slice(0, 160))
+    } finally {
+      setAgentLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    loadAgent()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [caseId])
   const summary = summarise(nodes, edges)
   const summaryEn = summary ? summary.en : 'No graph is loaded yet, so there is nothing to summarise.'
   // The Hindi panel is a translation of the same figures; when there is no graph
@@ -95,6 +120,40 @@ ${DISCLAIMER}`
       <div className="flex gap-2">
         <button onClick={() => setLang('en')} className={`px-2 py-1 rounded ${lang==='en' ? 'bg-cyan text-black' : 'border border-edge'}`}>EN</button>
         <button onClick={() => setLang('hi')} className={`px-2 py-1 rounded ${lang==='hi' ? 'bg-cyan text-black' : 'border border-edge'}`}>हिंदी</button>
+      </div>
+      <div className="border border-edge rounded p-2 space-y-1">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-bold text-cyan">Pre-analysis for expert review</span>
+          <span className="text-slate-400">{agent?.engine || 'deterministic rules'}</span>
+        </div>
+        {agentLoading && <div className="text-slate-400">Analysing the stored graph…</div>}
+        {agentError && (
+          <div role="alert" className="text-red-300">
+            Pre-analysis failed: {agentError}{' '}
+            <button type="button" onClick={loadAgent} className="ml-1 underline text-red-200">Retry</button>
+          </div>
+        )}
+        {agent && (
+          <div className="space-y-1 text-slate-300">
+            <div>
+              Risk <span className="font-mono text-cyan">{agent.risk_score}/100</span> ({agent.risk_tier}) · choke point{' '}
+              <span className="font-mono">{agent.choke_point || 'none'}</span>
+            </div>
+            <ul className="list-disc pl-4 space-y-0.5">
+              {(agent.patterns || []).length === 0 && <li>No pattern rule fired on this graph.</li>}
+              {(agent.patterns || []).slice(0, 5).map((/** @type {any} */ p, /** @type {number} */ i) => (
+                <li key={`${p.rule}-${i}`} className="break-words"><span className="text-slate-200">{p.title}</span> — {p.description}</li>
+              ))}
+            </ul>
+            <div className="break-words">
+              Cross-case overlaps: {(agent.correlations || []).length === 0
+                ? 'none with a case you can read'
+                : (agent.correlations || []).map((/** @type {any} */ c) => `${c.other_case} (${(c.shared_nodes || []).join(', ')})`).join('; ')}
+            </div>
+            <div className="text-cyan">Suggested action: {agent.suggested_action}</div>
+            <div className="text-slate-500">Engine: {agent.engine} · model used: {agent.ai_used ? 'yes' : 'no'}</div>
+          </div>
+        )}
       </div>
       <div className="text-slate-300 leading-relaxed">{lang === 'en' ? summaryEn : summaryHi}</div>
       <div className="text-xs text-slate-400">

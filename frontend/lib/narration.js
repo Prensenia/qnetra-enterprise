@@ -9,15 +9,15 @@ const NARRATIONS = {
     },
     {
       title: 'The four numbers that matter',
-      text: 'Three live cases, two point two seven crore rupees in traced fiat, two hundred fifty four thousand dollars of traced crypto, and four mule or exchange clusters. These are the numbers a cyber cell reports upward every morning.',
+      text: 'Active investigations, traced fiat, traced crypto, and mule or exchange clusters. Every card is a sum over the case queue the server returned, so the cards and the rows underneath can never disagree.',
     },
     {
       title: 'Nothing here is typed by hand',
-      text: 'A citizen submits a complaint, Q-Sahayak extracts the UTR, the amount and the bank, and the case appears here marked as a new submission before the officer has opened a single file.',
+      text: 'A citizen submits a complaint. The deterministic engine extracts the UTR, the amount and the bank, writes the graph from those fields, and the case appears here marked as a new submission before the officer has opened a single file.',
     },
     {
       title: 'Evidence that survives court',
-      text: 'The chain-of-custody ledger below hash-chains every action on the case and re-verifies the client digest against the server digest on screen. That is what Section 63 of the Bharatiya Sakshya Adhiniyam asks for.',
+      text: 'The chain-of-custody ledger below hash-chains every action on the case on the server. The badge shows the server verdict over the keyed chain and its anchor table. That is what Section 63 of the Bharatiya Sakshya Adhiniyam asks for.',
     },
     {
       title: 'Where to act first',
@@ -31,11 +31,11 @@ const NARRATIONS = {
     },
     {
       title: 'One trail, end to end',
-      text: 'Four lakh seventy thousand rupees leave an SBI account by UPI, land on a WazirX deposit address, convert to five thousand two hundred USDT, then split across a bridge and a mixer. Five hops, twenty one minutes.',
+      text: 'Four lakh seventy thousand rupees leave an SBI account by UPI, land on a WazirX deposit address, convert to five thousand two hundred USDT, then split across a bridge and a mixer. Five hops in six minutes of stored timestamps.',
     },
     {
       title: 'A score you can defend',
-      text: 'Seventy out of one hundred, critical. Twenty points for mixer exposure, twenty for scam-cluster proximity, fifteen for crossing a bridge, fifteen for rapid fan-out. Every point points back to a transaction.',
+      text: 'The primary mule wallet scores seventy out of one hundred, critical, from four fixed rules on this stored trail: twenty points for mixer exposure, twenty for scam-cluster proximity, fifteen for crossing a bridge, fifteen for rapid fan-out. Every point names the node or edge that produced it.',
     },
     {
       title: 'The hash is the handcuff',
@@ -43,11 +43,11 @@ const NARRATIONS = {
     },
     {
       title: 'Freeze only what is tainted',
-      text: 'Proportional dilution answers the question courts actually ask: how much of this downstream balance is dirty? Sixty percent at the exchange decays to twelve percent after five hops, so the freeze order asks for twelve percent, not the whole account.',
+      text: 'Proportional dilution answers the question courts actually ask: how much of this downstream balance is dirty? The tainted amount stays the same while its share of the balance falls on each hop, so the freeze order asks for the tainted share, not the whole account.',
     },
     {
       title: 'The dossier',
-      text: 'One click produces the Section 63(4) certificate with the evidence table, the risk reasoning and the dilution maths. What used to take an officer four hours now takes under a second, and it carries the line that this is a lead, not a finding of guilt.',
+      text: 'One click produces the Section 63(4) certificate with the evidence table, the risk reasoning and the dilution maths. The server re-hashes every stored evidence file before it issues the document, and it carries the line that this is a lead, not a finding of guilt.',
     },
   ],
   helpdesk: [
@@ -79,7 +79,7 @@ const NARRATIONS = {
     },
     {
       title: 'Scoring is explainable by design',
-      text: 'Four rules, fixed weights, one reason string per rule. Ask why a wallet scored seventy and the answer is on screen, not inside a model.',
+      text: 'Four rules, fixed weights, one reason string per rule, computed from the stored case graph. Ask why a wallet scored seventy and the answer is on screen, not inside a model.',
     },
     {
       title: 'Dilution protects innocent money',

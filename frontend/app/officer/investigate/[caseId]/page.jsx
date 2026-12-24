@@ -12,6 +12,7 @@ import RiskInspectorDrawer from '../../../../components/organs/RiskInspectorDraw
 import DilutionCalculator from '../../../../components/organs/DilutionCalculator'
 import CorrelationPanel from '../../../../components/organs/CorrelationPanel'
 import TimelineOrgan from '../../../../components/organs/TimelineOrgan'
+import GraphIntelligence from '../../../../components/organs/GraphIntelligence'
 import AuditTrailTable from '../../../../components/organs/AuditTrailTable'
 import SearchFilterBar from '../../../../components/organs/SearchFilterBar'
 import AssistiveCoPilot from '../../../../components/organs/AssistiveCoPilot'
@@ -60,6 +61,7 @@ export default function InvestigatePage() {
   const [dossier, setDossier] = useState(/** @type {DossierInfo | null} */ (null))
   const [dossierUrl, setDossierUrl] = useState('')
   const [filter, setFilter] = useState(/** @type {GraphFilter | null} */ (null))
+  const [analytics, setAnalytics] = useState(/** @type {Record<string, any> | null} */ (null))
   const [ledgerTick, setLedgerTick] = useState(0)
   // What the server stored for the last upload: its digest, its evidence id and
   // whether the bytes match. The old screen printed a browser hash and called it
@@ -78,10 +80,18 @@ export default function InvestigatePage() {
     try {
       // A case id is not a wallet address: read the case graph directly instead of
       // asking the wallet endpoint first and treating its empty answer as success.
-      const graph = await api(`/api/v1/cases/${caseId}/graph`)
+      // Graph intelligence is read in parallel, so the first analysis is ready
+      // in one round trip; a failure there does not hide the graph.
+      const [graph, intel] = await Promise.all([
+        api(`/api/v1/cases/${caseId}/graph`),
+        Promise.resolve(api(`/api/v1/cases/${caseId}/graph/analytics`)).catch(() => null),
+      ])
       setNodes(graph.nodes || [])
       setEdges(graph.edges || [])
+      setAnalytics(intel && typeof intel === 'object' ? intel : null)
       setStatus((graph.nodes || []).length ? 'ready' : 'empty')
+      const auto = intel?.choke_point?.node || (graph.nodes || [])[0]?.id
+      if (auto) setSelected(prev => prev || auto)
     } catch (err) {
       const errObj = /** @type {{ status?: number, message?: string }} */ (err)
       const code = errObj.status
@@ -371,6 +381,9 @@ export default function InvestigatePage() {
           <GraphCanvas ref={graphRef} nodes={view.nodes} edges={view.edges} onNodeSelect={setSelected} selectedId={selected} />
         </main>
         <aside className="lg:col-span-3 min-w-0 border-t lg:border-t-0 lg:border-l border-edge p-3 overflow-y-auto overflow-x-hidden min-h-[320px] space-y-4">
+          <Card title="Graph Intelligence">
+            <GraphIntelligence analytics={analytics} />
+          </Card>
           <Card title="Risk Inspector">
             <RiskInspectorDrawer
               walletId={selected}

@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import Papa from 'papaparse'
-import { api, uploadForm, fetchWalletRisk, fetchWalletHops } from '../../../lib/api'
+import { api, uploadForm, fetchWalletRisk, fetchWalletHops, fetchOnchainTransfers } from '../../../lib/api'
 import { computeSha256Hex } from '../../../hooks/useFileIngest'
 import DilutionCalculator from '../../../components/organs/DilutionCalculator'
 import ErrorBanner from '../../../components/ErrorBanner'
@@ -34,6 +34,45 @@ const COLUMNS = {
   amount: ['amount', 'amountinr', 'debit', 'credit', 'value', 'txnamount'],
   timestamp: ['timestamp', 'txndate', 'txndatetime', 'datetime', 'date', 'transactiondate', 'valuedate'],
   bank: ['bankname', 'bank', 'sourcebank', 'sourcename'],
+}
+
+// One map per supported bank, matching the server's BANK_COLUMN_MAPS so the
+// preview table and the stored rows use the same canonical columns.
+/** @type {Record<string, Record<string, string>>} */
+const BANK_COLUMN_MAPS = {
+  sbi: { 'txn date': 'timestamp', 'utr number': 'utr', 'amount (inr)': 'amount', 'debit account no': 'source_id', 'credit account no': 'target_id' },
+  hdfc: { date: 'timestamp', 'chq./ref.no.': 'utr', amount: 'amount', 'from account': 'source_id', 'to account': 'target_id' },
+  icici: { 'transaction date': 'timestamp', 'cheque/ref. no.': 'utr', 'amount (inr)': 'amount', 'from account': 'source_id', 'to account': 'target_id' },
+  axis: { 'tran date': 'timestamp', 'cheque no.': 'utr', 'amount (inr)': 'amount', 'debit account': 'source_id', 'credit account': 'target_id' },
+  pnb: { 'txn date': 'timestamp', utr: 'utr', amount: 'amount', 'from account': 'source_id', 'to account': 'target_id' },
+}
+
+/** @param {Record<string, unknown>} row @returns {string} */
+function detectBank(row) {
+  const columns = new Set(Object.keys(row || {}).map(column => String(column).trim().toLowerCase()))
+  let best = ''
+  let bestHits = 0
+  for (const [name, mapping] of Object.entries(BANK_COLUMN_MAPS)) {
+    const hits = Object.keys(mapping).filter(key => columns.has(key)).length
+    if (hits > bestHits) {
+      best = name
+      bestHits = hits
+    }
+  }
+  return bestHits >= 3 ? best : ''
+}
+
+/** @param {Record<string, unknown>} row @param {Record<string, string>} mapping @returns {Record<string, unknown>} */
+function applyBankMap(row, mapping) {
+  /** @type {Record<string, unknown>} */
+  const out = {}
+  for (const [column, value] of Object.entries(row || {})) {
+    const lower = String(column).trim().toLowerCase()
+    if (lower in mapping && !(mapping[lower] in (row || {}))) out[mapping[lower]] = value
+    else if (mapping[lower] && Object.keys(row || {}).some(key => key.trim().toLowerCase() === mapping[lower])) continue
+    else out[column] = value
+  }
+  return out
 }
 
 /** @param {Record<string, unknown> | null | undefined} row @param {string[]} aliases @returns {string} */
@@ -104,6 +143,73 @@ function validateRow(row, index) {
     ok: reasons.length === 0,
     reason: reasons.join('; '),
   }
+}
+
+function OnchainLookup() {
+  const [address, setAddress] = useState('')
+  const [chain, setChain] = useState('ethereum')
+  const [result, setResult] = useState(/** @type {Record<string, any> | null} */ (null))
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  // Keyless public lookup: the server says which provider answered and whether a
+  // key was used, so a keyless read is never shown as a keyed one.
+  async function run() {
+    const target = address.trim()
+    if (!target) return toast.error('Enter an address first')
+    setBusy(true)
+    setError('')
+    try {
+      setResult(await fetchOnchainTransfers(target, chain, 10))
+    } catch (err) {
+      setResult(null)
+      setError(String(err instanceof Error ? err.message : err).slice(0, 160))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const transfers = Array.isArray(result?.transfers) ? result.transfers : []
+  return (
+    <div className="space-y-2 text-xs">
+      <p className="text-slate-400">Keyless public on-chain lookup (Ethplorer for Ethereum, TronGrid with Tronscan backup for TRON). The server reports the provider and key source; no balance or score is invented.</p>
+      <div className="flex gap-2 flex-wrap">
+        <input value={address} onChange={e => setAddress(e.target.value)} placeholder="Address" aria-label="On-chain address" className="flex-1 min-w-[12rem] bg-obsidian border border-edge rounded px-3 py-2 font-mono text-xs" />
+        <select value={chain} onChange={e => setChain(e.target.value)} aria-label="Chain" className="bg-obsidian border border-edge rounded px-3 py-2 text-xs">
+          <option value="ethereum">Ethereum</option>
+          <option value="tron">TRON</option>
+        </select>
+        <button onClick={run} disabled={busy} className="px-3 py-2 bg-cyan text-black font-semibold rounded text-sm disabled:opacity-60">{busy ? 'Fetching…' : 'Fetch transfers'}</button>
+      </div>
+      {error && <ErrorBanner title="On-chain lookup failed" message={error} onRetry={run} retrying={busy} />}
+      {result && (
+        <div className="space-y-1">
+          <div className={result.available ? 'text-emerald-300' : 'text-amber-300'}>
+            {result.available ? `${result.count} transfer(s)` : `Not available: ${result.error || 'unknown error'}`} · provider {result.provider || 'none'} · key source {result.key_source || 'none'}{result.cached ? ' · cached' : ''}
+          </div>
+          {result.detail && <div className="text-slate-400">{result.detail}</div>}
+          {transfers.length > 0 && (
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead><tr className="text-slate-400 text-left"><th>Tx</th><th>From</th><th>To</th><th>Amount</th><th>Time</th></tr></thead>
+                <tbody className="[&>tr>td]:py-1 [&>tr]:border-t [&>tr]:border-edge">
+                  {transfers.slice(0, 5).map((tx, i) => (
+                    <tr key={`${tx.tx_hash || i}`}>
+                      <td className="font-mono text-slate-300">{String(tx.tx_hash || '').slice(0, 10)}</td>
+                      <td className="font-mono text-slate-400">{String(tx.from || '').slice(0, 10)}</td>
+                      <td className="font-mono text-slate-400">{String(tx.to || '').slice(0, 10)}</td>
+                      <td className="text-slate-200">{tx.amount} {tx.token}</td>
+                      <td className="text-slate-400">{tx.timestamp}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
 }
 
 function RiskScorer() {
@@ -253,7 +359,10 @@ export default function OfficerTools() {
         transformHeader: h => h.trim(),
       })
 
-      const rows = (parsed.data || []).map(validateRow)
+      // A bank's own header names are mapped to the canonical schema before the
+      // preview, and the bank name is sent so the server maps the stored rows too.
+      const bank = detectBank((parsed.data || [])[0] || {})
+      const rows = (parsed.data || []).map((row, index) => validateRow(bank ? applyBankMap(row, BANK_COLUMN_MAPS[bank]) : row, index))
       const accepted = rows.filter(r => r.ok)
       const rejected = rows.filter(r => !r.ok)
 
@@ -265,6 +374,7 @@ export default function OfficerTools() {
       fd.append('file', file)
       fd.append('case_id', chosenCase)
       fd.append('client_sha256', sha256)
+      if (bank) fd.append('bank', bank)
       const recorded = await uploadForm('/api/v1/ingest/batch', fd)
       setReport(prev => prev && ({ ...prev, serverSha: recorded.sha256 || '', serverRows: recorded.rows }))
       toast.success(`${accepted.length} rows accepted, ${rejected.length} rejected — ${recorded.rows} hop(s) stored`)
@@ -346,6 +456,11 @@ export default function OfficerTools() {
           <h2 className="text-sm font-bold mb-1">Layering &amp; Proportional Dilution</h2>
           <p className="text-xs text-slate-400 mb-3">Only the tainted proportion of a downstream balance may be frozen. The server computes that proportion for the dossier.</p>
           <DilutionCalculator />
+        </div>
+
+        <div className="bg-panel border border-edge rounded p-4 xl:col-span-2">
+          <h2 className="text-sm font-bold mb-1">On-chain Lookup (keyless)</h2>
+          <OnchainLookup />
         </div>
 
         <div className="bg-panel border border-edge rounded p-4 xl:col-span-2">

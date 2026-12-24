@@ -108,6 +108,26 @@ export async function fetchWalletRisk(walletId) {
   return api(`/api/risk/${encodeURIComponent(walletId)}`)
 }
 
+// Server-computed graph intelligence for one case: clusters, centrality, choke
+// point, shortest cash-out path and patterns, all from the stored case graph.
+/** @param {string} caseId */
+export async function fetchGraphAnalytics(caseId) {
+  return api(`/api/v1/cases/${encodeURIComponent(caseId)}/graph/analytics`)
+}
+
+// Deterministic pre-analysis for the expert (patterns, risk reasons, cross-case
+// overlaps and next action). The server labels its engine; no model is called.
+/** @param {string} caseId */
+export async function fetchAgentAnalysis(caseId) {
+  return api(`/api/v1/officer/ai-agent/${encodeURIComponent(caseId)}`, { method: 'POST', body: JSON.stringify({ question: '' }) })
+}
+
+// Keyless on-chain transfers for one address (public Ethereum/TRON sources).
+/** @param {string} address @param {string} chain @param {number} limit */
+export async function fetchOnchainTransfers(address, chain = 'ethereum', limit = 10) {
+  return api(`/api/v1/onchain/address/${encodeURIComponent(address)}/transfers?chain=${encodeURIComponent(chain)}&limit=${limit}`, { timeoutMs: LONG_TIMEOUT_MS })
+}
+
 /** @param {unknown} payload */
 export async function calculateDilution(payload) {
   return api('/api/dilution/calculate', { method: 'POST', body: JSON.stringify(payload) })

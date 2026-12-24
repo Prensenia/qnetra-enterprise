@@ -5,6 +5,9 @@ export const LOGIN_TIMEOUT_MS = 90000
 export const api = vi.fn()
 export const fetchWalletHops = vi.fn()
 export const fetchWalletRisk = vi.fn()
+export const fetchGraphAnalytics = vi.fn()
+export const fetchAgentAnalysis = vi.fn()
+export const fetchOnchainTransfers = vi.fn()
 export const calculateDilution = vi.fn()
 export const correlateP2P = vi.fn()
 export const exportBsaPdf = vi.fn()
@@ -34,6 +37,9 @@ export function resetApiMocks() {
     api,
     fetchWalletHops,
     fetchWalletRisk,
+    fetchGraphAnalytics,
+    fetchAgentAnalysis,
+    fetchOnchainTransfers,
     calculateDilution,
     correlateP2P,
     exportBsaPdf,

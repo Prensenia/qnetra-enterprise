@@ -264,10 +264,10 @@ export default function CitizenHelpdesk() {
    * @returns {Promise<{ id?: string, filename: string, sha256: string }[]>}
    */
   async function uploadEvidenceFiles(caseId, uploadToken, files, digests) {
-    const receiptFiles = []
-    for (let i = 0; i < files.length; i++) {
+    // Uploads start together, so two attachments cost one round trip instead of two.
+    const results = await Promise.all(files.map(async (file, i) => {
       const fd = new FormData()
-      fd.append('file', files[i])
+      fd.append('file', file)
       fd.append('client_sha256', digests[i].sha256)
       // The case exists, but this visitor is not signed in: the token issued
       // with the case id authorises exactly this one complaint's uploads.
@@ -276,18 +276,24 @@ export default function CitizenHelpdesk() {
         const stored = await uploadForm(`/api/v1/citizen/cases/${caseId}/evidence`, fd)
         // The API returns server_sha256; keep sha256 only for older responses.
         const receiptSha = stored?.server_sha256 || stored?.sha256 || ''
-        receiptFiles.push({ id: stored?.id, filename: files[i].name, sha256: receiptSha })
+        return { id: stored?.id, filename: file.name, sha256: receiptSha }
       } catch (uploadErr) {
         // 400 TAMPER_DETECTED is the only case that is a tamper claim; every
         // other status is reported as itself.
         const info = errorInfo(uploadErr)
         const tampered = info.status === 400 && info.message.includes('TAMPER_DETECTED')
         toast.error(tampered
-          ? `Evidence rejected — the digest of ${files[i].name} did not match on the server`
+          ? `Evidence rejected — the digest of ${file.name} did not match on the server`
           : `Case saved, but evidence upload failed (${info.status || 'network'}) — retry from My Cases`)
+        return null
       }
+    }))
+    /** @type {{ id?: string, filename: string, sha256: string }[]} */
+    const receipts = []
+    for (const item of results) {
+      if (item) receipts.push(item)
     }
-    return receiptFiles
+    return receipts
   }
 
   async function submit() {
@@ -298,11 +304,9 @@ export default function CitizenHelpdesk() {
     try {
       // Hash every attachment on the device first: the same digest then travels
       // with the complaint whether it reaches FastAPI or is kept offline.
+      // Hash all attachments together, so a multi-file complaint waits once.
       /** @type {{ name: string, size: number, sha256: string }[]} */
-      const evidence = []
-      for (const f of fileObjects) {
-        evidence.push({ name: f.name, size: f.size, sha256: await computeSha256Hex(f) })
-      }
+      const evidence = await Promise.all(fileObjects.map(async f => ({ name: f.name, size: f.size, sha256: await computeSha256Hex(f) })))
       // Attribute the complaint to the signed-in account instead of a hardcoded
       // demo name, and never send NaN for a blank amount.
       let stored = null

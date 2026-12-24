@@ -48,9 +48,15 @@ export default function OfficerDashboard() {
   async function load() {
     setError('')
     try {
-      const summaryData = await api('/api/v1/dashboard/summary')
+      // Both reads start together; the citizen count is secondary and its own
+      // failure must not blank the queue.
+      const [summaryData, rows] = await Promise.all([
+        api('/api/v1/dashboard/summary'),
+        Promise.resolve(api('/api/v1/citizen/cases')).catch(() => null),
+      ])
       setSummary(summaryData)
       setLedgerCase(prev => prev || summaryData.bridge_queue?.[0]?.case_id || '')
+      setCitizenCount(Array.isArray(rows) ? rows.length : 0)
     } catch (err) {
       // A 401 is a session problem, not an empty caseload; a 5xx is a server
       // problem. Neither may be rendered as the seeded demo queue.
@@ -66,13 +72,6 @@ export default function OfficerDashboard() {
         ? 'The server did not answer, so no case queue is shown.'
         : `The case queue could not be loaded (${String(errObj.message || err).slice(0, 140)}).`)
       return
-    }
-    try {
-      const rows = await api('/api/v1/citizen/cases')
-      setCitizenCount(Array.isArray(rows) ? rows.length : 0)
-    } catch {
-      // The citizen count is secondary; a failure here must not blank the queue.
-      setCitizenCount(0)
     }
   }
   useEffect(() => { load() }, [])
@@ -229,7 +228,7 @@ export default function OfficerDashboard() {
               <tr key={q.case_id} className="border-t border-edge">
                 <td className="py-2 font-mono text-xs">{q.case_id}</td>
                 <td className="min-w-[200px]">{q.title}</td>
-                <td className="whitespace-nowrap"><Badge tone={/CRITICAL/i.test(q.risk_tier || '') ? 'danger' : 'warn'}>{q.risk_tier}</Badge>{q.status === 'NEW_CITIZEN_REPORT' && <span className="ml-2 inline-block px-2 py-0.5 rounded text-xs bg-emerald-900 text-emerald-300">NEW CITIZEN SUBMISSION • AI PRE-TRIAGED</span>}</td>
+                <td className="whitespace-nowrap"><Badge tone={/CRITICAL/i.test(q.risk_tier || '') ? 'danger' : 'warn'}>{q.risk_tier}</Badge>{q.status === 'NEW_CITIZEN_REPORT' && <span className="ml-2 inline-block px-2 py-0.5 rounded text-xs bg-emerald-900 text-emerald-300">NEW CITIZEN SUBMISSION • Q-SAHAYAK PRE-TRIAGED</span>}</td>
                 <td className="whitespace-nowrap">₹{(Number(q.total_inr || 0)/100000).toFixed(1)}L</td>
                 <td className={`text-xs font-mono whitespace-nowrap ${q._sla?.breached ? 'text-red-400' : q._sla?.warn ? 'text-amber-400' : 'text-emerald-400'}`}>
                   {q._sla ? q._sla.text : '—'}
