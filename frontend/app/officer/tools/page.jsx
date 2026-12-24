@@ -18,7 +18,7 @@ SBI_ACC_001,ICICI_MULE_01,15000,INR,2026-09-08T10:33:02+05:30,420192830196,ICICI
 
 /**
  * @typedef {{ row: number, utr: string, amount: number | null, when: string, bank: string, ist: string | null, ok: boolean, reason: string }} ValidatedRow
- * @typedef {{ score?: number, risk_level?: string, score_breakdown?: Record<string, unknown>, rule_points?: Array<{ rule?: string, description?: string, points?: number | string }>, totals?: Record<string, unknown>, score_basis?: string }} RiskResult
+ * @typedef {{ score?: number, risk_level?: string, score_breakdown?: Record<string, unknown>, rule_points?: Array<{ rule?: string, description?: string, points?: number | string }>, totals?: Record<string, unknown>, score_basis?: string, case_id?: string, source?: string }} RiskResult
  * @typedef {{ edges?: Array<{ id?: string, verification_status?: string, evidence_id?: string, hop?: number }> }} HopData
  * @typedef {{ case_id: string, title?: string, scam_type?: string }} CaseOption
  * @typedef {{ file: string, sha256: string, headerRow?: number, accepted: ValidatedRow[], rejected: ValidatedRow[], total?: number, error: string, serverSha?: string, serverRows?: number }} IngestReport
@@ -255,6 +255,7 @@ function RiskScorer() {
           value={wallet}
           onChange={e => setWallet(e.target.value)}
           placeholder="Wallet address"
+          aria-label="Wallet address"
           className="flex-1 bg-obsidian border border-edge rounded px-3 py-2 font-mono text-xs"
         />
         <button onClick={run} disabled={busy} className="px-4 py-2 bg-cyan text-black font-semibold rounded text-sm disabled:opacity-60">
@@ -271,6 +272,11 @@ function RiskScorer() {
             <span className="px-2 py-0.5 rounded text-xs bg-critical/20 text-critical font-semibold">{scored ? result.risk_level : 'UNSCORED'}</span>
           </div>
           {result.score_basis && <div className="text-xs text-slate-400">Basis: {result.score_basis}</div>}
+          {(result.case_id || result.source) && (
+            <div className="text-xs text-slate-400">
+              {result.case_id ? `Case: ${result.case_id}` : 'No stored case names this wallet'}{result.source ? ` · source: ${result.source}` : ''}
+            </div>
+          )}
           <div className="text-xs text-slate-400">
             Server taint totals — INR: {Number.isFinite(Number(totals.INR)) ? Number(totals.INR).toLocaleString('en-IN') : 'not reported'} ·
             USDT: {Number.isFinite(Number(totals.USDT)) ? Number(totals.USDT).toLocaleString('en-IN') : 'not reported'}
@@ -288,6 +294,9 @@ function RiskScorer() {
               </div>
             ))}
           </div>
+          {hops && hopEdges.length === 0 && (
+            <div className="text-xs text-slate-400">No stored hops returned for this wallet.</div>
+          )}
           {hopEdges.length > 0 && (
             <div className="text-xs">
               <div className="font-bold text-slate-300 mb-1">Traced hops (server)</div>

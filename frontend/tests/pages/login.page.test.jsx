@@ -87,6 +87,19 @@ describe('login page', () => {
     expect(router.push).not.toHaveBeenCalled()
   })
 
+  // A lockout shows the server's wait time instead of a wrong-password message.
+  it('shows the throttle message when the server answers 429', async () => {
+    const locked = Object.assign(new Error('Too many failed attempts. Try again in 60 seconds.'), { status: 429 })
+    api.mockRejectedValue(locked)
+    renderPage(<LoginPage />)
+    fireEvent.change(screen.getByPlaceholderText('Email'), { target: { value: 'wrong@test.in' } })
+    fireEvent.change(screen.getByPlaceholderText('Password'), { target: { value: 'bad' } })
+    const submit = screen.getAllByRole('button', { name: 'Sign In' })
+    fireEvent.click(submit[submit.length - 1])
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Too many failed attempts. Try again in 60 seconds.'))
+    expect(api).toHaveBeenCalledTimes(1)
+  })
+
   // A cold backend answers after it wakes: sign-in passes the long timeout and
   // a slow response still signs in instead of taking the unreachable path.
   it('signs in after a slow response with the long login timeout', async () => {

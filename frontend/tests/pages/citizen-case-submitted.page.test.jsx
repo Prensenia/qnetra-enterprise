@@ -42,4 +42,18 @@ describe('citizen case-submitted page', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Case Registered Successfully' })).toBeTruthy())
     expect(screen.getByText('CYB-1')).toBeTruthy()
   })
+
+  // The server evidence row is shown when the tab has no local receipt copy.
+  it('shows the server evidence digest when no local receipt is stored', async () => {
+    clearBrowserStorage()
+    routeState.params = { caseId: 'CYB-2' }
+    fetchCitizenCase.mockResolvedValue({
+      created_at: '2026-12-01T10:00:00Z',
+      evidence: [{ id: 'ev-42', sha256: 'a'.repeat(64), filename: 'statement.csv' }],
+    })
+    renderPage(<CaseSubmitted />)
+    await waitFor(() => expect(screen.getByText('ev-42')).toBeTruthy())
+    expect(screen.getByText('a'.repeat(64))).toBeTruthy()
+    expect(screen.queryByText('no file attached')).toBeNull()
+  })
 })

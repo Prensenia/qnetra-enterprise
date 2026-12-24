@@ -14,7 +14,7 @@ export default function CaseSubmitted() {
   const [fileReceipt, setFileReceipt] = useState(/** @type {{ id?: string, sha256: string, filename?: string } | null} */ (null))
   const [ts, setTs] = useState('')
   const [lang, setLang] = useState('en')
-  const [record, setRecord] = useState(/** @type {{ victim_bank?: string, complainant?: { bank?: string }, created_at_ist?: string, created_at?: string } | null} */ (null))
+  const [record, setRecord] = useState(/** @type {{ victim_bank?: string, complainant?: { bank?: string }, created_at_ist?: string, created_at?: string, evidence?: Array<{ id?: string, sha256?: string, filename?: string }> } | null} */ (null))
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -37,7 +37,14 @@ export default function CaseSubmitted() {
         setTs(new Date(stamp).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }))
         try {
           const saved = JSON.parse(sessionStorage.getItem(`qnetra_receipt_${caseId}`) || 'null')
-          if (!cancelled) setFileReceipt(saved?.sha256 ? saved : null)
+          if (saved?.sha256) {
+            if (!cancelled) setFileReceipt(saved)
+          } else if (Array.isArray(rec.evidence) && rec.evidence.length) {
+            // The server holds the evidence row, so a reload or another device
+            // shows the recorded digest instead of claiming no file is attached.
+            const first = rec.evidence[0]
+            if (!cancelled) setFileReceipt({ id: first.id, sha256: first.sha256 || '', filename: first.filename })
+          } else if (!cancelled) setFileReceipt(null)
         } catch {}
       })
       .catch(err => { if (!cancelled) setError(String(err instanceof Error ? err.message : err).slice(0, 140)) })

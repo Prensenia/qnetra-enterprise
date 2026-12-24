@@ -56,12 +56,35 @@ This is an analytical lead, not a final finding of guilt. Output generated requi
     toast.success('Restoration packet downloaded')
   }
 
-  function downloadCompLetter() {
-    const letter = 'RBI Small-Value Fraud Compensation Request Letter (up to Rs 40,000)'
+  /** @param {CitizenCase} c */
+  function downloadCompLetter(c) {
+    const letter = `RBI SMALL-VALUE FRAUD COMPENSATION REQUEST LETTER
+Limited Liability of Customers in Unauthorised Electronic Banking Transactions, 2017
+
+To: The Branch Manager / Principal Nodal Officer
+Subject: Compensation request for unauthorised cyber fraud in case ${c.case_id}
+
+Case ID: ${c.case_id}
+Complainant: ${c.complainant?.name || ''}
+Amount claimed: INR ${Number(c.amount_inr) || 0}
+Date: ${new Date().toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}
+
+Sir / Madam,
+
+1. I report an unauthorised electronic transfer from my account in the cyber fraud
+   described above. The complaint was filed on Q-Netra and I have called 1930.
+2. I request zero-liability treatment for the disputed amount under the RBI circular
+   on customer protection (2017), and credit of the amount under the RBI small-value
+   fraud compensation scheme.
+3. The transaction intimation, bank statement, NCRP acknowledgement and written dispute
+   are enclosed or will be produced on request.
+4. Please confirm the status of the lien hold and the compensation decision in writing.
+
+This is an analytical lead, not a final finding of guilt. Output generated requires independent verification under Section 94 BNSS 2023.`
     const blob = new Blob([letter], { type: 'text/plain' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
-    a.href = url; a.download = 'rbi_compensation_letter.txt'; a.click()
+    a.href = url; a.download = `${c.case_id}_rbi_compensation_letter.txt`; a.click()
     URL.revokeObjectURL(url)
   }
 
@@ -90,7 +113,7 @@ This is an analytical lead, not a final finding of guilt. Output generated requi
           </ol>
           <div className="flex flex-wrap gap-2">
             <button onClick={copyEmail} className="px-3 py-1 bg-slate-700 text-white rounded text-xs">Copy Same-Day Bank Dispute Email</button>
-            <button onClick={downloadCompLetter} className="px-3 py-1 bg-slate-700 text-white rounded text-xs">Download RBI Compensation Letter</button>
+            <button onClick={() => downloadCompLetter(c)} className="px-3 py-1 bg-slate-700 text-white rounded text-xs">Download RBI Compensation Letter</button>
             <button onClick={() => downloadRestorationPacket(c)} className="px-3 py-1 bg-slate-700 text-white rounded text-xs">Download BNSS Sec 107 Restoration Packet</button>
           </div>
         </div>

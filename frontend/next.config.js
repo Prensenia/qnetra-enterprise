@@ -23,6 +23,9 @@ const contentSecurityPolicy = [
   "font-src 'self' data:",
   `connect-src ${connectSources.join(' ')}`,
   "media-src 'self' blob:",
+  // The dossier preview is a blob: PDF in an iframe; frame-src falls back to
+  // default-src 'self' when it is absent, which blocks the blob URL.
+  "frame-src 'self' blob:",
   "worker-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",

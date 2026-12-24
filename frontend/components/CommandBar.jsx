@@ -64,7 +64,9 @@ export default function CommandBar() {
     e.preventDefault()
     const q = query.trim()
     if (!q) return
-    if (q.toUpperCase().startsWith('CYB-')) return router.push(`/officer/investigate/${q.toUpperCase()}`)
+    // Case ids include the seeded CP-CYBER-... jury case as well as CYB-...;
+    // both must open the case, not run a wallet lookup.
+    if (/^(CYB|CP-CYBER)-/i.test(q)) return router.push(`/officer/investigate/${q.toUpperCase()}`)
     // Same scorer the workspace uses, so a repeat lookup of one identifier gets
     // the same answer. On a scorer failure the panel says so and shows no score.
     const looksLikeWallet = q.startsWith('0x') || q.startsWith('T')

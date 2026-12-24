@@ -34,4 +34,24 @@ describe('officer tools page', () => {
     reject(new Error('boom'))
     await waitFor(() => expect(screen.getByText('Risk engine did not answer')).toBeTruthy())
   })
+
+  // A scored wallet shows the case it came from and says when no hops exist.
+  it('shows the matched case and an empty-hop message for a scored wallet', async () => {
+    api.mockResolvedValue([])
+    fetchWalletRisk.mockResolvedValue({
+      score: 70,
+      risk_level: 'CRITICAL',
+      case_id: 'CASE-WALLET-1',
+      source: 'case_graph_rules',
+      rule_points: [{ rule: 'Mixer exposure', points: 20, description: 'mixer reachable' }],
+      totals: { USDT: 100 },
+    })
+    fetchWalletHops.mockResolvedValue({ case_id: 'CASE-WALLET-1', edges: [], nodes: [] })
+    renderPage(<OfficerTools />)
+    fireEvent.change(screen.getByLabelText('Wallet address'), { target: { value: 'WALLET-9' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Score wallet' }))
+    await waitFor(() => expect(screen.getByText(/Case: CASE-WALLET-1/)).toBeTruthy())
+    expect(screen.getByText(/source: case_graph_rules/)).toBeTruthy()
+    expect(screen.getByText('No stored hops returned for this wallet.')).toBeTruthy()
+  })
 })

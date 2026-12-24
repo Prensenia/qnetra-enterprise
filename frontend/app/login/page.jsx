@@ -102,6 +102,8 @@ export default function LoginPage() {
       return await api('/api/auth/login', { method: 'POST', body, timeoutMs: LOGIN_TIMEOUT_MS })
     } catch (err) {
       if (isBackendUnreachable(err)) throw err
+      // A lockout is the same on both paths; retrying it spends another attempt.
+      if (/** @type {{ status?: number }} */ (err)?.status === 429) throw err
       return api('/api/v1/auth/login', { method: 'POST', body, timeoutMs: LOGIN_TIMEOUT_MS })
     }
   }
@@ -129,6 +131,11 @@ export default function LoginPage() {
       // No fake client session is minted: a real token can come only from the API.
       if (isBackendUnreachable(err)) {
         toast.error('Server not reachable. It may be starting — wait a moment and press Sign In again.')
+        return
+      }
+      const info = /** @type {{ status?: number, message?: string }} */ (err)
+      if (info.status === 429) {
+        toast.error(String(info.message || 'Too many failed attempts. Try again shortly.').slice(0, 160))
         return
       }
       toast.error('Login failed — check the email and password')

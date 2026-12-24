@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { router } from '../mocks/navigation.js'
 import CommandBar from '../../components/CommandBar'
 import { api } from '../mocks/api.js'
 import { renderPage } from './helpers.js'
@@ -19,5 +20,17 @@ describe('command bar health pills', () => {
     api.mockRejectedValue(new TypeError('Failed to fetch'))
     renderPage(<CommandBar />)
     await waitFor(() => expect(screen.getByTitle('Database not reachable')).toBeTruthy())
+  })
+
+  // The seeded jury case id does not start with CYB- but must still open the case.
+  it('opens the case for a CP-CYBER case id instead of running a wallet lookup', async () => {
+    api.mockResolvedValue({ status: 'ok', database_connected: true })
+    renderPage(<CommandBar />)
+    const input = screen.getByLabelText('Search FIR ID, wallet or UPI')
+    fireEvent.change(input, { target: { value: 'cp-cyber-2026-001' } })
+    const form = input.closest('form')
+    if (!form) throw new Error('search form missing')
+    fireEvent.submit(form)
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith('/officer/investigate/CP-CYBER-2026-001'))
   })
 })
