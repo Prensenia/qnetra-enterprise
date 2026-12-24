@@ -63,6 +63,7 @@ Prefixes come from the routers in `backend/app/routers/`. All private routes nee
 | `GET /api/v1/dashboard/summary` | `dashboard.py` | staff | KPIs, cluster count, bridge queue |
 | `GET /api/v1/dashboard/access-report` | `dashboard.py` | staff | access and audit report |
 | `GET /api/v1/cases/{case_id}/graph` | `cases.py` | staff or case owner | nodes and edges of one case |
+| `GET /api/v1/cases/{case_id}/graph/analytics` | `cases.py` | staff or case owner | computed graph intelligence: clusters, betweenness centrality, choke point + risk, shortest cash-out path, patterns; audits `READ_GRAPH_INTEL` |
 | `GET /api/v1/cases/{case_id}/audit` | `cases.py` | staff | audit rows, capped page |
 | `GET /api/v1/cases/{case_id}/audit-trail` | `cases.py` | staff | server chain + evidence rows |
 | `GET /api/v1/vasp/directory` | `vasp.py` | staff | VASP list; the VASP screen shows an error with Retry when this fails, no bundled copy |
@@ -79,12 +80,12 @@ Prefixes come from the routers in `backend/app/routers/`. All private routes nee
 | `POST /api/v1/ingest/batch` | `ingest.py` | writer or API key | CSV batch into a case |
 | `POST /api/v1/ingest/webhook` | `ingest.py` | writer or API key | one hop from a bank or exchange system |
 | `GET /api/hops/{wallet_id}` | `forensics.py` | staff | graph hops; Neo4j if enabled, else case/fallback data |
-| `GET /api/risk/{wallet_id}` | `forensics.py` | staff | deterministic risk score and reasons |
+| `GET /api/risk/{wallet_id}` | `forensics.py` | staff | explainable rule score from the stored case graph (`case_graph_rules`): mixer +20, critical/sanctioned cluster +20, bridge +15, rapid fan-out +15, with rule points |
 | `POST /api/dilution/calculate` | `forensics.py` | staff | proportional dilution over hops |
 | `GET /api/v1/onchain/enrich/{address}` | `onchain.py` | staff | on-chain lookup; "unavailable" without a key |
 | `GET /api/v1/onchain/address/{address}/transfers` | `onchain.py` | staff | normalized transfers; Ethplorer public (ETH) and TronGrid public with Tronscan backup (TRON) work without a key; Bitquery needs a key |
-| `POST /api/v1/analyze/{case_id}` | `analyze.py` | staff | case analysis |
-| `POST /api/v1/officer/ai-agent/{case_id}` | `officer.py` | staff | officer co-pilot |
+| `POST /api/v1/analyze/{case_id}` | `analyze.py` | staff | deterministic case analysis (`case_intel.analyze_case`) |
+| `POST /api/v1/officer/ai-agent/{case_id}` | `officer.py` | staff | deterministic pre-solve for the expert: patterns, risk, choke point, readable cross-case overlaps, suggested action; returns `engine` and `ai_used=false`; audits `AGENT_ANALYSIS` |
 | `GET /api/v1/vasp/directory` | `vasp.py` | staff | VASP list |
 | `GET /api/v1/settings/api-keys` | `settings.py` | admin | key list (prefix only) |
 | `POST /api/v1/settings/api-keys` | `settings.py` | admin | create a key, shown once |

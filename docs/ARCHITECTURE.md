@@ -47,6 +47,17 @@ driver answers within 3 s. Otherwise `forensics.py` falls back to the case docum
 `graph_store.FALLBACK` when the case has no such wallet). Neo4j is a convenience path, not the
 source of truth.
 
+Graph intelligence lives in `backend/app/case_intel.py` and runs on the stored case document
+with no external service: `detect_patterns` (mixer, bridge, sanctioned cluster, fan-out burst,
+peel chain, structuring, MAD amount outlier, circular flow), `graph_metrics` (connected
+components, Brandes betweenness, choke point, shortest cash-out path), `score_wallet`
+(explainable four-rule score) and `analyze_case` (the officer co-pilot / agent pre-analysis).
+`GET /api/v1/cases/{id}/graph/analytics` exposes the metrics; `/api/risk/{wallet}`,
+`/api/v1/analyze/{id}`, `/api/v1/officer/ai-agent/{id}`, citizen triage text and the
+Section 63 PDF risk annexure all use this one engine, so they cannot disagree.
+
+JWT signing uses PyJWT (`backend/app/auth.py`); `python-jose` was removed on 2026-12-24.
+
 ## 3. Auth
 
 - Login (`POST /api/v1/auth/login`) checks the PBKDF2 hash with `hmac.compare_digest` and

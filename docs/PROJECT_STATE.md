@@ -505,3 +505,43 @@ Open items that need the Render/Vercel dashboard or a live walkthrough:
   errors; pytest 253 passed, 1 skipped on a fresh database; frontend typecheck
   and lint passed (2 pre-existing hook warnings); vitest 95 passed (24 files);
   `next build` passed.
+
+## 16. Claim-to-reality audit and fix wave, 2026-12-24
+
+* Full claim table, statuses, proof and true speed numbers live in
+  [`docs/CLAIM_AUDIT.md`](CLAIM_AUDIT.md).
+* New engine `backend/app/case_intel.py`: pattern detection (mixer, bridge,
+  sanctioned cluster, fan-out burst, peel chain, structuring, MAD amount
+  outlier, circular flow), graph metrics (connected components, Brandes
+  betweenness, shortest cash-out path preferring Mixer > SanctionedCluster >
+  Bridge > Exchange, choke point), explainable wallet rules and case pre-solve.
+  Wallet risk is now computed from the stored case graph (`case_graph_rules`):
+  +20 mixer, +20 critical/sanctioned cluster, +15 bridge, +15 rapid fan-out;
+  CP-CYBER-2026-001 `0xA7F367e92d11b890` = 70 CRITICAL with the four rule points.
+* New route `GET /api/v1/cases/{case_id}/graph/analytics` (access-checked,
+  audited `READ_GRAPH_INTEL`). The investigate page loads graph + analytics in
+  parallel, auto-selects the choke point and renders the `GraphIntelligence`
+  card. `AssistiveCoPilot` now shows the real agent pre-analysis.
+* `/api/v1/officer/ai-agent/{case_id}` returns the deterministic engine output
+  (`engine=deterministic_case_intel_v1`, `ai_used=false`, real patterns, risk,
+  choke point, suggested action). Fixed fake text and false overlaps; cross-case
+  correlation ignores citizen placeholder node ids (`VICTIM`, `SUSPECT_UPI`,
+  `SUSPECT_WALLET`, `VASP`).
+* Bank CSV auto-map: `ingest._detect_bank` maps SBI/HDFC/ICICI/Axis/PNB headers
+  without a `bank` field (HDFC fixture: 400 before, 200 `rows=1` after). Tools
+  page preview uses the same map and sends `bank`; added keyless on-chain lookup
+  panel.
+* Citizen triage text is built from the case graph (`triage_summary`), no fixed
+  ICICI/Paytm text. Helpdesk hashes/uploads attachments in parallel. Dashboard
+  loads summary + citizen count in parallel and labels the queue
+  "Q-SAHAYAK PRE-TRIAGED". Narration numbers corrected.
+* Section 63 PDF risk annexure computes the explainable wallet rules at export
+  when no score is stored, and still prints UNSCORED when no rule fired.
+* Dependency fix: `python-jose`/`ecdsa` removed, `PyJWT==2.10.1` in
+  `backend/requirements.txt` and `backend/app/auth.py` (closes the Trivy
+  CRITICAL CVE-2026-85394 on the next deploy).
+* Verified locally on a fresh audit DB (`qnetra_audit_test`, 24 Dec 2026): see
+  CLAIM_AUDIT.md for every HTTP status and timing. pytest: 261+ passed, 1
+  skipped; frontend vitest 95 passed; next build passed. VibeBreaker FULL and
+  Overseer were run on the final HEAD; verdicts in `.vibebreaker/FINAL_REPORT.md`
+  and `overseer/reports/` (git-ignored).
