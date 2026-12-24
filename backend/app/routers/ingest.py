@@ -1,6 +1,7 @@
 import hashlib
 import io
 import json
+import math
 import os
 import uuid
 
@@ -441,6 +442,10 @@ async def ingest_webhook(payload: dict, request: Request, user=Depends(machine_o
         amt = float(payload.get("amount", 0))
     except (TypeError, ValueError):
         raise HTTPException(status_code=400, detail="amount must be a number")
+    # A negative or non-finite amount would subtract from the case totals and
+    # poison the stored JSON, so it is refused before any write.
+    if not math.isfinite(amt) or amt <= 0:
+        raise HTTPException(status_code=400, detail="amount must be a positive finite number")
     asset = str(payload.get("asset", "INR"))[:20]
     ts = str(payload.get("timestamp", ""))[:40]
 

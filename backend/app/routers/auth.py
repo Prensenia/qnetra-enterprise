@@ -239,9 +239,13 @@ def register(req: RegisterRequest):
     # Server-assigned role: self-requested officer/admin is always overridden.
     if len(req.password or "") < 8:
         raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
+    email = req.email.strip().lower()
+    # An empty or malformed address made an account that could never sign in
+    # again, because login rejects an empty email before the lookup.
+    if not email or "@" not in email or any(ch.isspace() for ch in email) or email.startswith("@") or email.endswith("@"):
+        raise HTTPException(status_code=400, detail="A valid email address is required")
     role = PUBLIC_REGISTRATION_ROLE
     hp = hash_password(req.password)
-    email = req.email.strip().lower()
     with SessionLocal() as session:
         if session.get(UserRow, email):
             raise HTTPException(status_code=400, detail="Email already registered")

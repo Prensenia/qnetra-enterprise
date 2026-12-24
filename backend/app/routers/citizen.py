@@ -226,7 +226,7 @@ class CitizenCaseRequest(BaseModel):
     suspect_upi: Optional[str] = Field(default="", max_length=120)
     suspect_wallet: Optional[str] = Field(default="", max_length=120)
     exchange: Optional[str] = Field(default="", max_length=80)
-    amount_inr: float
+    amount_inr: float = Field(ge=0, allow_inf_nan=False)
     utrs: List[str] = Field(default_factory=list, max_length=20)
     evidence_hashes: List[str] = Field(default_factory=list, max_length=5)
     evidence_contents: List[str] = Field(default_factory=list, max_length=5)
@@ -610,6 +610,19 @@ async def upload_evidence(
     if not case:
         raise HTTPException(status_code=404, detail="Case not found")
     ip = resolve_client_ip(request)
+    # Authorise the caller before spending the case quota: an anonymous caller
+    # with a bogus token must not be able to exhaust the owner's upload budget.
+    if upload_token:
+        expected = case.get("upload_token_sha256") or ""
+        expires = case.get("upload_token_expires_at") or ""
+        if not expected or not expires or utc_now() > expires or not hmac.compare_digest(_token_digest(upload_token), expected):
+            raise HTTPException(status_code=403, detail="Invalid or expired upload token")
+        user = {"email": (case.get("complainant", {}).get("email") or "citizen"), "role": "Citizen"}
+    else:
+        user = get_current_user(authorization)
+        # The token branch above is the designed anonymous path and names its own
+        # case; every other caller goes through the same scope rule as the rest.
+        assert_case_access(case_id, user)
     if not ratelimit.allow("evidence", case_id, ratelimit.EVIDENCE_UPLOADS_PER_HOUR):
         # A case is a file, not a drop box: a leaked token must not be able to
         # push unlimited uploads through the parser.
@@ -618,14 +631,6 @@ async def upload_evidence(
             detail="Too many uploads for this case. Try again later.",
             headers={"Retry-After": str(ratelimit.retry_after("evidence", case_id))},
         )
-
-    if upload_token:
-        user = {"email": (case.get("complainant", {}).get("email") or "citizen"), "role": "Citizen"}
-    else:
-        user = get_current_user(authorization)
-        # The token branch above is the designed anonymous path and names its own
-        # case; every other caller goes through the same scope rule as the rest.
-        assert_case_access(case_id, user)
 
     content = await file.read(MAX_UPLOAD_MB * 1024 * 1024 + 1)
     if len(content) > MAX_UPLOAD_MB * 1024 * 1024:

@@ -168,13 +168,36 @@ def case_risk(case: dict, target_wallet: str | None) -> dict:
     rule fires, with the rule names as the basis. A wallet that fires no rule
     stays UNSCORED, because a missing number must not become a low score.
     """
+    if not target_wallet:
+        return {}
     nodes = case.get("nodes", [])
+    # Match by node id first, then by label: citizen intake keeps the typed
+    # wallet address in the label under the placeholder id SUSPECT_WALLET.
     node = next((n for n in nodes if n.get("id") == target_wallet), None)
     if node is None:
+        wanted = str(target_wallet).strip().lower()
+        node = next((n for n in nodes if str(n.get("label") or "").strip().lower() == wanted), None)
+    if node is None:
         return {}
+    node_id = str(node.get("id") or "")
+    exclusion = next(
+        (item for item in case.get("known_good", []) if item.get("wallet_address") in {target_wallet, node_id}),
+        None,
+    )
+    if exclusion is not None:
+        # The risk route reports a cleared wallet as a known-good exclusion; the
+        # certificate must print the same verdict, not a score for a cleared node.
+        return {
+            "Target entity": node.get("label") or node_id,
+            "Composite risk score": "CLEARED — KNOWN-GOOD EXCLUSION",
+            "Basis": (
+                f"Excluded from scoring: {exclusion.get('reason', 'no reason recorded')} "
+                f"(by {exclusion.get('author', 'unknown')} at {exclusion.get('recorded_at_utc', 'unknown')})"
+            ),
+        }
     score = node.get("risk_score")
     if score is None or isinstance(score, str) or score == 0:
-        scored = score_wallet(case, str(target_wallet))
+        scored = score_wallet(case, node_id)
         rules = scored.get("rule_points") or []
         if rules and int(scored.get("overall_score") or 0) > 0:
             basis = "; ".join(f"{item['rule']} +{item['points']} ({item['description']})" for item in rules)

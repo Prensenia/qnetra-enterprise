@@ -45,6 +45,20 @@ def _triage_hours(cases, ledger):
     return round(median, 2)
 
 
+TIER_ORDER = {"UNSCORED": 0, "LOW": 1, "MEDIUM": 2, "ELEVATED": 3, "HIGH": 4, "CRITICAL": 5}
+
+
+def _case_tier(nodes):
+    """Highest tier recorded on the case nodes; UNSCORED when none is recorded.
+
+    The queue used to mark every non-CRITICAL case HIGH, which invented a tier
+    for an unscored or LOW case.
+    """
+    tiers = [str(n.get("risk_tier") or "UNSCORED").strip().upper() for n in nodes]
+    known = [tier for tier in tiers if tier in TIER_ORDER]
+    return max(known, key=lambda tier: TIER_ORDER[tier]) if known else "UNSCORED"
+
+
 def _mule_clusters(cases):
     """Count distinct nodes that are a mixer or a flagged cluster, not a constant."""
     flagged = set()
@@ -76,7 +90,7 @@ def summary(
             {
                 "case_id": c["case_id"],
                 "title": c["title"],
-                "risk_tier": "CRITICAL" if any(n.get("risk_tier") == "CRITICAL" for n in nodes) else "HIGH",
+                "risk_tier": _case_tier(nodes),
                 "total_inr": c.get("total_inr") or 0,
                 "total_usdt": c.get("total_usdt") or 0,
                 "mule_clusters": len({n["id"] for n in nodes if n.get("type") in {"Mixer", "SanctionedCluster"}}),
