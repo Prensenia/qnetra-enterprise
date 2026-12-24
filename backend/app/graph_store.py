@@ -26,6 +26,27 @@ DILUTION_FORMULA = "new_ratio = (received_amount x prior_ratio) / (pre_balance +
 DILUTION_METHOD = "proportional_dilution_v1"
 
 
+def _resolve_wallet_node(case: dict, wallet_id: str) -> str | None:
+    """Node id for a wallet id or label match, or None when the case lacks it.
+
+    Citizen intake stores a typed wallet address in the label under the
+    placeholder id SUSPECT_WALLET, so an id-only match missed that graph.
+    """
+    nodes = case.get("nodes", [])
+    for node in nodes:
+        if str(node.get("id") or "") == wallet_id:
+            return wallet_id
+    target = wallet_id.strip().lower()
+    if not target:
+        return None
+    for node in nodes:
+        if str(node.get("label") or "").strip().lower() == target:
+            node_id = str(node.get("id") or "")
+            if node_id:
+                return node_id
+    return None
+
+
 def _case_for_wallet(wallet_id: str, agency: str = "") -> dict | None:
     """Find a stored case that names this wallet, preferring the caller's unit.
 
@@ -38,7 +59,7 @@ def _case_for_wallet(wallet_id: str, agency: str = "") -> dict | None:
     agency = (agency or "").strip()
     first: dict | None = None
     for case in list_cases():
-        if not any(node.get("id") == wallet_id for node in case.get("nodes", [])):
+        if _resolve_wallet_node(case, wallet_id) is None:
             continue
         owner = (case.get("owner_agency") or "").strip()
         if agency and (not owner or owner == agency):
@@ -104,8 +125,9 @@ def get_hops(wallet_id: str, hop_limit: int = HOP_LIMIT, agency: str = "") -> di
             "reason": "wallet is not in any stored case graph",
         }
     case_edges = case.get("edges", [])
-    trace = trace_taint(case_edges, wallet_id, hop_limit=hop_limit)
-    inbound_hops = _inbound_hops(case_edges, wallet_id, hop_limit)
+    node_id = _resolve_wallet_node(case, wallet_id) or wallet_id
+    trace = trace_taint(case_edges, node_id, hop_limit=hop_limit)
+    inbound_hops = _inbound_hops(case_edges, node_id, hop_limit)
     by_id = {node.get("id"): node for node in case.get("nodes", [])}
     nodes = []
     seen: set[str] = set()
@@ -154,8 +176,9 @@ def risk(wallet_id: str, agency: str = "") -> dict:
             "reason": "wallet is not in any stored case graph",
             "legal_disclaimer": LEGAL_DISCLAIMER,
         }
+    node_id = _resolve_wallet_node(case, wallet_id) or wallet_id
     exclusion = next(
-        (item for item in case.get("known_good", []) if item.get("wallet_address") == wallet_id),
+        (item for item in case.get("known_good", []) if item.get("wallet_address") in {wallet_id, node_id}),
         None,
     )
     if exclusion is not None:
@@ -176,7 +199,8 @@ def risk(wallet_id: str, agency: str = "") -> dict:
         }
     # Explainable rules over this case's own trail: no live chain measurement is
     # claimed, and every point names the node or edge that produced it.
-    result = score_wallet(case, wallet_id, hop_limit=HOP_LIMIT)
+    result = score_wallet(case, node_id, hop_limit=HOP_LIMIT)
+    result["wallet_address"] = wallet_id
     result["known_good"] = case.get("known_good", [])
     return result
 

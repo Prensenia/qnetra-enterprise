@@ -157,6 +157,46 @@ def test_wallet_in_two_units_returns_the_callers_own_case(client, admin_token, o
             CASES.pop(key, None)
 
 
+def test_wallet_address_from_citizen_complaint_resolves_risk_and_hops(client, admin_token):
+    """PH-01: a typed wallet address reaches its stored complaint graph."""
+    address = f"T_CITIZEN_WALLET_{uuid.uuid4().hex[:10]}"
+    created = client.post(
+        "/api/v1/citizen/cases",
+        json={
+            "complainant_name": "Wallet Address Fixture",
+            "mobile": "9000000008",
+            "email": f"wallet.address.{uuid.uuid4().hex[:8]}@citizen.in",
+            "city": "Chandigarh",
+            "scam_type": "UPI fraud",
+            "narrative": "typed wallet address fixture",
+            "incident_time": "2026-12-10T10:00:00+05:30",
+            "victim_bank": "SBI",
+            "victim_upi": "wallet.address@upi",
+            "suspect_upi": "wallet.address.suspect@upi",
+            "suspect_wallet": address,
+            "amount_inr": 100,
+        },
+    )
+    assert created.status_code == 200, created.text
+    case_id = created.json()["case_id"]
+    headers = {"Authorization": f"Bearer {admin_token}"}
+    risk = client.get(f"/api/risk/{address}", headers=headers)
+    assert risk.status_code == 200, risk.text
+    assert risk.json()["case_id"] == case_id
+    assert risk.json()["source"] == "case_graph_rules"
+    assert risk.json()["risk_level"] == "LOW"
+    assert risk.json()["overall_score"] == 0
+    hops = client.get(f"/api/hops/{address}", headers=headers)
+    assert hops.status_code == 200, hops.text
+    assert hops.json()["case_id"] == case_id
+    assert "SUSPECT_WALLET" in {node["id"] for node in hops.json()["nodes"]}
+    graph = client.get(f"/api/v1/cases/{case_id}/graph", headers=headers).json()
+    node = next(node for node in graph["nodes"] if node["id"] == "SUSPECT_WALLET")
+    assert node["label"] == address
+    assert node["risk_score"] == risk.json()["overall_score"]
+    assert node["risk_tier"] == risk.json()["risk_level"]
+
+
 def test_wallet_in_no_case_returns_200_empty(client, admin_token):
     headers = {"Authorization": f"Bearer {admin_token}"}
     hops = client.get(f"/api/hops/NO-CASE-{uuid.uuid4().hex}", headers=headers)

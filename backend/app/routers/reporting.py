@@ -173,7 +173,7 @@ def case_risk(case: dict, target_wallet: str | None) -> dict:
     if node is None:
         return {}
     score = node.get("risk_score")
-    if score is None or isinstance(score, str):
+    if score is None or isinstance(score, str) or score == 0:
         scored = score_wallet(case, str(target_wallet))
         rules = scored.get("rule_points") or []
         if rules and int(scored.get("overall_score") or 0) > 0:

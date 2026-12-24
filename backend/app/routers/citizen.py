@@ -17,10 +17,9 @@ from pydantic import BaseModel, Field
 from .. import ratelimit
 from ..access import assert_case_access
 from ..auth import get_current_user
-from ..case_intel import triage_summary
+from ..case_intel import score_wallet, triage_summary
 from ..config import DEFAULT_INTAKE_UNIT, LLM_ENABLED, MAX_UPLOAD_MB, usdt_inr_rate
 from ..credentials import enabled_provider_key
-from ..onchain import score_from_trace, trace_taint
 from ..db import (
     EVIDENCE_DIR,
     SessionLocal,
@@ -511,15 +510,15 @@ def create_citizen_case(req: CitizenCaseRequest, request: Request, authorization
                 )
         except Exception:
             logger.warning("wallet risk read failed; the node stays unscored", exc_info=True)
-    # The wallet score comes from the tracer over the stored edges, and the
-    # tracer says UNSCORED when it has no basis; no number is put in its place.
-    scored = score_from_trace(trace_taint(edges, "VICTIM", hop_limit=6))
-    for node in nodes:
+    # Use the same rule engine as /api/risk so the graph node and the risk route
+    # give one answer for the stored complaint.
+    scored = score_wallet(case, "SUSPECT_WALLET")
+    for node in case["nodes"]:
         if node["id"] != "SUSPECT_WALLET":
             continue
-        node["risk_score"] = scored["score"]
-        node["risk_tier"] = "UNSCORED" if isinstance(scored["score"], str) else node["risk_tier"]
-        node["metadata"]["score_basis"] = scored["basis"]
+        node["risk_score"] = scored["overall_score"]
+        node["risk_tier"] = scored["risk_level"]
+        node["metadata"]["score_basis"] = scored["score_basis"]
     # Built from the nodes and edges this complaint actually produced; the old
     # fixed sentence named an ICICI/Paytm desk even when no such node existed.
     case["triage_summary"] = triage_summary(case)
