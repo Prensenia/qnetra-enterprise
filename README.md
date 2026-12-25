@@ -29,7 +29,7 @@ Q-Netra bridges the "fiat-to-crypto cliff" — the point where CFCFRMS INR traci
 - **Multi-bank CSV normaliser** — SBI/HDFC/ICICI exports mapped to UTR, amount, IST timestamp and bank, whatever the column names.
 - **Cytoscape fund-flow graph** driven by the active route `caseId` or the selected node (never a hardcoded wallet).
 - **Section 94 BNSS 2023** production notice with **Section 107 BNSS 2023** attachment / restoration application and proportional dilution safeguard.
-- **Section 63(4) BSA 2023 dossier** — Part A (IO) and Part B (forensic examiner) certificate, SHA-256 table and dilution annexure, plus a print-ready A4 HTML fallback when the reporting host is unreachable.
+- **Section 63(4) BSA 2023 dossier** — Part A (IO) and Part B (forensic examiner) certificate, SHA-256 table and dilution annexure. The server re-hashes stored evidence at export and refuses on mismatch; when export fails the screen shows that error and issues no stand-in document.
 
 ---
 
@@ -45,7 +45,7 @@ The pilot runs on a seeded 2026 dataset because real FIRs are not ours to publis
 | **Real & live** | SBI / HDFC / ICICI / Axis / PNB CSV parser with header auto-map, preamble skip, per-row validation | `frontend/app/officer/tools/page.jsx` and `backend/app/routers/ingest.py` (`_detect_bank`); feed it a bad UTR, amount or timestamp and read the rejection table |
 | **Real & live** | Proportional dilution math engine | `backend/app/routers/forensics.py` (`/api/dilution/calculate`), `frontend/components/organs/DilutionCalculator.jsx` |
 | **Real & live** | Section 168 / 94 / 106 BNSS notice generator | `frontend/components/organs/AssistiveCoPilot.jsx`, `backend/app/routers/reporting.py` |
-| **Real & live** | Section 63(4) BSA Part A / Part B dossier renderer | `exportBsaPdf` in `frontend/lib/api.js` (offline A4 HTML) and `backend/app/routers/reporting.py` (server PDF, measured 371 ms) |
+| **Real & live** | Section 63(4) BSA Part A / Part B dossier renderer | `exportBsaPdf` in `frontend/lib/api.js` (authenticated server call; errors shown, no stand-in) and `backend/app/routers/reporting.py` (server PDF, measured 371 ms) |
 | **Real & live** | Per-tab RBAC (`sessionStorage`, auditor read-only) | `frontend/lib/session.js` — sign in as two roles in two tabs and watch them stay separate |
 | **Synthetic pilot dataset** | Seeded 2026 cases `CYB-2026-089`, `CYB-2026-094`, `CP-CYBER-2026-001` and the sample SBI statement rows | `frontend/lib/api.js` (`DEMO_CHAIN`, `DEMO_SUMMARY`), `backend/app/store.py` |
 | **Synthetic pilot dataset** | Wallet risk scores, VASP nodal-desk details and the freeze SLA figures shown against seeded wallets | `demoRisk()` in `frontend/lib/api.js`, `backend/app/vasp_intel.py` |
@@ -96,7 +96,7 @@ Measured on 2026-12-24 on a fresh local audit database (warm server, Windows lap
 
 | Provision | Where it is implemented |
 |---|---|
-| **Section 63(4) BSA 2023** — Part A / Part B electronic evidence certificates | `backend/app/routers/reporting.py`, `frontend/lib/api.js` (offline A4 fallback) |
+| **Section 63(4) BSA 2023** — Part A / Part B electronic evidence certificates | `backend/app/routers/reporting.py`, `frontend/lib/api.js` (server PDF only; a failed export shows an error) |
 | **Section 94 BNSS 2023** — production of records and request for immediate lien through CFCFRMS | `frontend/components/organs/AssistiveCoPilot.jsx` |
 | **Section 107 BNSS 2023** — application to the Magistrate for attachment, forfeiture or restoration, proportional freeze only | Freeze notice and dossier annexure |
 | **I4C CFCFRMS / 1930** — golden-hour reporting and NCRP acknowledgement | `frontend/components/GoldenHourBanner.jsx`, `frontend/app/citizen/helpdesk/page.jsx` |
