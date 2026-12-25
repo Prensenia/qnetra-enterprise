@@ -96,7 +96,11 @@ def _rpc_check() -> dict:
             key, source = resolve_chain_key(provider)
         except Exception as exc:  # a missing or rotated credential key must not fail /health
             log.warning("chain key read failed for %s: %s", provider, exc)
-            key, source = "", "none"
+            # A stored key that cannot be decrypted raises on the real fetch
+            # route before any public fallback runs, so the breakage is what
+            # health must report — not a pretended keyless path.
+            state[provider] = {"adapter": provider, "mode": "error"}
+            continue
         if key:
             state[provider] = {"adapter": provider, "mode": source}
         else:
@@ -105,8 +109,13 @@ def _rpc_check() -> dict:
 
 
 def _rpc_adapter_summary(state: dict) -> str:
-    """One flat string for the dashboard pill: every usable source with its mode."""
-    parts = [f"{info['adapter']}({info['mode']})" for info in state.values() if info["mode"] != "no_key"]
+    """One flat string for the dashboard pill: every usable source with its mode.
+
+    An unreadable stored key (mode "error") is a broken source, so it is left
+    out; with every source broken the pill reads "none" and stays off.
+    """
+    usable = {"public", "env", "stored"}
+    parts = [f"{info['adapter']}({info['mode']})" for info in state.values() if info["mode"] in usable]
     return "+".join(parts) or "none"
 
 

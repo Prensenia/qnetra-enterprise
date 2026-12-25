@@ -76,3 +76,26 @@ def test_a_configured_key_switches_the_reported_adapter(client, monkeypatch):
     res = client.get("/health")
     assert res.status_code == 200, res.text
     assert "etherscan(env)" in res.json()["rpc_adapter"]
+
+
+def test_an_unreadable_stored_key_is_reported_not_faked(client, monkeypatch):
+    """Round-7 audit follow-up: a decrypt failure breaks the real fetch route.
+
+    The provider with the unreadable key is reported as broken and left out of
+    the pill string; the other chains keep their truthful state.
+    """
+    from app.routers import health as health_mod
+
+    real = health_mod.resolve_chain_key
+
+    def broken(provider):
+        if provider == "etherscan":
+            raise RuntimeError("stored key could not be decrypted")
+        return real(provider)
+
+    monkeypatch.setattr(health_mod, "resolve_chain_key", broken)
+    res = client.get("/health")
+    assert res.status_code == 200, res.text
+    assert "ethplorer(public)" not in res.json()["rpc_adapter"]
+    assert "etherscan(error)" not in res.json()["rpc_adapter"]
+    assert "trongrid/tronscan(public)" in res.json()["rpc_adapter"]
