@@ -47,10 +47,11 @@ The pilot runs on a seeded 2026 dataset because real FIRs are not ours to publis
 | **Real & live** | Section 168 / 94 / 106 BNSS notice generator | `frontend/components/organs/AssistiveCoPilot.jsx`, `backend/app/routers/reporting.py` |
 | **Real & live** | Section 63(4) BSA Part A / Part B dossier renderer | `exportBsaPdf` in `frontend/lib/api.js` (authenticated server call; errors shown, no stand-in) and `backend/app/routers/reporting.py` (server PDF, measured 371 ms) |
 | **Real & live** | Per-tab RBAC (`sessionStorage`, auditor read-only) | `frontend/lib/session.js` — sign in as two roles in two tabs and watch them stay separate |
-| **Synthetic pilot dataset** | Seeded 2026 cases `CYB-2026-089`, `CYB-2026-094`, `CP-CYBER-2026-001` and the sample SBI statement rows | `frontend/lib/api.js` (`DEMO_CHAIN`, `DEMO_SUMMARY`), `backend/app/store.py` |
-| **Synthetic pilot dataset** | Wallet risk scores, VASP nodal-desk details and the freeze SLA figures shown against seeded wallets | `demoRisk()` in `frontend/lib/api.js`, `backend/app/vasp_intel.py` |
+| **Synthetic pilot dataset** | Seeded 2026 cases `CYB-2026-089`, `CYB-2026-094`, `CYB-2026-101`, `CP-CYBER-2026-001` and the sample SBI statement rows | `backend/app/store.py`, `docs/Demo_SBI_CyberFraud_Statement.csv` |
+| **Real & live** | Deterministic wallet risk score (0–100) with one reason per rule, computed from the stored case graph | `backend/app/case_intel.py` (`case_graph_rules`), `GET /api/risk/{wallet}` |
+| **Synthetic pilot dataset** | VASP nodal-desk details and the freeze SLA figures shown against seeded wallets | `backend/app/vasp_intel.py` |
 
-Swap the synthetic half for a live deployment with `docker compose up`: the same screens then read PostgreSQL and Neo4j through the FastAPI routes, with no UI change.
+Swap the synthetic half for a live deployment with `docker compose up`: the same screens then read PostgreSQL through the FastAPI routes, with no UI change. Neo4j stays optional and serves graph hops only when `QNETRA_USE_NEO4J=1`.
 
 ## System architecture
 
@@ -70,7 +71,7 @@ Swap the synthetic half for a live deployment with `docker compose up`: the same
                                 ▼
 ┌────────────────── Immutable hash-chained ledger ─────────────────────────────┐
 │  prev_hash | action | actor | timestamp | payload  →  SHA-256                 │
-│  recomputed in the browser on every load and on “Verify Chain”                │
+│  verified on the server on every load and on “Verify Chain”                   │
 └───────────────────────────────┬──────────────────────────────────────────────┘
                                 ▼
 ┌────────────── Bank / FIU-IND VASP Sec 94 notice  ·  BSA Sec 63(4) dossier ───┐
@@ -130,7 +131,7 @@ Every officer and citizen screen has a **Voice guide → Explain this screen** b
 | 1:00 | Q-Sahayak | *"I transferred ₹2,85,000 from HDFC to wallet TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE 25 minutes ago"* | "She describes it in her own words. Q-Sahayak extracts the amount, the bank and the wallet, and answers in her language — six languages, no API key required." |
 | 1:25 | Q-Sahayak | Switch language to **हिन्दी** | "Same product, same case, her language." |
 | 1:35 | `/officer/dashboard` | Scroll to the ledger | "On the officer's side it is already triaged — the cards are sums over the case queue the server returned, and a new citizen submission is flagged before anyone opened a file." |
-| 1:55 | Ledger | Point at **[✓] CHAIN RECOMPUTED — 2 entries** | "Each entry hashes the one before it. The browser just recomputed every digest and every link on screen. Section 63 BSA, not a slide." |
+| 1:55 | Ledger | Point at **[✓] SERVER CHAIN VERIFIED** | "Each entry hashes the one before it. The server already verified every keyed digest and its anchors. Section 63 BSA, not a slide." |
 | 2:10 | `CP-CYBER-2026-001` | **Launch Investigation** — let the graph draw, stay quiet 2 s | "This is the money moving: ₹4.70 lakh out of SBI by UPI, 5,200 USDT at WazirX, then split across a bridge and a mixer, in six minutes of stored timestamps." |
 | 2:35 | Workspace | Point at **70/100 CRITICAL**, then the four rules | "Seventy, and every point has a reason: mixer exposure, scam-cluster proximity, bridge traversal, fan-out. Ask me why any number is what it is." |
 | 2:55 | Dilution panel | Then **Sec 63(4) BSA Dossier — Open / Print** | "Courts don't ask whether the money is dirty, they ask how much of the account is. The tainted share falls on each hop, so we freeze only that share, not the account. One click, and the dossier is out in under half a second." |
@@ -152,7 +153,7 @@ Every officer and citizen screen has a **Voice guide → Explain this screen** b
 | Compliance Auditor | `auditor@cybernautics.in` | `Auditor@123` |
 | Demo Citizen | `victim.demo@citizen.in` | `Citizen@123` |
 
-On the hosted prototype these three sign in through **demo mode** when the FastAPI host is unreachable: the same session, case queue, graph, risk panel and dossier export run from seeded data.
+On the hosted prototype the LIVE/DEMO switch shows the demo buttons when the server allows demo sign-in. A demo sign-in is a real server session from the API demo route with the three mock accounts; every screen then reads the same API and the seeded pilot data. If the API is unreachable, sign-in shows an error and no session is created.
 
 **1-click demo:** open `/officer/investigate/CP-CYBER-2026-001` and press **"Load Sample SBI Fraud CSV (Demo)"** — the sample runs through the real ingest path (Web Crypto SHA-256 → header detection → IST normalisation → graph).
 
@@ -197,7 +198,7 @@ qnetra-enterprise/
 │   ├── app/officer/    dashboard, investigate/[caseId], vasp-directory
 │   ├── components/     GoldenHourBanner, QSahayakBot, organs/*
 │   ├── hooks/          useFileIngest (SHA-256 + CSV normaliser)
-│   └── lib/            api.js (live + offline demo), translations, a11y
+│   └── lib/            api.js (API client), translations, a11y
 ├── docs/               pitch deck, sample statement, spec
 ├── docker-compose.yml  ap-south-1 Mumbai pinning
 └── vercel.json         bom1 region
