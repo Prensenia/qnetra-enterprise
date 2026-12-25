@@ -47,8 +47,16 @@ describe('citizen my-cases page', () => {
     expect(copied).toContain('CYB-88')
     expect(copied).toContain('12000')
     writeText.mockRejectedValueOnce(new Error('denied'))
+    const createUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:dispute')
+    const revokeUrl = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
     fireEvent.click(screen.getByRole('button', { name: 'Copy Same-Day Bank Dispute Email' }))
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(createUrl).toHaveBeenCalled())
+    expect(click).toHaveBeenCalled()
+    createUrl.mockRestore()
+    revokeUrl.mockRestore()
+    click.mockRestore()
   })
 
   // The RBI compensation letter carries the case details, not just a title.

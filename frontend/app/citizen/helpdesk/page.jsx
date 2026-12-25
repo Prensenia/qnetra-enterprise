@@ -225,6 +225,7 @@ export default function CitizenHelpdesk() {
     // of letting the filing fail with a validation error later.
     const MAX_FILES = 5
     const MAX_BYTES = 25 * 1024 * 1024
+    /** @type {File[]} */
     const accepted = []
     const room = Math.max(0, MAX_FILES - fileObjects.length)
     for (const f of fs) {

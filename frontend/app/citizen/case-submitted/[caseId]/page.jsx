@@ -40,7 +40,7 @@ export default function CaseSubmitted() {
           // The server holds every evidence row for this case, so the receipt
           // lists all of them, not just the first one stored by this tab.
           if (Array.isArray(rec.evidence) && rec.evidence.length) {
-            if (!cancelled) setReceipts(rec.evidence.map(row => ({ id: row.id, sha256: row.sha256 || '', filename: row.filename })))
+            if (!cancelled) setReceipts(rec.evidence.map((/** @type {{ id?: string, sha256?: string, filename?: string }} */ row) => ({ id: row.id, sha256: row.sha256 || '', filename: row.filename })))
           } else {
             const saved = JSON.parse(sessionStorage.getItem(`qnetra_receipt_${caseId}`) || 'null')
             if (!cancelled) setReceipts(saved?.sha256 ? [saved] : [])
