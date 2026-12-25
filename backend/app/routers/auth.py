@@ -261,7 +261,7 @@ def register(req: RegisterRequest):
         )
         session.commit()
     token = create_token(email, role)
-    response: dict[str, object] = {"access_token": token, "token_type": "bearer", "role": role, "email": email}
+    response: dict[str, object] = {"access_token": token, "token_type": "bearer", "role": role, "email": email, "name": req.name}
     if (req.role or "").strip().lower() in ELEVATED_ROLES:
         response["role_downgraded"] = True
         response["requested_role"] = req.role
@@ -280,4 +280,6 @@ def login(req: LoginRequest, request: Request):
     _FAILS.pop(key, None)
     _LAST_FAIL.pop(key, None)
     token = create_token(email, user["role"])
-    return {"access_token": token, "token_type": "bearer", "role": user["role"], "email": email}
+    # The login page keeps the display name in the tab session and the citizen
+    # helpdesk uses it to prefill the complaint, so the login answer carries it.
+    return {"access_token": token, "token_type": "bearer", "role": user["role"], "email": email, "name": user.get("name", "")}
