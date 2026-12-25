@@ -79,8 +79,8 @@ export default function CommandBar() {
     }
   }
 
-  // Each dot is driven by its own field. /health reports the graph as disabled
-  // and the RPC adapter as a fallback, and both were shown green from one boolean.
+  // Each dot is driven by its own field. /health reports the real state per
+  // dependency; no pill is green from a single ok boolean.
   const dbConnected = health?.database_connected === true || health?.database?.connected === true
   const dbState = dbConnected ? 'up' : health ? 'down' : 'off'
   // Neo4j is optional: enabled but unreachable is a warning state, not off and
@@ -88,7 +88,10 @@ export default function CommandBar() {
   const graphOn = health?.graph?.enabled === true
   const graphReachable = health?.graph?.status !== 'unreachable'
   const graphState = graphOn ? (graphReachable ? 'up' : 'down') : 'off'
-  const rpcState = health?.rpc_adapter === 'live' ? 'up' : 'off'
+  // The RPC answer names the adapters the API would really call. Anything but
+  // a real source list (or 'none') keeps the pill off.
+  const rpcAdapter = typeof health?.rpc_adapter === 'string' ? health.rpc_adapter : ''
+  const rpcState = rpcAdapter && rpcAdapter !== 'none' ? 'up' : 'off'
 
   return (
     <div className="min-h-14 bg-panel/80 backdrop-blur border-b border-edge flex flex-wrap items-center px-4 py-1.5 gap-x-4 gap-y-1 relative">
@@ -108,7 +111,7 @@ export default function CommandBar() {
       <div className="flex items-center gap-2">
         <Pill label="PostgreSQL" state={dbState} title={dbConnected ? 'Database connected' : 'Database not reachable'} />
         <Pill label="Neo4j" state={graphState} title={graphOn ? (graphReachable ? 'Graph queries enabled' : 'Neo4j enabled but unreachable — reads fall back to the stored case data') : 'Optional — graph reads fall back to the case data'} />
-        <Pill label="RPC" state={rpcState} title={health?.rpc_adapter === 'live' ? 'On-chain RPC configured' : 'Fallback simulator — no on-chain RPC configured'} />
+        <Pill label="RPC" state={rpcState} title={rpcState === 'up' ? `On-chain sources: ${rpcAdapter}` : 'No on-chain data source configured'} />
       </div>
 
       <span className="text-xs px-2 py-1 border border-edge rounded text-slate-400">{engine}</span>

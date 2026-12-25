@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 
 from ..auth import require_staff
+from ..chain_credentials import resolve_chain_key
 from ..config import APP_ENV, LLM_ENABLED, USE_NEO4J
 from ..db import EVIDENCE_DIR, alembic_config, engine, ping
 from .forensics import neo4j_available
@@ -78,6 +79,37 @@ def _graph_check() -> dict:
     return {"enabled": True, "status": "ok" if neo4j_available() else "unreachable"}
 
 
+# Keyless public fallback per provider; bitquery has none.
+_PUBLIC_FALLBACK = {"etherscan": "ethplorer", "tronscan": "trongrid/tronscan", "bitquery": ""}
+
+
+def _rpc_check() -> dict:
+    """The adapter that would serve each chain with today's keys, not a constant.
+
+    The route used to answer "fallback_simulator" while the adapters make real
+    HTTP calls; a deploy check must report what is actually configured. No key
+    value is ever reported, only which adapter and source would be used.
+    """
+    state: dict = {}
+    for provider, fallback in _PUBLIC_FALLBACK.items():
+        try:
+            key, source = resolve_chain_key(provider)
+        except Exception as exc:  # a missing or rotated credential key must not fail /health
+            log.warning("chain key read failed for %s: %s", provider, exc)
+            key, source = "", "none"
+        if key:
+            state[provider] = {"adapter": provider, "mode": source}
+        else:
+            state[provider] = {"adapter": fallback, "mode": "public" if fallback else "no_key"}
+    return state
+
+
+def _rpc_adapter_summary(state: dict) -> str:
+    """One flat string for the dashboard pill: every usable source with its mode."""
+    parts = [f"{info['adapter']}({info['mode']})" for info in state.values() if info["mode"] != "no_key"]
+    return "+".join(parts) or "none"
+
+
 def _checks() -> dict:
     """Run every dependency check once for both the public and staff routes."""
     return {
@@ -86,6 +118,7 @@ def _checks() -> dict:
         "migrations": _migration_check(),
         "llm": _llm_check(),
         "graph": _graph_check(),
+        "rpc": _rpc_check(),
     }
 
 
@@ -102,7 +135,8 @@ def health():
         # Kept for the dashboard and the Fly probe that read the old flat fields.
         "database_connected": checks["database"]["connected"],
         "graph": checks["graph"],
-        "rpc_adapter": "fallback_simulator",
+        # The real adapter state; the old answer hardcoded "fallback_simulator".
+        "rpc_adapter": _rpc_adapter_summary(checks["rpc"]),
     }
     return body if ok else JSONResponse(status_code=503, content=body)
 
@@ -119,5 +153,6 @@ def health_details(user=Depends(require_staff)):
         "checks": checks,
         "database_connected": checks["database"]["connected"],
         "graph": checks["graph"],
-        "rpc_adapter": "fallback_simulator",
+        "rpc_adapter": _rpc_adapter_summary(checks["rpc"]),
+        "rpc": checks["rpc"],
     }

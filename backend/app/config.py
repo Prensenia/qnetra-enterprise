@@ -143,7 +143,6 @@ if USE_NEO4J and not NEO4J_PASSWORD:
     raise RuntimeError("Q-Netra configuration invalid: NEO4J_PASSWORD must be set when QNETRA_USE_NEO4J is enabled")
 
 ETHERSCAN_API_KEY = os.getenv("ETHERSCAN_API_KEY", "")
-ALCHEMY_RPC_URL = os.getenv("ALCHEMY_RPC_URL", "")
 TRONGRID_API_KEY = os.getenv("TRONGRID_API_KEY", "")
 BITQUERY_API_KEY = os.getenv("BITQUERY_API_KEY", "")
 BITQUERY_URL = os.getenv("BITQUERY_URL", "").strip()

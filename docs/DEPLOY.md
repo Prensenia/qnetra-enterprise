@@ -48,8 +48,7 @@ Set with `fly secrets set NAME=value`. Never in a file that is committed.
 | `TRUSTED_PROXY_CIDRS` | Set in `fly.toml` to loopback + `fdaa::/16`. Change only if the proxy changes. |
 | `CORS_ORIGINS` | Comma-separated frontend origins. Default contains the Vercel domain; add the custom domain. |
 | `POSTGRES_PASSWORD` | Only if you compose the URL from `POSTGRES_*` instead of `DATABASE_URL`. |
-| `ETHERSCAN_API_KEY` | Optional. Without it, on-chain lookups report "unavailable". |
-| `ALCHEMY_RPC_URL` | Optional, same rule. |
+| `ETHERSCAN_API_KEY` | Optional. Without it, Ethereum lookups use the keyless Ethplorer public source. |
 | `TRONGRID_API_KEY` | Optional, same rule. |
 | `GROQ_API_KEY` / `GEMINI_API_KEY` / `OPENAI_API_KEY` | Optional. The citizen helper falls back to the rule-based reply. |
 | `MAX_UPLOAD_MB` | Upload cap, default 25. |

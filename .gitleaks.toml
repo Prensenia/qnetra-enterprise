@@ -32,3 +32,9 @@ description = "Dummy provider key value in the chain-key route tests"
 paths = ['''^backend/tests/test_chain_key_routes\.py$''']
 regexTarget = "line"
 regexes = ['''"api_key": "abcdefgh1234"''']
+
+[[allowlists]]
+description = "Dummy provider key value in the health adapter test"
+paths = ['''^backend/tests/test_health_rpc_adapters\.py$''']
+regexTarget = "line"
+regexes = ['''"ETHERSCAN_API_KEY", "abcdefgh1234"''']
