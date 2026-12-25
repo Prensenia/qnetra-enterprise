@@ -24,6 +24,17 @@ describe('errorDetail', () => {
     expect(errorDetail('plain text', 400)).toBe('plain text')
     expect(errorDetail('', 503)).toBe('HTTP 503')
   })
+
+  // A 422 validation body is an array of {loc, msg}; join it into readable text.
+  it('turns a validation error array into a readable sentence', () => {
+    const body = JSON.stringify({
+      detail: [
+        { loc: ['body', 'email'], msg: 'Field required' },
+        { loc: ['body', 'amount_inr'], msg: 'Input should be greater than or equal to 0' },
+      ],
+    })
+    expect(errorDetail(body, 422)).toBe('email: Field required; amount_inr: Input should be greater than or equal to 0')
+  })
 })
 
 describe('api client base URL', () => {

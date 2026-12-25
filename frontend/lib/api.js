@@ -29,6 +29,15 @@ export function errorDetail(body, status) {
   try {
     const parsed = JSON.parse(body)
     if (parsed && typeof parsed.detail === 'string' && parsed.detail.trim()) return parsed.detail
+    // FastAPI validation errors arrive as an array of {loc, msg}. Join them into
+    // a sentence the user can act on instead of showing raw JSON on the form.
+    if (parsed && Array.isArray(parsed.detail) && parsed.detail.length) {
+      const parts = parsed.detail.map(item => {
+        const loc = Array.isArray(item?.loc) ? item.loc.filter(field => field !== 'body').join('.') : ''
+        return `${loc ? `${loc}: ` : ''}${String(item?.msg || 'invalid value')}`
+      })
+      return parts.join('; ')
+    }
   } catch {}
   return body || `HTTP ${status}`
 }
