@@ -2,5 +2,5 @@
 # release on the version line we run. Re-check this file when the version line
 # moves; an entry that no longer matches anything should be deleted.
 #
-# No entries: the frontend runs Next.js 15.5.29 (frontend/package.json), and a
+# No entries: the frontend runs Next.js 15.5.31 (frontend/package.json), and a
 # Trivy filesystem scan of frontend finds no HIGH or CRITICAL vulnerability.

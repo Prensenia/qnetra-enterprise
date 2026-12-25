@@ -656,3 +656,48 @@ Open items that need the Render/Vercel dashboard or a live walkthrough:
   heuristics, 2 NotoSans TTF sizes).
 - Open items: `pillow` CVE-2026-137940 (no fixed release); Render/Vercel
   deploy of this HEAD is not run and stays with Pranshu.
+
+## 19. Fix wave 4 — real issues only, 2026-12-25
+
+- Dependency security: `next` 15.5.29 → 15.5.31 and `eslint-config-next`
+  15.5.31 in `frontend/package.json`/`package-lock.json` for the 15 December 2026
+  Next.js security release (HIGH advisories patched in 15.5.31). The open
+  Dependabot `frontend-npm` branch had bumped `eslint-config-next` but not
+  `next`; its other four bumps were not security updates and were left out
+  (`89a9841`). CI: `gitleaks-action` pin moved from the old v2 commit to v2.3.9
+  from the open Dependabot branch (`33ae528`).
+- README, CLAIM_AUDIT and `.env.example` corrected to live behaviour (`67e4dfc`):
+  there is no client-side offline demo; demo sign-in is a server session from
+  the API demo route and shows an error when the API is unreachable. Removed
+  false claims of browser-side chain recomputation, a `demoRisk()` helper,
+  `DEMO_CHAIN`/`DEMO_SUMMARY` and an offline demo in `lib/api.js`; synthetic rows
+  point at `backend/app/store.py`, `docs/Demo_SBI_CyberFraud_Statement.csv` and
+  `backend/app/vasp_intel.py`; wallet risk is listed as real
+  (`backend/app/case_intel.py`). `.env.example` demo-login comment now matches
+  the runtime switch; `.trivyignore` names Next.js 15.5.31.
+- `/demo-login` (Overseer major) re-checked in live-mode terms: still public by
+  design (it is the sign-in route). With demo mode off the API refuses with 403,
+  the Next route passes the refusal through, and `GET /api/demo-login` reports
+  `{enabled:false}`; `frontend/tests/demoLogin.test.js` matches source text with
+  a regex and makes no fetch. No code change needed.
+- Neo4j optional path re-verified on real `neo4j:5.15-community`: seed OK,
+  `/health` `graph={enabled:true,status:ok}`, hops `source=neo4j` (9 nodes,
+  8 edges, case CP-CYBER-2026-001), risk 70 from `case_graph_rules`; after
+  stopping Neo4j, `/health` `graph={enabled:true,status:unreachable}` and hops
+  fall back to `source=stored_exhibits` (6 nodes, 5 edges); default-off stays
+  `graph={enabled:false,status:optional}`.
+- `pillow` 13.0.0 CVE-2026-137940: upstream names 13.1.0 as the fix, PyPI still
+  lists only 13.0.0 on 2026-12-25; accepted risk stays.
+- Checks on code HEAD `67e4dfc`: ruff check/format clean (96 files); pyright
+  basic + strict 0 errors; vulture clean; pytest fresh DB `qnetra_wave4_v2`:
+  283 passed, 1 skipped; frontend `tsc --noEmit` clean, `next lint` 0 errors
+  (2 pre-existing hook warnings), vitest 118 passed (25 files), knip clean,
+  `next build` passed; gitleaks 0 leaks; semgrep 242 rules on 220 files,
+  0 findings; trivy 0 dependency vulnerabilities and 0 misconfigurations;
+  npm audit 0 vulnerabilities; pip-audit only `pillow 13.0.0 CVE-2026-137940`.
+- VibeBreaker FULL addendum 9 in `.vibebreaker/FINAL_REPORT.md`: `SURVIVED*`,
+  no new confirmed defect; raw outputs `.vibebreaker/raw/FINAL7-*`. Overseer
+  report `overseer/reports/oversee-20261225-2201.md`: all 3 checks PASS, score
+  9.9/10, 0 blockers, 0 majors, 4 minors; verdict FIX FIRST.
+- Open items: Render/Vercel deploy of this wave is not run; `pillow`
+  CVE-2026-137940 has no fixed release yet (13.1.0 is named upstream).
