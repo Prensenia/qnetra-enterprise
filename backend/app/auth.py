@@ -16,6 +16,32 @@ from .db import get_user
 READ_ONLY_ROLES = {"auditor", "compliance auditor", "citizen"}
 ADMIN_ROLES = {"lead investigator", "admin", "administrator", "agency admin", "super admin"}
 
+# The mock demo accounts (routers/auth.py DEMO_ACCOUNTS) all carry ".demo." in
+# their address, and their users row is marked is_demo. Both marks mean one
+# thing: the session may read demo rows and nothing else.
+DEMO_EMAIL_MARK = ".demo."
+
+
+def is_demo_account(user: dict) -> bool:
+    """True for a mock demo session, by row mark or address pattern.
+
+    The pattern catches an account whose row predates the is_demo backfill, so
+    an old demo row cannot pass for a real officer.
+    """
+    return bool(user.get("is_demo")) or DEMO_EMAIL_MARK in str(user.get("email") or "").lower()
+
+
+def refuse_demo(user: dict) -> dict:
+    """Shared write guard: a demo session never changes a real or demo record.
+
+    Every write path that cannot sit behind require_writer (the citizen filing
+    and upload routes, which admit citizens by design) calls this one guard
+    instead of re-implementing the check per route.
+    """
+    if is_demo_account(user):
+        raise HTTPException(status_code=403, detail="Demo accounts cannot write")
+    return user
+
 
 def create_token(email, role):
     expire = datetime.utcnow() + timedelta(minutes=JWT_EXPIRE_MINUTES)
@@ -52,6 +78,8 @@ def get_current_user(authorization: str = Header(None)):
         "name": user.get("name", ""),
         "badge": user.get("badge", ""),
         "email_verified": user.get("email_verified", False),
+        # The demo mark travels with the caller: reads and writes scope on it.
+        "is_demo": user.get("is_demo", False),
     }
 
 
@@ -68,6 +96,10 @@ def require_staff(user=Depends(get_current_user)):
 def require_writer(user=Depends(require_staff)):
     if is_read_only(user["role"]):
         raise HTTPException(status_code=403, detail="Read-only role cannot write")
+    # Every officer write funnels through this one dependency, so a mock demo
+    # session is refused on all of them without a per-route copy of the check.
+    if is_demo_account(user):
+        raise HTTPException(status_code=403, detail="Demo accounts cannot write")
     return user
 
 

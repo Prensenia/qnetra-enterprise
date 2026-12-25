@@ -209,9 +209,10 @@ def test_no_case_route_is_missing_from_the_guard_table(client):
             assert (method, path) in guarded, f"{method} {path} is not in the guard table"
 
 
-def _file_complaint(client, email: str, name: str = "Scope Complaint") -> str:
+def _file_complaint(client, email: str, name: str = "Scope Complaint", token: str = "") -> str:
     created = client.post(
         "/api/v1/citizen/cases",
+        headers={"Authorization": f"Bearer {token}"} if token else {},
         json={
             "complainant_name": name,
             "mobile": "9000000009",
@@ -282,10 +283,24 @@ def test_the_citizen_queue_is_ordered_newest_first_and_paged(client, admin_token
     assert [row["case_id"] for row in next_page.json()] == [first]
 
 
-def test_a_citizen_queue_page_only_lists_own_complaints(client, citizen_token):
-    own = _file_complaint(client, "victim.demo@citizen.in", name="Own Queue Case")
+def test_a_citizen_queue_page_only_lists_own_complaints(client):
+    """The queue lists a citizen's own complaints and nobody else's.
+
+    Round 7 moved this off the seeded demo account: a demo session now lists
+    is_demo rows only, so the email-scope rule needs a real registered citizen
+    to prove itself.
+    """
+    email = f"own.queue.{uuid.uuid4().hex[:8]}@example.in"
+    registered = client.post(
+        "/api/v1/auth/register",
+        json={"name": "Queue Citizen", "email": email, "password": "Queue@123", "role": "Citizen"},
+    )
+    assert registered.status_code == 200, registered.text
+    token = registered.json()["access_token"]
+    # Filed while signed in, so the unverified account's queue records the creator.
+    own = _file_complaint(client, email, name="Own Queue Case", token=token)
     foreign = _file_complaint(client, "not.own.queue@example.in", name="Foreign Queue Case")
-    headers = {"Authorization": f"Bearer {citizen_token}"}
+    headers = {"Authorization": f"Bearer {token}"}
     res = client.get("/api/v1/citizen/cases?limit=500", headers=headers)
     assert res.status_code == 200, res.text
     ids = {row["case_id"] for row in res.json()}

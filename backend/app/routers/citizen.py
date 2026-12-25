@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from .. import ratelimit
 from ..access import assert_case_access
-from ..auth import get_current_user
+from ..auth import get_current_user, is_demo_account, refuse_demo
 from ..case_intel import score_wallet, triage_summary
 from ..config import DEFAULT_INTAKE_UNIT, LLM_ENABLED, MAX_UPLOAD_MB, usdt_inr_rate
 from ..credentials import enabled_provider_key
@@ -275,10 +275,13 @@ def _optional_text(value: Optional[str], limit: int = 200) -> Optional[str]:
     return text[:limit] or None
 
 
-def _citizen_creator(authorization: Optional[str]) -> Optional[str]:
-    """Email of the signed-in citizen filing this complaint, or None for anonymous.
+def _filed_by(authorization: Optional[str]) -> Optional[dict]:
+    """The authenticated caller behind a filing token, or None when anonymous.
 
-    The creator comes only from a valid bearer token; a request body cannot set it.
+    A missing or invalid token keeps filing anonymously, exactly as before. A
+    demo token is refused instead: this route writes a real case row, and a
+    mock session may not. The creator below comes only from this token, so a
+    request body cannot set it.
     """
     if not authorization:
         return None
@@ -286,7 +289,17 @@ def _citizen_creator(authorization: Optional[str]) -> Optional[str]:
         user = get_current_user(authorization)
     except HTTPException:
         return None
-    if (user.get("role") or "").strip().lower() != "citizen":
+    refuse_demo(user)
+    return user
+
+
+def _creator_email(user: Optional[dict]) -> Optional[str]:
+    """The complainant email to record, only when the filer is a citizen.
+
+    Staff and machine callers file on a victim's behalf; the case must not
+    record them as the owner.
+    """
+    if user is None or (user.get("role") or "").strip().lower() != "citizen":
         return None
     return (user.get("email") or "").strip().lower() or None
 
@@ -309,7 +322,7 @@ def _case_evidence(case_id: str) -> List[Dict[str, Any]]:
 
 @router.post("/cases", response_model=CitizenCaseCreated)
 def create_citizen_case(req: CitizenCaseRequest, request: Request, authorization: str = Header(None)):
-    creator = _citizen_creator(authorization)
+    creator = _creator_email(_filed_by(authorization))
     # Public endpoint by design: a victim must be able to file without an account.
     # The number comes from a Postgres sequence, so two filings that arrive in the
     # same second can never be handed one id and overwrite each other.
@@ -573,7 +586,8 @@ def list_citizen_cases(
     # An unverified citizen still lists the complaints filed from this account;
     # cases filed without an account never had a creator and stay hidden.
     require_creator = role == "citizen" and not user.get("email_verified")
-    page, total = page_cases(role, email, limit, offset, require_creator=require_creator)
+    # A demo session pages through demo rows only, a real session never sees them.
+    page, total = page_cases(role, email, limit, offset, require_creator=require_creator, demo=is_demo_account(user))
     body = [{k: v for k, v in c.items() if k not in HIDDEN_CASE_KEYS} for c in page]
     action = "READ_OWN_CASES" if role == "citizen" else "READ_CASE_QUEUE"
     add_audit("*", user["email"], user["role"], action, f"{len(body)} of {total} case(s) from offset {offset}")
@@ -633,6 +647,8 @@ async def upload_evidence(
         user = get_current_user(authorization)
         # The token branch above is the designed anonymous path and names its own
         # case; every other caller goes through the same scope rule as the rest.
+        # A demo token is refused here too: evidence upload is a write.
+        refuse_demo(user)
         assert_case_access(case_id, user)
     if not ratelimit.allow("evidence", case_id, ratelimit.EVIDENCE_UPLOADS_PER_HOUR):
         # A case is a file, not a drop box: a leaked token must not be able to

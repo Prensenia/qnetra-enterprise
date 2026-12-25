@@ -138,14 +138,18 @@ before any real deploy.
 
 There is no offline demo path and no client-side stand-in record. Every screen shows the
 real error and a retry when the API fails. Demo sign-in works in DEMO mode when the server
-reports demo mode on (`DEMO_LOGIN_ENABLED=1`, non-production, or the `runtime_settings`
-switch, which defaults to on). The API demo route accepts only the three mock accounts
+reports demo mode on (`DEMO_LOGIN_ENABLED=1`, non-production, or an explicit
+`runtime_settings` switch row; production with no row defaults to off). The API demo route
+accepts only the three mock accounts
 (`victim.demo@citizen.in`, `demo.officer@demo.qnetra.in`, `demo.auditor@demo.qnetra.in`);
-real staff/admin accounts keep using the real login path. An operator turns the runtime
-switch off with `PUT /api/v1/auth/demo-mode` body `{"enabled": false}` (admin token);
+real staff/admin accounts keep using the real login path. A demo session reads `is_demo`
+rows only (never a real complaint) and is refused with 403 on every write route. An
+operator turns the runtime
+switch on with `PUT /api/v1/auth/demo-mode` body `{"enabled": true}` (admin token);
 `GET /api/v1/auth/demo-mode` is public. Demo/test rows on live are marked `is_demo = true`
 by migration `0018_demo_test_rows` (`mock.*` users, the three demo accounts, cases
-`CYB-2026-102` to `CYB-2026-116`); no row is deleted. The `SANDBOX DATASET` chip starts
+`CYB-2026-102` to `CYB-2026-116`); no row is deleted. Real sessions never see those rows in
+the queue or case detail. The `SANDBOX DATASET` chip starts
 off, turns on when the login switch is set to DEMO or a real API call finds the backend
 unreachable, and turns off again on the first successful API response (`qnetra:backend-live`).
 

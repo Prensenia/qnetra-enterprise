@@ -6,7 +6,7 @@ from neo4j import Driver
 from pydantic import BaseModel, Field
 
 from ..access import assert_case_access
-from ..auth import is_read_only, require_staff, require_writer
+from ..auth import is_read_only, refuse_demo, require_staff, require_writer
 from ..config import NEO4J_PASSWORD, NEO4J_URI, NEO4J_USER, USE_NEO4J
 from ..db import commit_case_event
 from ..graph_store import DILUTION_METHOD, dilution, get_hops, risk
@@ -176,9 +176,11 @@ def calc_dilution(req: DilutionRequest, user=Depends(require_staff)):
     if req.case_id:
         assert_case_access(req.case_id, user)
         # Storing the result mutates the case and audits it, so a read-only role
-        # must not be admitted here even though the route needs only staff.
+        # must not be admitted here even though the route needs only staff, and a
+        # demo session may not store anything at all.
         if is_read_only(str(user.get("role") or "")):
             raise HTTPException(status_code=403, detail="Read-only role cannot write")
+        refuse_demo(user)
     hops_list = [h.model_dump() for h in req.hops]
     try:
         result = dilution(req.initial_taint_ratio, hops_list)

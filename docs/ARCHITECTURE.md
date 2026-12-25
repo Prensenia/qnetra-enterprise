@@ -71,9 +71,12 @@ JWT signing uses PyJWT (`backend/app/auth.py`); `python-jose` was removed on 202
   creation. Ingest accepts a key or a writer token.
 - Demo sign-in (`POST /api/v1/auth/demo-login`) signs in the three mock accounts only,
   while demo mode is on. Demo mode is on when `DEMO_LOGIN_ENABLED=1`, in non-production,
-  or when the `runtime_settings` row `demo_login_enabled` is on; with no row it defaults
-  to on. `GET /api/v1/auth/demo-mode` is public; `PUT` needs an admin and writes an audit
-  row. Real staff/admin accounts use the real login path.
+  or when the `runtime_settings` row `demo_login_enabled` says so; with no row it defaults
+  to on in non-production and off in production. `GET /api/v1/auth/demo-mode` is public;
+  `PUT` needs an admin and writes an audit row. Real staff/admin accounts use the real
+  login path. A demo session is refused on every write route (`refuse_demo` /
+  `require_writer`) and reads `is_demo` case rows only (`assert_case_access`,
+  `page_cases`), so the showcase queue and the live queue never mix.
 - The login throttle and the intake limits (`app/ratelimit.py`) are in-process. They are
   correct only while one API process runs.
 - CORS is an allow-list (`CORS_ORIGINS`), credentials off, because the token travels in the

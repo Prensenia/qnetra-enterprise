@@ -32,6 +32,8 @@ ELEVATED_ROLES = {
 # Mock accounts that demo sign-in may use. Real seeded accounts such as
 # admin@cybernautics.in are deliberately absent, so demo sign-in can never hand
 # out a real staff or admin session; those accounts use the real login path.
+# Every mock account is marked is_demo on its users row, and app.auth refuses
+# demo sessions on every write route.
 DEMO_ACCOUNTS: dict[str, dict[str, str]] = {
     "victim.demo@citizen.in": {"role": "Citizen", "name": "Demo Victim", "agency": "Chandigarh"},
     "demo.officer@demo.qnetra.in": {"role": "Demo Officer", "name": "Demo Officer", "agency": "Cyber Cell Chandigarh"},
@@ -174,7 +176,8 @@ def _ensure_demo_user(email: str) -> dict[str, str]:
 
     The random password means the real login path cannot sign in a mock demo
     account. The seeded victim.demo row keeps its existing password so the
-    development seed and its tests still work.
+    development seed and its tests still work. Every branch sets is_demo so the
+    write guard and the read isolation can trust the row.
     """
     spec = DEMO_ACCOUNTS[email]
     with SessionLocal() as session:
@@ -188,6 +191,7 @@ def _ensure_demo_user(email: str) -> dict[str, str]:
                 badge="DEMO",
                 agency=spec["agency"],
                 email_verified=True,
+                is_demo=True,
             )
             session.add(row)
         else:
@@ -196,6 +200,7 @@ def _ensure_demo_user(email: str) -> dict[str, str]:
             row.badge = "DEMO"
             row.agency = spec["agency"]
             row.email_verified = True
+            row.is_demo = True
             if email != "victim.demo@citizen.in":
                 row.password = hash_password(secrets.token_urlsafe(32))
         session.commit()

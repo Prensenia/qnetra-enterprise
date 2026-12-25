@@ -49,7 +49,7 @@ Set with `fly secrets set NAME=value`. Never in a file that is committed.
 | `GROQ_API_KEY` / `GEMINI_API_KEY` / `OPENAI_API_KEY` | Optional. The citizen helper falls back to the rule-based reply. |
 | `MAX_UPLOAD_MB` | Upload cap, default 25. |
 | `QNETRA_USE_NEO4J` | Leave unset. Graph reads fall back to case data. |
-| `DEMO_LOGIN_ENABLED` | Optional. `1` forces demo mode on. When unset, the runtime switch in `runtime_settings.demo_login_enabled` decides (default on; admin turns it off with `PUT /api/v1/auth/demo-mode` body `{"enabled": false}`). |
+| `DEMO_LOGIN_ENABLED` | Optional. `1` forces demo mode on (the explicit override for a live showcase). Production with no `runtime_settings.demo_login_enabled` row defaults to OFF; an admin turns it on with `PUT /api/v1/auth/demo-mode` body `{"enabled": true}`. Demo sessions read `is_demo` rows only and are refused on every write route. |
 
 Already in `fly.toml` `[env]`: `APP_ENV=production`, `TZ=Asia/Kolkata`,
 `AWS_REGION=ap-south-1`, `EVIDENCE_DIR=/data/evidence`, `TRUSTED_PROXY_CIDRS`.

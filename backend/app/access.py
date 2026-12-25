@@ -12,7 +12,8 @@ chain). Reporting uses the same split.
 
 from fastapi import HTTPException
 
-from .db import get_case
+from .auth import is_demo_account
+from .db import case_is_demo, get_case
 
 SERVICE_ROLE = "service"
 CITIZEN_ROLE = "citizen"
@@ -24,12 +25,19 @@ def assert_case_access(case_id: str, user: dict) -> dict:
     A citizen sees only their own complaint, and only once they have proved they
     own that mailbox. Staff and machine keys are scoped to the unit that holds the
     case. A case with no unit on record stays visible to staff: seeded and legacy
-    rows carry no owner, and hiding them would hide evidence.
+    rows carry no owner, and hiding them would hide evidence. A mock demo session
+    and a real session never see each other's rows, whatever the unit: the demo
+    officer shares the intake unit's agency, so the unit check alone cannot keep
+    the showcase queue out of the live one.
     """
     case = get_case(case_id)
     if not case:
         raise HTTPException(status_code=404, detail="Case not found")
     role = (user.get("role") or "").strip().lower()
+    # Demo isolation runs before every branch: a showcase session reads demo rows
+    # only, and a real session never reads a demo row.
+    if case_is_demo(case_id) != is_demo_account(user):
+        raise HTTPException(status_code=403, detail="Case not available to this session")
     if role == CITIZEN_ROLE:
         email = (user.get("email") or "").strip().lower()
         owner = (case.get("complainant", {}).get("email") or "").strip().lower()

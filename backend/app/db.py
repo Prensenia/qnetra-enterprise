@@ -151,6 +151,7 @@ def get_user(email: str | None) -> dict[str, Any] | None:
             "badge": str(row.badge or ""),
             "agency": str(row.agency or ""),
             "email_verified": bool(row.email_verified),
+            "is_demo": bool(row.is_demo),
         }
 
 
@@ -162,6 +163,16 @@ def get_case(case_id: str) -> dict[str, Any] | None:
     return json.loads(data) if data else None
 
 
+def case_is_demo(case_id: str) -> bool:
+    """The is_demo mark of one case row, without loading the document.
+
+    The mark lives on the row, not in the JSON, so a case detail read can keep
+    the demo queue and the real queue apart.
+    """
+    with SessionLocal() as session:
+        return bool(session.scalar(select(CaseRow.is_demo).where(CaseRow.case_id == case_id)))
+
+
 def list_cases() -> list[dict[str, Any]]:
     """Read every case document from Postgres for a list or summary route."""
     with SessionLocal() as session:
@@ -169,19 +180,23 @@ def list_cases() -> list[dict[str, Any]]:
     return [json.loads(data) for data in rows]
 
 
-def page_cases(role: str, email: str, limit: int, offset: int, require_creator: bool = False) -> tuple[list[dict[str, Any]], int]:
+def page_cases(
+    role: str, email: str, limit: int, offset: int, require_creator: bool = False, demo: bool = False
+) -> tuple[list[dict[str, Any]], int]:
     """Read one page of citizen complaints from Postgres, filtered and ordered in SQL.
 
     The queue grows with the case load, so loading every document and slicing it
     in Python made each request cost the whole table. Postgres returns only the
-    requested page plus the total count for the audit line.
+    requested page plus the total count for the audit line. A demo session gets
+    demo rows only and a real session never gets them, so the showcase queue and
+    the live queue cannot mix.
     """
     # Build the filter with SQLAlchemy expressions and bound parameters, so no
     # SQL text is assembled from variables. A complainant that is missing or JSON
     # null is excluded, exactly as before.
     data = cast(CaseRow.data, JSONB)
     complainant = data["complainant"]
-    filters = [func.coalesce(func.jsonb_typeof(complainant), "null") != "null"]
+    filters = [func.coalesce(func.jsonb_typeof(complainant), "null") != "null", CaseRow.is_demo.is_(bool(demo))]
     if role == "citizen":
         filters.append(func.lower(func.coalesce(complainant["email"].astext, "")) == (email or "").lower())
         # An unverified account lists only complaints it filed while signed in.
@@ -297,9 +312,10 @@ DEMO_LOGIN_SETTING_KEY = "demo_login_enabled"
 def demo_login_enabled() -> bool:
     """Say whether demo sign-in is on: env flag, dev/test, or the DB switch.
 
-    The DB switch defaults to on when no operator has written one, so the login
-    page toggle works on a live deployment without an env change. An operator
-    turns demo mode off with the admin route, which writes this row.
+    With no written switch a production deployment stays OFF: the demo officer
+    shares the intake unit's agency, so an open demo route would read every real
+    complaint. An operator turns it on explicitly — the env flag below or the
+    admin route, which writes this row — for a live showcase.
     """
     if os.getenv("DEMO_LOGIN_ENABLED", "").strip() == "1":
         return True
@@ -308,7 +324,8 @@ def demo_login_enabled() -> bool:
     with SessionLocal() as session:
         row = session.get(RuntimeSettingRow, DEMO_LOGIN_SETTING_KEY)
     if row is None:
-        return True
+        # No operator has written the switch, so production keeps demo mode off.
+        return False
     return str(row.value).strip().lower() in {"1", "true", "yes", "on"}
 
 
@@ -362,6 +379,7 @@ def seed_users() -> None:
                 "Admin User",
                 "BADGE-001",
                 "Cyber Cell Chandigarh",
+                False,
             ),
             (
                 "auditor@cybernautics.in",
@@ -370,6 +388,7 @@ def seed_users() -> None:
                 "Auditor User",
                 "BADGE-002",
                 "FIU-IND Sandbox",
+                False,
             ),
             (
                 "victim.demo@citizen.in",
@@ -378,13 +397,16 @@ def seed_users() -> None:
                 "Demo Victim",
                 "",
                 "Chandigarh",
+                # The seeded demo victim is a mock account: it must carry the
+                # same is_demo mark the migration backfilled on live.
+                True,
             ),
         ]
         # The seeded accounts are created by the operator, so their addresses are
         # treated as proved; a public registration is not.
         session.add_all(
-            UserRow(email=email, password=hashed, role=role, name=name, badge=badge, agency=agency, email_verified=True)
-            for email, hashed, role, name, badge, agency in seed
+            UserRow(email=email, password=hashed, role=role, name=name, badge=badge, agency=agency, email_verified=True, is_demo=is_demo)
+            for email, hashed, role, name, badge, agency, is_demo in seed
         )
         session.commit()
 
