@@ -77,6 +77,17 @@ export default function InvestigatePage() {
   async function loadCase() {
     setStatus('loading')
     setLoadError('')
+    // A new case id reuses this component, so clear the previous case's
+    // selection, risk, intelligence, ledger and seal before loading the new one.
+    setSelected(null)
+    setRisk(null)
+    setAnalytics(null)
+    setAudit([])
+    setEvidence([])
+    setChain(null)
+    setSeal(null)
+    setSealError('')
+    setFilter(null)
     try {
       // A case id is not a wallet address: read the case graph directly instead of
       // asking the wallet endpoint first and treating its empty answer as success.

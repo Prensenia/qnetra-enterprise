@@ -69,6 +69,37 @@ describe('officer investigate page', () => {
     expect(fetchGraphAnalytics).toHaveBeenCalledWith('CYB-1')
   })
 
+  // A failed analytics read says it is unavailable instead of loading forever.
+  it('shows an unavailable message when graph analytics fails', async () => {
+    clearBrowserStorage()
+    routeState.params = { caseId: 'CYB-1' }
+    api.mockResolvedValue({ nodes: [{ id: 'n1', label: 'Wallet One', type: 'wallet' }], edges: [] })
+    fetchGraphAnalytics.mockRejectedValue(new Error('analytics down'))
+    fetchCaseAuditTrail.mockResolvedValue({ entries: [], evidence: [], chain: { verified: true } })
+    fetchWalletRisk.mockResolvedValue(null)
+    renderPage(<InvestigatePage />)
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Investigation: CYB-1' })).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('Graph intelligence is not available for this case.')).toBeTruthy())
+  })
+
+  // Opening a second case clears the first case's intelligence and loads the new one.
+  it('clears the old analytics when the case id changes', async () => {
+    clearBrowserStorage()
+    routeState.params = { caseId: 'CYB-1' }
+    api.mockResolvedValue({ nodes: [{ id: 'n1', label: 'Wallet One', type: 'wallet' }], edges: [] })
+    fetchGraphAnalytics.mockResolvedValueOnce({ node_count: 1, choke_point: { node: 'n1' }, patterns: [{ rule: 'mixer', title: 'Old case pattern', description: 'from first case' }] })
+    fetchGraphAnalytics.mockRejectedValueOnce(new Error('analytics down'))
+    fetchCaseAuditTrail.mockResolvedValue({ entries: [], evidence: [], chain: { verified: true } })
+    fetchWalletRisk.mockResolvedValue(null)
+    const { rerender: swap } = renderPage(<InvestigatePage />)
+    await waitFor(() => expect(screen.getByText(/Old case pattern/)).toBeTruthy())
+    routeState.params = { caseId: 'CYB-2' }
+    swap(<InvestigatePage />)
+    await waitFor(() => expect(screen.getByText('Graph intelligence is not available for this case.')).toBeTruthy())
+    expect(screen.queryByText(/Old case pattern/)).toBeNull()
+    expect(fetchGraphAnalytics).toHaveBeenCalledWith('CYB-2')
+  })
+
   // A server response without sha256 is shown as missing, never as the browser digest.
   it('does not present the browser digest as the server digest', async () => {
     clearBrowserStorage()

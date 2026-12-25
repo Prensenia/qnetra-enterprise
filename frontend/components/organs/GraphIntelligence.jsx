@@ -21,7 +21,9 @@ function pathText(path) {
 
 /** @param {{ analytics?: GraphAnalytics | null }} props */
 export default function GraphIntelligence({ analytics }) {
-  if (!analytics) return <div className="text-xs text-slate-400">Loading graph intelligence…</div>
+  // The page is already in its ready state when this renders, so a missing
+  // object means the analytics request failed; say so instead of loading forever.
+  if (!analytics) return <div className="text-xs text-amber-300">Graph intelligence is not available for this case.</div>
   const clusters = Array.isArray(analytics.clusters) ? analytics.clusters : []
   const centrality = Array.isArray(analytics.centrality) ? analytics.centrality : []
   const patterns = Array.isArray(analytics.patterns) ? analytics.patterns : []
