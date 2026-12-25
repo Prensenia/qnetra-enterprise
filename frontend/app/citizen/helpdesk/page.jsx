@@ -220,9 +220,28 @@ export default function CitizenHelpdesk() {
 
   /** @param {File[]} fs */
   function handleFiles(fs) {
-    const mapped = fs.map(f => ({ name: f.name, size: f.size, type: f.type }))
+    // The complaint accepts at most 5 evidence hashes and each upload is capped
+    // at 25 MB by the server. Refuse the excess here with a clear message instead
+    // of letting the filing fail with a validation error later.
+    const MAX_FILES = 5
+    const MAX_BYTES = 25 * 1024 * 1024
+    const accepted = []
+    const room = Math.max(0, MAX_FILES - fileObjects.length)
+    for (const f of fs) {
+      if (accepted.length >= room) {
+        toast.error(`You can attach up to ${MAX_FILES} files. Extra files were not added.`)
+        break
+      }
+      if (f.size > MAX_BYTES) {
+        toast.error(`${f.name} is larger than 25 MB and was not added.`)
+        continue
+      }
+      accepted.push(f)
+    }
+    if (!accepted.length) return
+    const mapped = accepted.map(f => ({ name: f.name, size: f.size, type: f.type }))
     setFiles(prev => [...prev, ...mapped])
-    setFileObjects(prev => [...prev, ...fs])
+    setFileObjects(prev => [...prev, ...accepted])
   }
 
   /**
@@ -264,14 +283,17 @@ export default function CitizenHelpdesk() {
    * @returns {Promise<{ id?: string, filename: string, sha256: string }[]>}
    */
   async function uploadEvidenceFiles(caseId, uploadToken, files, digests) {
+    // A signed-in citizen owner is authorised by the bearer token, so every
+    // attachment uses that path. The single-use upload token is only for an
+    // anonymous filer: sending it alongside a bearer session burned it on the
+    // first file and refused the second one with 403.
+    const signedIn = Boolean(sessionGet('qnetra_token'))
     // Uploads start together, so two attachments cost one round trip instead of two.
     const results = await Promise.all(files.map(async (file, i) => {
       const fd = new FormData()
       fd.append('file', file)
       fd.append('client_sha256', digests[i].sha256)
-      // The case exists, but this visitor is not signed in: the token issued
-      // with the case id authorises exactly this one complaint's uploads.
-      if (uploadToken) fd.append('upload_token', uploadToken)
+      if (uploadToken && !signedIn) fd.append('upload_token', uploadToken)
       try {
         const stored = await uploadForm(`/api/v1/citizen/cases/${caseId}/evidence`, fd)
         // The API returns server_sha256; keep sha256 only for older responses.
@@ -298,9 +320,11 @@ export default function CitizenHelpdesk() {
 
   async function submit() {
     if (submitting) return
+    // Validate before marking the form busy: a blank field on a restored draft
+    // used to leave the button stuck on "Filing…" with submitting set to true.
+    if (!validate(['complainant_name', 'mobile', 'city', 'narrative', 'victim_bank', 'amount_inr', 'utr'])) return
     setSubmitting(true)
     setSubmitError('')
-    if (!validate(['complainant_name', 'mobile', 'city', 'narrative', 'victim_bank', 'amount_inr', 'utr'])) return
     try {
       // Hash every attachment on the device first: the same digest then travels
       // with the complaint whether it reaches FastAPI or is kept offline.
@@ -456,7 +480,7 @@ export default function CitizenHelpdesk() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-5 min-w-0">
-          <QSahayakBot form={form} setForm={setForm} lang={lang} setLang={setLang} demoMode={isDemo} initialMessages={messages} onMessagesChange={setMessages} />
+          <QSahayakBot form={form} setForm={setForm} lang={lang} setLang={setLang} demoMode={isDemo} initialMessages={messages} onMessagesChange={setMessages} attachedFiles={files} onAttachFiles={handleFiles} />
         </div>
         <div className="lg:col-span-7 min-w-0 self-start bg-slate-800 border border-slate-700 rounded-xl p-4">
           <h2 className="text-lg font-bold text-emerald-400 mb-3">{t(lang,'title')} — {step===1 ? t(lang,'step1') : step===2 ? t(lang,'step2') : t(lang,'step3')}</h2>

@@ -52,9 +52,9 @@ function fallbackReply(msg, form, lang, history = []) {
 }
 
 /**
- * @param {{ form: CitizenForm, setForm: import('react').Dispatch<import('react').SetStateAction<CitizenForm>>, lang: string, setLang: (lang: string) => void, demoMode?: boolean, initialMessages?: ChatMessage[], onMessagesChange?: (messages: ChatMessage[]) => void }} props
+ * @param {{ form: CitizenForm, setForm: import('react').Dispatch<import('react').SetStateAction<CitizenForm>>, lang: string, setLang: (lang: string) => void, demoMode?: boolean, initialMessages?: ChatMessage[], onMessagesChange?: (messages: ChatMessage[]) => void, attachedFiles?: Array<{ name: string, size: number }>, onAttachFiles?: (files: File[]) => void }} props
  */
-export default function QSahayakBot({ form, setForm, lang, setLang, demoMode, initialMessages, onMessagesChange }) {
+export default function QSahayakBot({ form, setForm, lang, setLang, demoMode, initialMessages, onMessagesChange, attachedFiles = [], onAttachFiles }) {
   const [chat, setChat] = useState(/** @type {ChatMessage[]} */ (initialMessages && initialMessages.length ? initialMessages : [{ role: 'assistant', text: 'Namaste! I am Q-Sahayak. Take a deep breath.' }]))
   // Two-way sync with the parent without fighting it: whatever chat we emit is
   // remembered by reference, so the echo coming back is ignored, while an
@@ -68,7 +68,6 @@ export default function QSahayakBot({ form, setForm, lang, setLang, demoMode, in
   const [emotion, setEmotion] = useState('calming')
   const [engineMode, setEngineMode] = useState('on-device')
   const [debugReason, setDebugReason] = useState('')
-  const [files, setFiles] = useState(/** @type {File[]} */ ([]))
   const [a11y, setA11y] = useState(false)
   useEffect(() => {
     setA11y(readA11y())
@@ -208,7 +207,7 @@ export default function QSahayakBot({ form, setForm, lang, setLang, demoMode, in
   /** @param {string} [msgOverride] */
   async function send(msgOverride) {
     const msg = msgOverride || input
-    if (!msg.trim() && files.length === 0) return
+    if (!msg.trim() && attachedFiles.length === 0) return
     setInput('')
     const newChat = [...chat, { role: 'user', text: msg || '(file attached)' }]
     setChat(newChat)
@@ -261,8 +260,12 @@ export default function QSahayakBot({ form, setForm, lang, setLang, demoMode, in
   /** @param {import('react').ChangeEvent<HTMLInputElement>} e */
   function handleFiles(e) {
     const fs = Array.from(e.target.files || [])
-    setFiles(prev => [...prev, ...fs])
-    if (fs.length) toast.success(`${fs.length} file(s) attached`)
+    // The chat paperclip feeds the same attachment list the complaint submits;
+    // it used to keep a private list that was never uploaded anywhere.
+    if (fs.length && onAttachFiles) {
+      onAttachFiles(fs)
+      toast.success(`${fs.length} file(s) attached to this complaint`)
+    }
   }
 
   const ringColor = emotion === 'urgent_action' ? 'ring-amber-500' : emotion === 'guiding' ? 'ring-cyan-500' : 'ring-emerald-500'
@@ -289,13 +292,13 @@ export default function QSahayakBot({ form, setForm, lang, setLang, demoMode, in
           <button onClick={toggleMic} aria-label="Toggle microphone" aria-pressed={listening} className={`px-2 py-1 text-xs border rounded ${listening ? 'bg-red-600 text-white animate-pulse' : 'border-slate-600'}`}>{listening ? <MicOff size={14}/> : <Mic size={14}/>}</button>
           <button onClick={() => setA11y(toggleA11y(a11y))} aria-label="Accessibility Mode: High-Contrast and Large Text" aria-pressed={a11y} className={`px-2 py-1 text-xs border rounded flex items-center gap-1 ${a11y ? 'bg-amber-300 text-black border-amber-200 font-bold' : 'border-slate-600'}`}><Type size={14}/> A+</button>
           <button onClick={() => fileRef.current?.click()} aria-label="Add file" className="px-2 py-1 text-xs border border-slate-600 rounded flex items-center gap-1"><Paperclip size={14}/> {t(lang,'addFile')}</button>
-          <input ref={fileRef} type="file" multiple className="hidden" onChange={handleFiles} />
+          <input ref={fileRef} type="file" multiple aria-label="Attach file to Q-Sahayak" className="hidden" onChange={handleFiles} />
         </div>
       </div>
 
-      {files.length > 0 && (
+      {attachedFiles.length > 0 && (
         <div className="mb-2 flex gap-2 flex-wrap">
-          {files.map((f,i) => <span key={i} className="text-xs px-2 py-1 bg-slate-700 rounded">{f.name} ({Math.round(f.size/1024)}KB)</span>)}
+          {attachedFiles.map((f,i) => <span key={i} className="text-xs px-2 py-1 bg-slate-700 rounded">{f.name} ({Math.round(f.size/1024)}KB)</span>)}
         </div>
       )}
 
