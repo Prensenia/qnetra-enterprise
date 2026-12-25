@@ -43,6 +43,40 @@ describe('citizen case-submitted page', () => {
     expect(screen.getByText('CYB-1')).toBeTruthy()
   })
 
+  // The victim's bank is stored on the complaint's victim node; the receipt
+  // still shows that bank's fraud desk when no top-level bank field exists.
+  it('shows the bank fraud desk from the victim node', async () => {
+    clearBrowserStorage()
+    routeState.params = { caseId: 'CYB-3' }
+    fetchCitizenCase.mockResolvedValue({
+      created_at: '2026-12-01T10:00:00Z',
+      nodes: [{ id: 'VICTIM', type: 'BankAccount', metadata: { bank: 'HDFC Bank' } }],
+      evidence: [],
+    })
+    renderPage(<CaseSubmitted />)
+    await waitFor(() => expect(screen.getByText(/HDFC Bank/)).toBeTruthy())
+    expect(screen.getByText(/1800-1600/)).toBeTruthy()
+  })
+
+  // Every uploaded evidence file appears on the receipt, not only the first.
+  it('lists every evidence file returned by the server', async () => {
+    clearBrowserStorage()
+    routeState.params = { caseId: 'CYB-4' }
+    fetchCitizenCase.mockResolvedValue({
+      created_at: '2026-12-01T10:00:00Z',
+      evidence: [
+        { id: 'ev-1', sha256: '1'.repeat(64), filename: 'statement1.csv' },
+        { id: 'ev-2', sha256: '2'.repeat(64), filename: 'statement2.csv' },
+      ],
+    })
+    renderPage(<CaseSubmitted />)
+    await waitFor(() => expect(screen.getByText('ev-1')).toBeTruthy())
+    expect(screen.getByText('ev-2')).toBeTruthy()
+    expect(screen.getByText('1'.repeat(64))).toBeTruthy()
+    expect(screen.getByText('2'.repeat(64))).toBeTruthy()
+    expect(screen.getByText(/statement2\.csv/)).toBeTruthy()
+  })
+
   // The server evidence row is shown when the tab has no local receipt copy.
   it('shows the server evidence digest when no local receipt is stored', async () => {
     clearBrowserStorage()

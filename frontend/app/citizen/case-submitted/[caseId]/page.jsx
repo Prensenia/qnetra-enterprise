@@ -11,10 +11,10 @@ export default function CaseSubmitted() {
   // Digest of the file the helpdesk uploaded for this case, as the server
   // recorded it. There is no case-metadata hash any more: a receipt that certifies
   // something other than the file is not evidence.
-  const [fileReceipt, setFileReceipt] = useState(/** @type {{ id?: string, sha256: string, filename?: string } | null} */ (null))
+  const [receipts, setReceipts] = useState(/** @type {Array<{ id?: string, sha256: string, filename?: string }>} */ ([]))
   const [ts, setTs] = useState('')
   const [lang, setLang] = useState('en')
-  const [record, setRecord] = useState(/** @type {{ victim_bank?: string, complainant?: { bank?: string }, created_at_ist?: string, created_at?: string, evidence?: Array<{ id?: string, sha256?: string, filename?: string }> } | null} */ (null))
+  const [record, setRecord] = useState(/** @type {{ victim_bank?: string, complainant?: { bank?: string }, created_at_ist?: string, created_at?: string, nodes?: Array<{ type?: string, metadata?: { bank?: string } }>, evidence?: Array<{ id?: string, sha256?: string, filename?: string }> } | null} */ (null))
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -36,15 +36,14 @@ export default function CaseSubmitted() {
         const stamp = rec.created_at_ist || rec.created_at || new Date().toISOString()
         setTs(new Date(stamp).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }))
         try {
-          const saved = JSON.parse(sessionStorage.getItem(`qnetra_receipt_${caseId}`) || 'null')
-          if (saved?.sha256) {
-            if (!cancelled) setFileReceipt(saved)
-          } else if (Array.isArray(rec.evidence) && rec.evidence.length) {
-            // The server holds the evidence row, so a reload or another device
-            // shows the recorded digest instead of claiming no file is attached.
-            const first = rec.evidence[0]
-            if (!cancelled) setFileReceipt({ id: first.id, sha256: first.sha256 || '', filename: first.filename })
-          } else if (!cancelled) setFileReceipt(null)
+          // The server holds every evidence row for this case, so the receipt
+          // lists all of them, not just the first one stored by this tab.
+          if (Array.isArray(rec.evidence) && rec.evidence.length) {
+            if (!cancelled) setReceipts(rec.evidence.map(row => ({ id: row.id, sha256: row.sha256 || '', filename: row.filename })))
+          } else {
+            const saved = JSON.parse(sessionStorage.getItem(`qnetra_receipt_${caseId}`) || 'null')
+            if (!cancelled) setReceipts(saved?.sha256 ? [saved] : [])
+          }
         } catch {}
       })
       .catch(err => { if (!cancelled) setError(String(err instanceof Error ? err.message : err).slice(0, 140)) })
@@ -53,11 +52,16 @@ export default function CaseSubmitted() {
   }, [caseId])
 
   // The freeze card belongs on the receipt, not only on the form behind it:
-  // the victim carries this screen to the bank.
-  const bankInfo = lookupBank(record?.victim_bank || record?.complainant?.bank)
+  // the victim carries this screen to the bank. The complaint stores the bank
+  // on its victim node, so read that when the top-level field is absent.
+  const victimNode = (record?.nodes || []).find(n => /bank/i.test(String(n.type || '')))
+  const bankInfo = lookupBank(record?.victim_bank || record?.complainant?.bank || victimNode?.metadata?.bank)
 
   function downloadReceipt() {
-    const text = `Q-Netra Victim Acknowledgement Receipt\nCase ID: ${caseId}\nEvidence ID: ${fileReceipt?.id || 'not recorded'}\nUploaded file SHA-256: ${fileReceipt?.sha256 || 'no file attached'}\nIST Timestamp: ${ts}\n${bankInfo ? `Bank Fraud Desk: ${bankInfo.name} ${bankInfo.numbers.join(' / ')}\n` : ''}National Helpline: 1930\nStatutory Reference: Section 94 BNSS 2023\n`
+    const evidenceLines = receipts.length
+      ? receipts.map(r => `Evidence ID: ${r.id || 'not recorded'}\nUploaded file SHA-256: ${r.sha256 || 'not recorded'}${r.filename ? `\nAttached file: ${r.filename}` : ''}`).join('\n')
+      : 'Uploaded file SHA-256: no file attached'
+    const text = `Q-Netra Victim Acknowledgement Receipt\nCase ID: ${caseId}\n${evidenceLines}\nIST Timestamp: ${ts}\n${bankInfo ? `Bank Fraud Desk: ${bankInfo.name} ${bankInfo.numbers.join(' / ')}\n` : ''}National Helpline: 1930\nStatutory Reference: Section 94 BNSS 2023\n`
     const blob = new Blob([text], { type: 'text/plain' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
@@ -77,11 +81,16 @@ export default function CaseSubmitted() {
       )}
       <div className="bg-slate-800 border border-slate-700 rounded p-4">
         <div className="text-sm">{t(lang, 'ackId')}: <span className="font-mono text-emerald-300">{caseId}</span></div>
-        <div className="text-sm mt-1">Uploaded file SHA-256: {fileReceipt
-          ? <span className="font-mono text-emerald-300 break-all">{fileReceipt.sha256}</span>
-          : <span className="text-amber-300">no file attached</span>}</div>
-        {fileReceipt?.id && <div className="text-sm mt-1">Evidence ID: <span className="font-mono break-all">{fileReceipt.id}</span></div>}
-        {fileReceipt?.filename && <div className="text-sm mt-1">Attached file: <span className="font-mono break-all">{fileReceipt.filename}</span></div>}
+        {receipts.length === 0 && (
+          <div className="text-sm mt-1">Uploaded file SHA-256: <span className="text-amber-300">no file attached</span></div>
+        )}
+        {receipts.map((fileReceipt, index) => (
+          <div key={fileReceipt.id || index} className="mt-2 pt-2 border-t border-slate-700 space-y-1">
+            <div className="text-sm">Uploaded file SHA-256: <span className="font-mono text-emerald-300 break-all">{fileReceipt.sha256}</span></div>
+            {fileReceipt.id && <div className="text-sm">Evidence ID: <span className="font-mono break-all">{fileReceipt.id}</span></div>}
+            {fileReceipt.filename && <div className="text-sm">Attached file: <span className="font-mono break-all">{fileReceipt.filename}</span></div>}
+          </div>
+        ))}
         <div className="text-sm mt-1">{t(lang, 'istTs')}: {ts || '—'}</div>
         <div className="text-sm mt-1">{t(lang, 'unit')}: {t(lang, 'unitName')}</div>
       </div>
