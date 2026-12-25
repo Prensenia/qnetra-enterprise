@@ -50,10 +50,12 @@ def assert_case_access(case_id: str, user: dict, write: bool = False) -> dict:
         # An unverified address is a claim, not an identity: anyone could register
         # a complainant's mailbox and read the complaint that names it. A case the
         # account filed itself records its creator, so the owner can read it.
+        # There is no email-verification flow, so the refusal must not send the
+        # victim chasing one: the receipt token from filing is the way back in.
         if not user.get("email_verified") and (case.get("created_by_email") or "").strip().lower() != email:
             raise HTTPException(
                 status_code=403,
-                detail="Verify this email address, or open the case with its receipt token",
+                detail="Open this case with the receipt token issued when it was filed; this account has no verified email",
             )
         return case
     owner_agency = (case.get("owner_agency") or "").strip()

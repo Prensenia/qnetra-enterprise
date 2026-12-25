@@ -183,7 +183,12 @@ def test_other_unverified_citizen_gets_403_on_case_and_evidence(client):
 
 
 def test_anonymous_filed_case_still_needs_receipt_token(client):
-    """A case filed with no bearer token has no creator and needs its token."""
+    """A case filed with no bearer token has no creator and needs its token.
+
+    Round 7: the victim who then registers the same address stays locked out
+    (there is no verification flow), so the 403 must point only at the receipt
+    token and not at an email verification that does not exist.
+    """
     email = f"anonymous.{uuid.uuid4().hex[:8]}@qnetra.test"
     token = _register(client, email)
     created = _file_case(client, email)
@@ -192,6 +197,8 @@ def test_anonymous_filed_case_still_needs_receipt_token(client):
     headers = {"Authorization": f"Bearer {token}"}
     detail = client.get(f"/api/v1/citizen/cases/{case_id}", headers=headers)
     assert detail.status_code == 403, detail.text
+    assert "receipt token" in detail.json()["detail"]
+    assert "Verify this email" not in detail.json()["detail"]
     download = client.get(f"/api/v1/cases/{case_id}/evidence/{receipt['id']}/download", headers=headers)
     assert download.status_code == 403, download.text
     listed = client.get("/api/v1/citizen/cases", headers=headers)
