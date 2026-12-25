@@ -701,3 +701,62 @@ Open items that need the Render/Vercel dashboard or a live walkthrough:
   9.9/10, 0 blockers, 0 majors, 4 minors; verdict FIX FIRST.
 - Open items: Render/Vercel deploy of this wave is not run; `pillow`
   CVE-2026-137940 has no fixed release yet (13.1.0 is named upstream).
+
+## 20. Overseer minors disposition, pillow recheck and pinned-set proof, 2026-12-25
+
+- The 4 open minors from `oversee-20261225-2201.md` are dispositioned; none is
+  a product defect and no code changed:
+  - `backend/alembic/versions/0016_evidence_blobs.py:22` and
+    `backend/app/models.py:157` ("foreign key with no visible index") are false
+    positives. `evidence_id` is the primary key of `evidence_blobs`, and live
+    Postgres proves the index: `pg_indexes` returns `evidence_blobs_pkey
+    CREATE UNIQUE INDEX ... USING btree (evidence_id)`. The only read path is
+    `session.get(EvidenceBlob, evidence_id)` (`backend/app/db.py:83`), a
+    primary-key lookup, so the unindexed-join scan the heuristic fears cannot
+    happen.
+  - `backend/app/fonts/NotoSans-Bold.ttf` (575,740 B) and
+    `NotoSans-Regular.ttf` (569,208 B) are required assets:
+    `backend/app/routers/reporting.py:41-42` embeds both faces in every
+    Section 63(4) PDF so the rupee sign and Latin text render. Subsetting to
+    shrink the clone risks a missing glyph on arbitrary case text — a silent
+    wrong court document, worse than a failed export. Not changed.
+- `pillow` recheck: 13.1.0, the version upstream names as the CVE-2026-137940
+  fix, is still not on PyPI (latest 13.0.0; the 13.1.0 endpoint 404s). The
+  accepted risk stays; `pip-audit` still reports only this one row.
+- Environment defect found and fixed: the venv predated the `989edbb` pin bump,
+  so the wave-4 "283 passed" ran on reportlab 4.2.2, pydantic 2.9.2,
+  sqlalchemy 2.0.32, httpx 0.27.2, uvicorn 0.30.6, alembic 1.13.2,
+  pandas 2.2.2, neo4j 5.24.0, psycopg2-binary 2.9.9, pytest 9.0.3 and
+  python-dotenv 1.2.2, not the pinned set. `pip install -r
+  backend/requirements.txt` synced the venv, every check below ran on the pins,
+  and a clean venv built from `backend/requirements.txt` installs and imports
+  `app.main` (IMPORT_OK). Production was never exposed: the Dockerfile has
+  always installed from `requirements.txt`.
+- Checks on code HEAD `3419f83` with the pinned set: ruff check/format clean
+  (96 files); pyright basic + strict 0 errors; pytest fresh DB
+  `qnetra_wave5_v1`: 283 passed, 1 skipped; frontend `tsc --noEmit` clean,
+  `next lint` 0 errors (2 pre-existing hook warnings), vitest 118 passed
+  (25 files), `next build` passed; pip-audit only `pillow 13.0.0
+  CVE-2026-137940` (no fix listed).
+- Overseer invocation note: `oversee-20261225-2237.md` records the failure mode
+  of a plain run — it inherits `.env` and hits the dev DB `qnetra_dev`, whose
+  admin password is the operator's, not the fixture `Admin@123`
+  (`tests/conftest.py:10` sets `SEED_ADMIN_PASSWORD` only for pytest), so
+  fixture logins get 401 and the login limiter returns 429. With the
+  documented fresh-DB invocation the report `oversee-20261225-2242.md` is all
+  3 checks PASS, 9.9/10, 0 blockers, 0 majors, the same 4 dispositioned
+  minors, verdict FIX FIRST.
+- Neo4j optional path re-verified on the pinned driver 5.28.8 with a throwaway
+  `neo4j:5.15-community` container: seed OK, `/health`
+  `graph={enabled:true,status:ok}`, `hops source=neo4j` (4 nodes, 3 edges);
+  after stopping the container `/health` `graph={enabled:true,
+  status:unreachable}` and hops fell back to `source=stored_exhibits`
+  (3 nodes, 2 edges). Raw output `.vibebreaker/raw/FINAL8-neo4j-live.txt`.
+- VibeBreaker FULL addendum 10 in `.vibebreaker/FINAL_REPORT.md`: `SURVIVED*`,
+  0 confirmed findings on the changed surface (passes 04, 14, 15, 19, 20;
+  DIFF — no product code change); raw outputs `.vibebreaker/raw/FINAL8-*`.
+  Its one actionable UNVERIFIED (Neo4j on driver 5.28.8) is closed by the live
+  run above.
+- Open items: Render/Vercel deploy of this wave is not run; `pillow`
+  CVE-2026-137940 has no fixed release yet (13.1.0 is named upstream; PyPI
+  rechecked 2026-12-25).
