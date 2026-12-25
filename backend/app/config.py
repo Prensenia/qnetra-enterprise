@@ -37,7 +37,11 @@ def usdt_inr_rate() -> float | None:
 # Neo4j is optional. When it is off (the deployed pilot) no request may wait on a
 # driver connection attempt.
 USE_NEO4J = os.getenv("QNETRA_USE_NEO4J", "").strip().lower() in {"1", "true", "yes"}
-HOSTING_LOCATION = os.getenv("HOSTING_LOCATION", "India")
+# The operator must state where the data is stored. There is no default: the
+# Section 63 certificate prints this value, and a silent "India" would be a
+# false attestation when the database lives elsewhere (today it is Neon,
+# Singapore). Unset, the certificate makes no hosting-region claim at all.
+HOSTING_LOCATION = os.getenv("HOSTING_LOCATION", "").strip()
 # Every complaint is filed to a desk at intake. An unowned complaint would be
 # readable by every unit, so the pilot's intake desk is the default owner.
 DEFAULT_INTAKE_UNIT = os.getenv("DEFAULT_INTAKE_UNIT", "Cyber Cell Chandigarh").strip()

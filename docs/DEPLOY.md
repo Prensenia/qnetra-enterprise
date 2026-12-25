@@ -4,7 +4,11 @@ Nothing here has been run. This is the checklist for the first deploy. Do not ru
 `fly deploy` or a Vercel production deploy until Pranshu says yes.
 
 Target: API on Fly.io in Mumbai (`bom`), Postgres in the same region, frontend on
-Vercel.
+Vercel. This is the optional future path; it has not been run. The current live
+path is Render (API) + Vercel with the database on Neon, AWS Singapore — see
+`docs/DEPLOY_READINESS.md`. Whatever the platform, the Section 63 certificate
+prints the region from `HOSTING_LOCATION` only, so set it to wherever the data
+actually lives and never assume India.
 
 ## 0. What must be true first
 
@@ -37,6 +41,7 @@ Set with `fly secrets set NAME=value`. Never in a file that is committed.
 | name | what it is for |
 |---|---|
 | `DATABASE_URL` | Postgres connection string. `fly postgres attach` sets it. |
+| `HOSTING_LOCATION` | The storage region printed on the Section 63(4) certificate. Required for any regional claim: unset, the certificate states that no hosting-region claim is made. Set it to the real region (today: Neon Postgres, AWS Singapore). |
 | `JWT_SECRET_KEY` | Signs session tokens. Production refuses to boot without a unique value. |
 | `AUDIT_HMAC_KEY` | Signs the audit chain HMAC. Production refuses to boot without it. |
 | `CREDENTIAL_ENCRYPTION_KEY` | Encrypts provider keys stored in Postgres (BYOK). Production refuses to boot without it. |

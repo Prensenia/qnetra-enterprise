@@ -312,7 +312,13 @@ def sec63_pdf(req: Sec63Request, request: Request, user=Depends(require_writer))
     line("1. The electronic record annexed hereto was produced by Q-Netra during the regular course of the", gap=12, size=8.5)
     line("   investigation of the above case, from systems operating in the ordinary course of activity.", gap=12, size=8.5)
     line("2. The computer / server resources used were operating properly at the material time; the", gap=12, size=8.5)
-    line(f"   application is hosted within the territory of India ({HOSTING_LOCATION}).", gap=12, size=8.5)
+    if HOSTING_LOCATION:
+        # The region is the operator's configured value, not a default: a
+        # certificate that guesses a territory is a false attestation.
+        line(f"   application and its stored data are hosted in: {HOSTING_LOCATION}.", gap=12, size=8.5)
+    else:
+        line("   storage region is not configured (HOSTING_LOCATION unset); this certificate makes", gap=12, size=8.5)
+        line("   no claim about where the data is hosted.", gap=12, size=8.5)
     line("3. Each evidence object listed in Annexure I was re-hashed from the stored object during this", gap=12, size=8.5)
     line("   export and matched the digest recorded at capture. A mismatch stops the export.", gap=12, size=8.5)
     line("4. The duplicate electronic record is a true copy of the original, admissible under Sec 63 BSA 2023.", gap=12, size=8.5)

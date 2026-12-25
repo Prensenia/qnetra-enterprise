@@ -7,8 +7,8 @@ Current live path: **Render** (backend) + **Vercel** (frontend). The older Fly.i
 | Part | URL | State |
 |---|---|---|
 | Backend API | `https://qnetra-api.onrender.com` | Live build includes Wave A-E (checked 2026-12-16). Health returns 200. Postgres connected. Database name: `qnetra_dev`. |
-| Frontend | `https://qnetra-enterprise.vercel.app` | Vercel production deployment Ready (checked 2026-12-16). Built with `NEXT_PUBLIC_API_URL=https://qnetra-api.onrender.com`. Demo logins return 200. |
-| Database | Render Postgres (free plan) | Connected. **The free database expires on 14 Jan 2027.** Migrate to Neon before that date. |
+| Frontend | `https://qnetra-enterprise.vercel.app` | Vercel production deployment Ready (checked 2026-12-16). Built with `NEXT_PUBLIC_API_URL=https://qnetra-api.onrender.com`. Demo sign-in returns 200 only while demo mode is enabled; production defaults to off since round 7. |
+| Database | Neon Postgres (project `qnetra`, AWS Singapore region) | Connected. Replaced the expiring Render free Postgres (checked with the 2026-12-25 audit wave). The Neon free plan holds 0.5 GB in total, so keep uploads small. |
 
 Fly.io (`qnetra-api-bom.fly.dev`) is an older optional path. Do not use it for the live demo.
 
@@ -30,7 +30,8 @@ Set these on Render (or in `.env` for local work). Never commit values.
 | `AUDIT_HMAC_KEY` | Keyed HMAC for the audit chain. Rows written with the key verify as keyed; older rows are checked by link and digest only. |
 | `CREDENTIAL_ENCRYPTION_KEY` | Fernet key that encrypts stored BYOK model and chain provider keys. Without it, saving a key fails with 503. |
 | `CORS_ORIGINS` | Comma-separated allowed frontend origins. Must include `https://qnetra-enterprise.vercel.app`. |
-| `APP_ENV` | Environment name, for example `production`. |
+| `APP_ENV` | Environment name, for example `production`. Demo sign-in is on in non-production; production with no `runtime_settings` row defaults to off since round 7. |
+| `HOSTING_LOCATION` | The storage region printed on the Section 63(4) certificate. No default exists: unset, the certificate makes no hosting-region claim. The live database is Neon Postgres in AWS Singapore, so set it to that (or wherever the data actually lives) before relying on the certificate. |
 | `EVIDENCE_DIR` | Directory for stored evidence blobs. On the free Render plan this is not persistent. |
 | `EVIDENCE_STORAGE` | Set to `db` to also store each evidence blob in Postgres table `evidence_blobs` (migration `0016_evidence_blobs`). Default `disk` for local dev and tests. Requires Neon/Render DB space: the Neon free plan has 0.5 GB in total. |
 | `LLM_ENABLED` | Keep `false` (the default). Model calls are off. No local model. |
@@ -84,11 +85,11 @@ These variables are set on the live Render backend: `APP_ENV`, `AUDIT_HMAC_KEY`,
 
 - `frontend`: `npm run typecheck`, `npm run lint`, `npm run build` all exit 0.
 - `backend`: full pytest passes (count in the final report), ruff, and type checks pass in Overseer.
-- Live backend health: 200. Demo logins: 200. Production frontend: rebuilt with the Render API URL.
+- Live backend health: 200. Demo logins: 200 while demo mode was enabled (production default is off since round 7). Production frontend: rebuilt with the Render API URL.
 
 ## Open blockers and follow-ups
 
-1. **Render free Postgres expires on 14 Jan 2027.** Migration to Neon is planned before that date.
+1. **Live database is Neon Postgres (AWS Singapore).** The Render free Postgres was replaced before its 14 Jan 2027 expiry; data is therefore not India-localised today. Keep the Neon free 0.5 GB limit in mind. Do not enter real complainant data on the free deployment.
 2. **Evidence volume is not persistent on the free plan.** Evidence files can vanish on restart or redeploy. Set `EVIDENCE_STORAGE=db` on Render so uploads keep a Postgres copy in `evidence_blobs`; without it, a disk-only row still returns 409 after a redeploy. Keep an eye on the Neon free 0.5 GB limit. Do not use the free deployment as a system of record.
 3. **Demo data only.** Do not enter real complainant data or real evidence.
 4. **Render auto-deploy is off.** After each push to `main`, run a manual deploy in Render. The live backend does not update on its own.

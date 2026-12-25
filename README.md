@@ -2,7 +2,7 @@
 
 **Assistive Cyber-Fraud Triage & Fiat-to-Crypto Forensics for India**
 
-`VBYLD 2027 · Assistive Technology Track` · `BSA 2023 Sec 63(4)` · `RBI Localisation ap-south-1 / bom1`
+`VBYLD 2027 · Assistive Technology Track` · `BSA 2023 Sec 63(4)` · `Live: Render API + Vercel, DB on Neon (Singapore)`
 
 | | |
 |---|---|
@@ -63,7 +63,7 @@ Swap the synthetic half for a live deployment with `docker compose up`: the same
 └───────────────────────────────┬──────────────────────────────────────────────┘
                                 │  CSV / webhook / case intake (no citizen text)
                                 ▼
-┌──────────────────────────── FastAPI  ·  ap-south-1 ──────────────────────────┐
+┌──────────────────── FastAPI · live on Render, DB on Neon (Singapore) ────────┐
 │  auth (JWT RBAC)  ·  ingestion  ·  reporting  ·  vasp_intel                   │
 │  PostgreSQL (cases, audit_logs)          Neo4j (wallet graph, Cypher rules)   │
 └───────────────────────────────┬──────────────────────────────────────────────┘
@@ -101,7 +101,7 @@ Measured on 2026-12-24 on a fresh local audit database (warm server, Windows lap
 | **Section 94 BNSS 2023** — production of records and request for immediate lien through CFCFRMS | `frontend/components/organs/AssistiveCoPilot.jsx` |
 | **Section 107 BNSS 2023** — application to the Magistrate for attachment, forfeiture or restoration, proportional freeze only | Freeze notice and dossier annexure |
 | **I4C CFCFRMS / 1930** — golden-hour reporting and NCRP acknowledgement | `frontend/components/GoldenHourBanner.jsx`, `frontend/app/citizen/helpdesk/page.jsx` |
-| **RBI data localisation (DPSS.CO.OD.No 2785)** — Mumbai-only hosting | `vercel.json` (`bom1`), `docker-compose.yml` (`ap-south-1`) |
+| **Data location** — not India-localised today: the live database is Neon Postgres (AWS Singapore), API on Render, frontend on Vercel | `docs/DEPLOY_READINESS.md`; the Section 63(4) certificate prints only the operator-set `HOSTING_LOCATION` and makes no region claim when it is unset (`backend/app/config.py`, `backend/app/routers/reporting.py`) |
 | **FIU-IND PMLA** — VASP reporting status and nodal desks | `backend/app/vasp_intel.py`, `frontend/app/officer/vasp-directory/page.jsx` |
 
 ---
