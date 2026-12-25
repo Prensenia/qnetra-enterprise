@@ -12,7 +12,7 @@ router = APIRouter(prefix="/api/v1", tags=["analyze"])
 @router.post("/analyze/{case_id}")
 def analyze(case_id: str, user=Depends(require_writer)):
     """Return the explainable case analysis computed from this case's own graph."""
-    case = assert_case_access(case_id, user)
+    case = assert_case_access(case_id, user, write=True)
     result = analyze_case(case)
     reasons = [RiskReason(rule=item["rule"], description=item["description"], score=int(item["score"])) for item in result["risk_reasons"]]
     add_audit(case_id, user["email"], user["role"], "ANALYZE", f"Risk {result['risk_score']} {result['risk_tier']}")

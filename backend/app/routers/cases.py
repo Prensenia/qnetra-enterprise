@@ -250,7 +250,7 @@ def correlations(case_id: str, user=Depends(get_current_user)):
 
 @router.post("/cases/{case_id}/generate-notice")
 def generate_notice(case_id: str, request: Request, payload: dict | None = None, user=Depends(require_writer)):
-    case = _assert_case_access(case_id, user)
+    case = _assert_case_access(case_id, user, write=True)
     target = str((payload or {}).get("target", "VASP"))[:200]
     content = (
         f"NOTICE u/s 94 BNSS 2023 read with Section 168 BNSS 2023\n"

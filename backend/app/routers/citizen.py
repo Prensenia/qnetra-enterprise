@@ -649,7 +649,7 @@ async def upload_evidence(
         # case; every other caller goes through the same scope rule as the rest.
         # A demo token is refused here too: evidence upload is a write.
         refuse_demo(user)
-        assert_case_access(case_id, user)
+        assert_case_access(case_id, user, write=True)
     if not ratelimit.allow("evidence", case_id, ratelimit.EVIDENCE_UPLOADS_PER_HOUR):
         # A case is a file, not a drop box: a leaked token must not be able to
         # push unlimited uploads through the parser.

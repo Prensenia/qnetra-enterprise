@@ -272,7 +272,7 @@ async def ingest_batch(
     file_hash = hashlib.sha256(content).hexdigest()
     if client_sha256 != file_hash:
         raise HTTPException(status_code=400, detail="TAMPER_DETECTED")
-    _assert_case_access(case_id, user)
+    _assert_case_access(case_id, user, write=True)
     filename = file.filename or "ingest.csv"
     is_xlsx = filename.lower().endswith(".xlsx")
     # The type comes from the bytes; this route accepts only CSV/XLSX text.
@@ -443,7 +443,7 @@ async def ingest_webhook(payload: dict, request: Request, user=Depends(machine_o
     case_id = str(payload.get("case_id") or "")
     if not case_id:
         raise HTTPException(status_code=400, detail="case_id is required")
-    _assert_case_access(case_id, user)
+    _assert_case_access(case_id, user, write=True)
 
     src = str(payload.get("source_id", "WEBHOOK_SRC"))[:MAX_ID_LEN]
     tgt = str(payload.get("target_id", "WEBHOOK_TGT"))[:MAX_ID_LEN]

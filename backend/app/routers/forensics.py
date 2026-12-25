@@ -174,7 +174,7 @@ class DilutionRequest(BaseModel):
 def calc_dilution(req: DilutionRequest, user=Depends(require_staff)):
     """Compute proportional dilution and record it with its inputs and author."""
     if req.case_id:
-        assert_case_access(req.case_id, user)
+        assert_case_access(req.case_id, user, write=True)
         # Storing the result mutates the case and audits it, so a read-only role
         # must not be admitted here even though the route needs only staff, and a
         # demo session may not store anything at all.
@@ -220,7 +220,7 @@ class KnownGoodRequest(BaseModel):
 @router.post("/api/v1/cases/{case_id}/known-good")
 def mark_known_good(case_id: str, req: KnownGoodRequest, user=Depends(require_writer)):
     """Record a reasoned benign-entity exclusion on the case and audit it."""
-    assert_case_access(case_id, user)
+    assert_case_access(case_id, user, write=True)
     reason = req.reason.strip()
     if not reason:
         raise HTTPException(status_code=422, detail="A reason is required to clear an entity")

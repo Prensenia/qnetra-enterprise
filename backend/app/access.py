@@ -17,14 +17,18 @@ from .db import case_is_demo, get_case
 
 SERVICE_ROLE = "service"
 CITIZEN_ROLE = "citizen"
+# Read-only oversight roles sit outside the unit that works a case; reading
+# across units is their value. Every write keeps the unit check (write=True).
+OVERSIGHT_ROLES = {"auditor", "compliance auditor"}
 
 
-def assert_case_access(case_id: str, user: dict) -> dict:
+def assert_case_access(case_id: str, user: dict, write: bool = False) -> dict:
     """Return the case only if this caller may see it, else 404 or 403.
 
     A citizen sees only their own complaint, and only once they have proved they
-    own that mailbox. Staff and machine keys are scoped to the unit that holds the
-    case. A case with no unit on record stays visible to staff: seeded and legacy
+    own that mailbox. Staff and machine keys are scoped to the unit that holds
+    the case, except a read-only oversight role on a read. A case with no unit
+    on record stays visible to staff: seeded and legacy
     rows carry no owner, and hiding them would hide evidence. A mock demo session
     and a real session never see each other's rows, whatever the unit: the demo
     officer shares the intake unit's agency, so the unit check alone cannot keep
@@ -55,7 +59,10 @@ def assert_case_access(case_id: str, user: dict) -> dict:
     owner_agency = (case.get("owner_agency") or "").strip()
     agency = (user.get("agency") or "").strip()
     # A machine key carries the unit that issued it, so the same scope applies.
-    if owner_agency and agency != owner_agency:
+    # Oversight roles are exempt on a read only: intake assigns a case to the
+    # working unit, and an auditor from another agency must still be able to
+    # oversee it. The write flag keeps the check for every mutating route.
+    if owner_agency and agency != owner_agency and not (not write and role in OVERSIGHT_ROLES):
         raise HTTPException(status_code=403, detail="Case belongs to another unit")
     return case
 

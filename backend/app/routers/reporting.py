@@ -228,7 +228,7 @@ def sec63_pdf(req: Sec63Request, request: Request, user=Depends(require_writer))
     (P17-F02): unknown case is 404, out-of-scope is 403, missing evidence or a
     hash that the stored bytes do not reproduce is 409.
     """
-    case = assert_case_access(req.case_id, user)
+    case = assert_case_access(req.case_id, user, write=True)
     ledger = load_audit_rows()
     verified, first_bad, legacy_rows = verify_chain(ledger, AUDIT_HMAC_KEY)
     if not verified:
