@@ -153,7 +153,7 @@ Every officer and citizen screen has a **Voice guide → Explain this screen** b
 | Compliance Auditor | `auditor@cybernautics.in` | `Auditor@123` |
 | Demo Citizen | `victim.demo@citizen.in` | `Citizen@123` |
 
-On the hosted prototype the LIVE/DEMO switch shows the demo buttons when the server allows demo sign-in. A demo sign-in is a real server session from the API demo route with the three mock accounts; every screen then reads the same API and the seeded pilot data. If the API is unreachable, sign-in shows an error and no session is created.
+On the hosted prototype the LIVE/DEMO switch shows the demo buttons when the server allows demo sign-in. A demo sign-in is a real server session from the API demo route with the three mock accounts; every screen then reads the same API, but the demo session sees only demo-marked rows and is refused (403) on every write, including filing a complaint. Production keeps demo sign-in off unless an operator switches it on. If the API is unreachable, sign-in shows an error and no session is created.
 
 **1-click demo:** open `/officer/investigate/CP-CYBER-2026-001` and press **"Load Sample SBI Fraud CSV (Demo)"** — the sample runs through the real ingest path (Web Crypto SHA-256 → header detection → IST normalisation → graph).
 

@@ -760,3 +760,127 @@ Open items that need the Render/Vercel dashboard or a live walkthrough:
 - Open items: Render/Vercel deploy of this wave is not run; `pillow`
   CVE-2026-137940 has no fixed release yet (13.1.0 is named upstream; PyPI
   rechecked 2026-12-25).
+
+## 21. Fix wave 6 — round-7 adversarial audit, 2026-12-26
+
+A fresh adversarial audit confirmed five issues; each has one fix commit and
+runtime tests (no source greps). Branch `overhaul`, commits after `0804d66`:
+
+- `19b7907` demo isolation (CRITICAL). Production `POST /api/v1/auth/demo-login`
+  defaulted on and no route read `is_demo`, so the demo officer (agency "Cyber
+  Cell Chandigarh", the intake unit) read every real case with complainant PII.
+  `demo_login_enabled` now returns false in production when no
+  `runtime_settings` row exists; an explicit row or `DEMO_LOGIN_ENABLED=1`
+  still switches it on for the Jan 10-12 showcase. Demo sessions page and read
+  `is_demo` rows only (`page_cases` demo filter, `assert_case_access` via the
+  new `case_is_demo`), real sessions never see demo rows, and every write path
+  refuses demo accounts through shared guards (`require_writer`,
+  `refuse_demo`, `_filed_by`) — mock account rows are marked `is_demo` at seed
+  and repair. `test_demo_isolation.py` (5 runtime tests on a live client):
+  production default refuses sign-in; a minted demo token gets 403 on read and
+  write of a real case; with the switch on, the demo case reads 200 and every
+  write (notice, ingest, export, filing, upload, dilution) is 403; a real
+  officer never sees the demo row; the env override forces the demo on.
+- `27dbf3e` auditor oversight reads (HIGH). `assert_case_access` applied the
+  unit check to read-only roles, so the FIU-IND auditor could not read any
+  intake case. Oversight roles (auditor, compliance auditor) are exempt on
+  reads; every mutating call site now passes `write=True`
+  (citizen upload, generate-notice, sec63 export, analyze, ingest batch and
+  webhook, dilution, known-good) so the unit check stays for all roles there.
+  `test_oversight_access.py`: auditor reads an intake case 200 (detail, audit
+  trail, queue); its writes stay 403; a foreign writer stays 403 on read and
+  write.
+- `33cfc4f` Section 63 hosting region (HIGH). The certificate printed "hosted
+  within the territory of India" from an env default while the live database is
+  Neon Postgres (AWS Singapore). `HOSTING_LOCATION` has no default: set, the
+  certificate prints the operator's region as configured; unset, it prints
+  "no claim about where the data is hosted". README header, architecture
+  diagram and the localisation row now state the live shape (Render API,
+  Vercel frontend, Neon Singapore database); `DEPLOY.md` and
+  `DEPLOY_READINESS.md` gained the `HOSTING_LOCATION` row and the Neon
+  Singapore database reality. No database was moved.
+  `test_sec63_hosting_region.py`: unset region → no "India" anywhere on the
+  certificate; a set region is printed verbatim.
+- `19057c3` anonymous-victim lockout message (MEDIUM). Registration never
+  verifies an email and no verification flow exists, so the 403 "Verify this
+  email address" sent the victim chasing a step the product cannot offer. The
+  refusal now points only at the receipt token issued at filing; asserted in
+  `test_citizen_creator_access.py`.
+- `39d450f` /health RPC truth (MEDIUM). `/health` hardcoded
+  `rpc_adapter: "fallback_simulator"` although the adapters are real HTTP
+  calls. The route resolves the configured key per provider
+  (`resolve_chain_key`, no key value ever reported) and answers with the
+  adapter that would serve each chain; `/health/details` carries the per-chain
+  state. The frontend RPC pill is green only when a real source is named.
+  Dead `ALCHEMY_RPC_URL` removed from config, `.env.example` and `DEPLOY.md`;
+  the new dummy test key is allowlisted in `.gitleaks.toml` exactly like the
+  existing chain-key dummy. `test_health_rpc_adapters.py` (3 tests).
+- Docs kept true in the same changes: `SPEC.md`/`ARCHITECTURE.md` demo-mode
+  sentences, `.env.example` and `DEPLOY.md` demo rows; README demo paragraph
+  corrected below.
+
+VibeBreaker Addendum 11 (DIFF re-audit over the five commits) first returned
+**FIX BEFORE SHIP** with three confirmed defects in the new code itself; each
+got one fix commit and a runtime test, and the Pass-20 re-verification
+postscript closes all three:
+
+- `7502d62` (P03-F01, CONFIRMED HIGH) — `/api/v1/dashboard/summary` and
+  `/dashboard/access-report` read unfiltered `list_cases`, so a demo session
+  listed real case ids, titles and officer emails, and a real officer's totals
+  counted demo rows. `list_cases(demo=...)` filters on the row mark; the
+  summary scopes every aggregate and the queue to the caller's mark; the
+  access report keeps rows whose demo membership equals the caller's mark, so
+  a demo session also loses the global `*` ledger rows naming real officers.
+  Test: `test_dashboard_summary_and_access_report_are_demo_scoped`.
+- `3e1a0cc` (P02-F01, CONFIRMED MEDIUM) — the `.demo.` substring guard
+  captured real registrations such as `rahul.demo.sharma@gmail.com`, who could
+  sign in but never file, list or read a case. `is_demo_account` now matches
+  the users row `is_demo` mark or one of the three exact mock addresses (which
+  still catches a pre-migration-0018 live row); a drift test pins the guard's
+  address set to the login route's account map and a runtime test proves a
+  real `demo`-containing address registers, files and reads like any citizen.
+- `07946ed` (P14-F01, CONFIRMED LOW) — with a stored chain key that cannot be
+  decrypted (missing/rotated `CREDENTIAL_ENCRYPTION_KEY`), the real on-chain
+  route fails before any public fallback while `/health` still answered
+  `ethplorer(public)`. The failing provider is now reported with mode
+  `error` and left out of the pill string; all-broken reads `none`.
+  Test: `test_an_unreadable_stored_key_is_reported_not_faked`.
+
+Postscript verdict: **`SURVIVED*`** — 0 of 3 remaining confirmed, no new
+findings. UNVERIFIED (operator items, not code): the live Render deploy of
+this HEAD (`HOSTING_LOCATION` set? live `/health` + demo-mode state), and the
+live Neon `runtime_settings.demo_login_enabled` row — a leftover `1` from the
+pre-fix era keeps demo sign-in ON after the deploy until an admin writes `0`,
+so check it before the Jan 10-12 showcase.
+
+Checks on code HEAD `07946ed`, all on a fresh venv built from
+`backend/requirements.txt` (the stale `.venv` was replaced; all 18 pins exact):
+
+- ruff check clean; ruff format --check clean (ruff 0.7.4, the formatter
+  generation the tree was formatted with; 0.9+ wants to join two implicit
+  string concatenations in pre-existing test files, unchanged here).
+- pyright basic 0 errors; pyright strict (`pyright-strict.json`) 0 errors.
+- pytest on fresh DB `qnetra_wave6_v4`: 300 passed, 1 skipped (the same
+  container-name skip in `test_wave3_integration.py`). +17 tests over wave 5:
+  5+3 demo isolation (incl. dashboard scope, drift guard, real-address
+  guard), 3 oversight, 2 region, 4 health (incl. unreadable-key), plus the
+  message assertion in the existing creator-access module.
+- frontend `tsc --noEmit` clean; `next lint` 0 errors (2 pre-existing hook
+  warnings); vitest 120 passed in 25 files; `next build` passed.
+- gitleaks 0 leaks; semgrep 0 findings (2 Dockerfile parse warnings, the
+  pre-existing class); trivy 0 dependency vulnerabilities, 0 misconfigurations;
+  npm audit 0; pip-audit only `pillow 13.0.0 CVE-2026-137940` (no fix listed,
+  accepted risk).
+- Overseer on fresh DB `qnetra_wave6_v5`
+  (`overseer/reports/oversee-20261226-0045.md`): frontend typecheck PASS,
+  frontend lint PASS, backend pytest PASS; score 9.9/10, 0 blockers, 0 majors,
+  the same 4 dispositioned minors (2 FK-index false positives, 2 required
+  NotoSans fonts); verdict FIX FIRST.
+- VibeBreaker raw outputs `.vibebreaker/raw/FINAL9-*`, Addendum 11 and its
+  postscript in `.vibebreaker/FINAL_REPORT.md` (git-ignored).
+- Open items: Render/Vercel deploy of this wave is not run (Pranshu decides);
+  on the live deployment the operator must set `HOSTING_LOCATION` (or accept
+  certificates with no region claim), check the leftover
+  `runtime_settings.demo_login_enabled` row, and turn demo sign-in on
+  explicitly for the Jan 10-12 showcase; `pillow` CVE-2026-137940 still has no
+  fixed release.
