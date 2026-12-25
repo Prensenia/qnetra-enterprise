@@ -8,6 +8,7 @@ import Card from '../../../../components/ui/Card'
 import Badge from '../../../../components/ui/Badge'
 import Field from '../../../../components/ui/Field'
 import EmptyState from '../../../../components/ui/EmptyState'
+import Narrator from '../../../../components/Narrator'
 
 /**
  * @typedef {{ id: string, name: string, company: string }} ProviderMeta
@@ -162,6 +163,7 @@ export default function ProviderKeysPage() {
           A provider key is encrypted in the database and is never returned. Only the last four characters and a fingerprint are shown after it is saved.
         </p>
       </div>
+      <Narrator screen="settings" />
 
       {role !== null && !canManage && (
         <div className="px-3 py-2 border border-amber-700 rounded text-amber-300 text-sm">

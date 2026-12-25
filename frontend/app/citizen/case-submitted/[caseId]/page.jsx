@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { fetchCitizenCase } from '../../../../lib/api'
 import { lookupBank } from '../../../../lib/bankHelplines'
 import { t } from '../../../../lib/translations'
+import Narrator from '../../../../components/Narrator'
 
 export default function CaseSubmitted() {
   const params = useParams()
@@ -74,6 +75,7 @@ export default function CaseSubmitted() {
   return (
     <div className="max-w-2xl mx-auto space-y-4">
       <h1 className="text-2xl font-bold text-emerald-400">{t(lang, 'receiptTitle')}</h1>
+      <Narrator screen="receipt" lang={lang} />
       {error && (
         <div className="bg-red-950/50 border border-red-700 rounded p-4 text-sm text-red-200">
           {error} Keep the case id and call 1930. The acknowledgement can be re-downloaded once the case is reachable.

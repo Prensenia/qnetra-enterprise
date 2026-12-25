@@ -2,6 +2,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import { api, isBackendUnreachable } from '../../../lib/api'
 import { Search } from 'lucide-react'
+import Narrator from '../../../components/Narrator'
 
 /**
  * @typedef {{ name: string, platform?: string, fiu_registered?: boolean, fiu_status?: string | null, re_id?: string | null, lea_email?: string, freeze_sla?: string, kyc?: string, risk_tier?: string, notes?: string }} VaspEntry
@@ -54,6 +55,7 @@ export default function VaspDirectoryPage() {
         <h1 className="text-2xl font-bold text-cyan">VASP &amp; Exchange Intelligence Directory</h1>
         <div className="text-xs text-slate-400 mt-1">FIU-IND reporting status, nodal compliance desk, Sec 94 BNSS response SLA and risk tier for Indian cyber-fraud triage.</div>
       </div>
+      <Narrator screen="vasp" />
       {source === 'loading' && <div className="text-sm text-slate-400">Loading the directory…</div>}
       {source === 'error' && (
         <div role="alert" className="text-sm text-red-300 border border-red-700 rounded p-2 flex flex-wrap items-center gap-3">

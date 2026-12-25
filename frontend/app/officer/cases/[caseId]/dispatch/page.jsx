@@ -6,6 +6,7 @@ import { sessionGet } from '../../../../../lib/session'
 import { restorationPacketFilename } from '../../../../../lib/restoration'
 import { useParams } from 'next/navigation'
 import { toast } from 'sonner'
+import Narrator from '../../../../../components/Narrator'
 
 // Which institution a node belongs to, read from the case graph. The screen used
 // to name HDFC, ICICI and CoinDCX for every case, including SBI-WazirX cases.
@@ -171,6 +172,7 @@ This is an analytical lead, not a final finding of guilt. Output generated requi
   return (
     <div className="p-6 space-y-4">
       <h1 className="text-2xl font-bold text-cyan">Zero-Touch Action & Legal Dispatch Center</h1>
+      <Narrator screen="dispatch" />
       {isAuditor && <div className="px-3 py-2 border border-amber-600 rounded text-amber-300 text-sm">Read-Only Compliance Auditor Mode — BSA Sec 63 Verification</div>}
       <div className="text-sm text-slate-400">Case: {caseId}</div>
 

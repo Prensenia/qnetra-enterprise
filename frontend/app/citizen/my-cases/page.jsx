@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../../../lib/api'
 import ErrorBanner from '../../../components/ErrorBanner'
+import Narrator from '../../../components/Narrator'
 import { toast } from 'sonner'
 
 /** @typedef {{ case_id: string, complainant?: { name?: string }, amount_inr?: number | string, scam_type?: string, description?: string, ncrp_id?: string }} CitizenCase */
@@ -25,8 +26,9 @@ export default function MyCases() {
 
   useEffect(() => { load() }, [])
 
-  // Copy a dispute email for this case, with its id and amount, and report a
-  // clipboard refusal instead of claiming success.
+  // Copy a dispute email for this case, with its id and amount. When the
+  // clipboard is blocked the same text is downloaded as a file, so the officer
+  // or citizen still gets the document instead of a dead-end error.
   /** @param {CitizenCase} c */
   async function copyEmail(c) {
     const text = `Subject: Cyber Fraud Dispute - Lien Request - Case ${c.case_id}\n\nI am reporting cyber fraud in case ${c.case_id}\nComplainant: ${c.complainant?.name || ''}\nAmount claimed: INR ${Number(c.amount_inr) || 0}\n\nPlease place a lien on the disputed amount and escalate to the Principal Nodal Officer.\n`
@@ -34,7 +36,12 @@ export default function MyCases() {
       await navigator.clipboard.writeText(text)
       toast.success(`Dispute email for ${c.case_id} copied`)
     } catch {
-      toast.error('Could not copy the email — copy it from the case details instead')
+      const blob = new Blob([text], { type: 'text/plain' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url; a.download = `${c.case_id}_bank_dispute_email.txt`; a.click()
+      URL.revokeObjectURL(url)
+      toast.error(`Clipboard blocked — dispute email for ${c.case_id} downloaded as a text file instead`)
     }
   }
 
@@ -98,6 +105,7 @@ This is an analytical lead, not a final finding of guilt. Output generated requi
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-bold text-emerald-400">My Cases</h1>
+      <Narrator screen="my-cases" />
       {error && <ErrorBanner title="Your cases could not be loaded" message={error} onRetry={load} retrying={loading} />}
       {!loading && !error && cases.length === 0 && (
         <div className="bg-slate-800 border border-slate-700 rounded p-4 text-sm text-slate-300 space-y-2">

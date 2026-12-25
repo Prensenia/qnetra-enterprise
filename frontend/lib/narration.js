@@ -31,11 +31,11 @@ const NARRATIONS = {
     },
     {
       title: 'One trail, end to end',
-      text: 'Four lakh seventy thousand rupees leave an SBI account by UPI, land on a WazirX deposit address, convert to five thousand two hundred USDT, then split across a bridge and a mixer. Five hops in six minutes of stored timestamps.',
+      text: 'Every hop on this canvas comes from the case document: the complaint fields or the bank statements you uploaded. No hop is added to fill the screen, so an empty trail stays empty.',
     },
     {
       title: 'A score you can defend',
-      text: 'The primary mule wallet scores seventy out of one hundred, critical, from four fixed rules on this stored trail: twenty points for mixer exposure, twenty for scam-cluster proximity, fifteen for crossing a bridge, fifteen for rapid fan-out. Every point names the node or edge that produced it.',
+      text: 'The wallet score comes from fixed rules on this stored trail: mixer exposure, scam-cluster proximity, bridge crossing and rapid fan-out. Every point names the node or edge that produced it, and a wallet no rule touches stays low or unscored.',
     },
     {
       title: 'The hash is the handcuff',
@@ -61,7 +61,7 @@ const NARRATIONS = {
     },
     {
       title: 'Three steps, no legal language',
-      text: 'What happened, which bank and UTR, then review and submit. If you do not know a field, tap I do not know and the case still moves forward.',
+      text: 'What happened, which bank and UTR, then review and submit. If you do not know the bank, UPI ID or wallet, tap I do not know and the complaint still moves forward.',
     },
     {
       title: 'Q-Sahayak fills the form with you',
@@ -84,6 +84,60 @@ const NARRATIONS = {
     {
       title: 'Dilution protects innocent money',
       text: 'The calculator shows the tainted proportion after each hop. That number is what a freeze notice may lawfully claim.',
+    },
+  ],
+  vasp: [
+    {
+      title: 'VASP and exchange directory',
+      text: 'Every exchange card on this screen is read from the server directory. There is no bundled fallback copy, so if the server is down you see an error and a retry button, never a stale contact.',
+    },
+    {
+      title: 'What each card carries',
+      text: 'FIU-IND registration status and reporting entity ID, the nodal compliance email, the Section 94 BNSS freeze SLA, the KYC note and the risk tier.',
+    },
+  ],
+  dispatch: [
+    {
+      title: 'Action and legal dispatch',
+      text: 'Addressees are resolved from the bank, UPI and exchange nodes of this case, and the attached evidence list comes from the case custody ledger.',
+    },
+    {
+      title: 'Draft first, then serve',
+      text: 'The notice preview is marked as a draft until the server generates notice text for this case. The restoration packet is an application under Section 107 BNSS 2023 that names only the institutions on screen.',
+    },
+    {
+      title: 'Read-only auditor mode',
+      text: 'A compliance auditor can read every panel, but drafting and downloading are refused by the screen and by the server.',
+    },
+  ],
+  receipt: [
+    {
+      title: 'Victim acknowledgement receipt',
+      text: 'This receipt shows the case id the server assigned, every evidence file with its server SHA-256 digest, and the time the complaint was filed.',
+    },
+    {
+      title: 'Two numbers to call now',
+      text: 'Call 1930, the national cyber helpline, and the fraud desk of your bank. Tap either number to dial. Keep this case id for every follow-up.',
+    },
+  ],
+  'my-cases': [
+    {
+      title: 'My cases',
+      text: 'Each card is a complaint filed from this account, read live from the server. Open the receipt for the evidence hashes or use the actions below.',
+    },
+    {
+      title: 'Documents you can download',
+      text: 'The RBI compensation letter, the Section 107 BNSS restoration packet and the same-day bank dispute email are generated from the case details of that card.',
+    },
+  ],
+  settings: [
+    {
+      title: 'Bring your own model key',
+      text: 'Provider keys are encrypted in the database and never returned to the browser. Only a masked hint and a fingerprint are shown after a key is saved.',
+    },
+    {
+      title: 'Model calls stay off by default',
+      text: 'Saving a key does not send case data anywhere. Model calls turn on only after an officer records the data-localisation acknowledgement and enables the provider on the server.',
     },
   ],
 }
