@@ -102,8 +102,11 @@ export default function LoginPage() {
       return await api('/api/auth/login', { method: 'POST', body, timeoutMs: LOGIN_TIMEOUT_MS })
     } catch (err) {
       if (isBackendUnreachable(err)) throw err
-      // A lockout is the same on both paths; retrying it spends another attempt.
-      if (/** @type {{ status?: number }} */ (err)?.status === 429) throw err
+      // Both paths serve the same login route. Only a missing legacy path is
+      // worth a retry: a wrong password (401), a lockout (429) or a validation
+      // error would spend another attempt for nothing if it were sent twice.
+      const status = /** @type {{ status?: number }} */ (err)?.status
+      if (status && status !== 404 && status !== 405) throw err
       return api('/api/v1/auth/login', { method: 'POST', body, timeoutMs: LOGIN_TIMEOUT_MS })
     }
   }

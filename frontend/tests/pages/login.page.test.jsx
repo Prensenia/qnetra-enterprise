@@ -87,6 +87,19 @@ describe('login page', () => {
     expect(router.push).not.toHaveBeenCalled()
   })
 
+  // A 401 is the real login answer; it must not be retried on the second path.
+  it('does not send the same wrong password to the second login path', async () => {
+    const denied = Object.assign(new Error('Invalid credentials'), { status: 401 })
+    api.mockRejectedValue(denied)
+    renderPage(<LoginPage />)
+    fireEvent.change(screen.getByPlaceholderText('Email'), { target: { value: 'wrong@test.in' } })
+    fireEvent.change(screen.getByPlaceholderText('Password'), { target: { value: 'bad' } })
+    const submit = screen.getAllByRole('button', { name: 'Sign In' })
+    fireEvent.click(submit[submit.length - 1])
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Login failed — check the email and password'))
+    expect(api).toHaveBeenCalledTimes(1)
+  })
+
   // A lockout shows the server's wait time instead of a wrong-password message.
   it('shows the throttle message when the server answers 429', async () => {
     const locked = Object.assign(new Error('Too many failed attempts. Try again in 60 seconds.'), { status: 429 })
