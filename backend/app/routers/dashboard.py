@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, Query
 
-from ..auth import require_staff
+from ..auth import is_demo_account, require_staff
 from ..db import list_cases, load_audit_rows
 
 router = APIRouter(prefix="/api/v1", tags=["dashboard"])
@@ -78,9 +78,12 @@ def summary(
     """Aggregate dashboard numbers plus a paged bridge queue.
 
     P16-F03: this is a non-case aggregate read and does not write a per-case
-    audit row; the VASP directory is likewise a static non-case read.
+    audit row; the VASP directory is likewise a static non-case read. The queue
+    is scoped by the caller's demo mark, the same isolation as the case routes:
+    a showcase session must not see real case ids, and a real officer's
+    numbers must not count demo rows.
     """
-    cases = list_cases()
+    cases = list_cases(demo=is_demo_account(user))
     ledger = load_audit_rows()
     cases_sorted = sorted(cases, key=lambda c: 0 if c.get("complainant") else 1)
     bridge_queue = []
@@ -113,9 +116,20 @@ def summary(
 
 @router.get("/dashboard/access-report")
 def access_report(user=Depends(require_staff)):
-    """Who touched which case. Reads are audited from now on, so this is real."""
+    """Who touched which case. Reads are audited from now on, so this is real.
+
+    Scoped by the caller's demo mark: a demo session sees only demo-case
+    entries (global rows name real officers, so they stay on the real view),
+    and a real session never sees demo-case traffic.
+    """
+    demo = is_demo_account(user)
+    demo_ids = {c["case_id"] for c in list_cases(demo=True)}
     rows = {}
     for e in load_audit_rows():
-        key = (e["case_id"], e["user_email"])
+        case_id = str(e.get("case_id") or "")
+        in_demo = case_id in demo_ids
+        if in_demo != demo:
+            continue
+        key = (case_id, e["user_email"])
         rows[key] = rows.get(key, 0) + 1
     return {"entries": [{"case_id": k[0], "actor": k[1], "actions": v} for k, v in sorted(rows.items(), key=lambda kv: -kv[1])]}

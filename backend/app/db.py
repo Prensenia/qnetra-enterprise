@@ -173,10 +173,18 @@ def case_is_demo(case_id: str) -> bool:
         return bool(session.scalar(select(CaseRow.is_demo).where(CaseRow.case_id == case_id)))
 
 
-def list_cases() -> list[dict[str, Any]]:
-    """Read every case document from Postgres for a list or summary route."""
+def list_cases(demo: bool | None = None) -> list[dict[str, Any]]:
+    """Read case documents from Postgres for a list or summary route.
+
+    demo scopes the read to the is_demo mark: True returns demo rows only,
+    False real rows only, and None (the default) every row for the internal
+    callers that resolve a wallet across the whole store.
+    """
+    stmt = select(CaseRow.data)
+    if demo is not None:
+        stmt = stmt.where(CaseRow.is_demo.is_(demo))
     with SessionLocal() as session:
-        rows = session.scalars(select(CaseRow.data)).all()
+        rows = session.scalars(stmt).all()
     return [json.loads(data) for data in rows]
 
 

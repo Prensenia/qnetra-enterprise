@@ -248,6 +248,44 @@ def test_real_session_never_sees_demo_rows(client):
     assert ok.status_code == 200, ok.text
 
 
+def test_dashboard_summary_and_access_report_are_demo_scoped(client):
+    """Round-7 audit follow-up: the dashboard used unfiltered list_cases.
+
+    A demo session must not see real case ids, titles or officer emails, and a
+    real officer's totals must not count demo rows.
+    """
+    demo_case = f"DEMO-{uuid.uuid4().hex[:10]}"
+    _insert_demo_case(demo_case)
+    real_case = _file_real_case(client)
+
+    demo_login = client.post("/api/v1/auth/demo-login", json={"email": "demo.officer@demo.qnetra.in"})
+    assert demo_login.status_code == 200, demo_login.text
+    demo_headers = {"Authorization": f"Bearer {demo_login.json()['access_token']}"}
+
+    demo_summary = client.get("/api/v1/dashboard/summary?limit=500", headers=demo_headers)
+    assert demo_summary.status_code == 200, demo_summary.text
+    demo_ids = {row["case_id"] for row in demo_summary.json()["bridge_queue"]}
+    assert demo_case in demo_ids
+    assert real_case not in demo_ids
+    demo_report = client.get("/api/v1/dashboard/access-report", headers=demo_headers)
+    assert demo_report.status_code == 200, demo_report.text
+    report_cases = {row["case_id"] for row in demo_report.json()["entries"]}
+    assert real_case not in report_cases
+    assert "*" not in report_cases
+
+    admin_headers = _admin_headers(client)
+    # The queue is paged; ask for the whole page so the row must be there.
+    real_summary = client.get("/api/v1/dashboard/summary?limit=500", headers=admin_headers)
+    assert real_summary.status_code == 200, real_summary.text
+    real_ids = {row["case_id"] for row in real_summary.json()["bridge_queue"]}
+    assert real_case in real_ids
+    assert demo_case not in real_ids
+    real_report = client.get("/api/v1/dashboard/access-report", headers=admin_headers)
+    assert real_report.status_code == 200, real_report.text
+    real_report_cases = {row["case_id"] for row in real_report.json()["entries"]}
+    assert demo_case not in real_report_cases
+
+
 def test_env_override_forces_demo_sign_in_on_in_production(client, monkeypatch):
     """The explicit env override stays: Pranshu can switch the live demo on."""
     from app import db
@@ -261,3 +299,40 @@ def test_env_override_forces_demo_sign_in_on_in_production(client, monkeypatch):
         assert res.status_code == 200, res.text
     finally:
         monkeypatch.delenv("DEMO_LOGIN_ENABLED", raising=False)
+
+
+def test_the_guard_marks_exactly_the_mock_accounts():
+    """The guard's address set and the login route's account map cannot drift."""
+    from app.auth import DEMO_EMAILS
+    from app.routers.auth import DEMO_ACCOUNTS
+
+    assert set(DEMO_ACCOUNTS) == set(DEMO_EMAILS)
+
+
+def test_a_real_address_containing_demo_is_not_treated_as_demo(client):
+    """Round-7 audit follow-up: the ".demo." substring caught real registrations.
+
+    Someone whose address merely contains "demo" registers, files and reads
+    their own complaint like any other citizen.
+    """
+    from app import ratelimit
+
+    ratelimit.reset()
+    email = f"rahul.demo.sharma.{uuid.uuid4().hex[:8]}@example.in"
+    registered = client.post(
+        "/api/v1/auth/register",
+        json={"name": "Rahul Sharma", "email": email, "password": "Rahul@123", "role": "Citizen"},
+    )
+    assert registered.status_code == 200, registered.text
+    headers = {"Authorization": f"Bearer {registered.json()['access_token']}"}
+    created = client.post(
+        "/api/v1/citizen/cases",
+        headers=headers,
+        json={**CASE_BODY, "complainant_name": "Rahul Sharma", "email": email},
+    )
+    assert created.status_code == 200, created.text
+    case_id = created.json()["case_id"]
+    detail = client.get(f"/api/v1/citizen/cases/{case_id}", headers=headers)
+    assert detail.status_code == 200, detail.text
+    queue = client.get("/api/v1/citizen/cases", headers=headers)
+    assert case_id in {row["case_id"] for row in queue.json()}
