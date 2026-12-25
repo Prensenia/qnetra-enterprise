@@ -612,3 +612,47 @@ Open items that need the Render/Vercel dashboard or a live walkthrough:
   rejected (`/demo-login` is a public login route gated by demo mode; the
   frontend test finding is a string assertion on a fetch call, not a network
   request).
+
+## 18. Hunter wave 3 fixes, voice guide and promise audit, 2026-12-25
+
+- Commits after `fc8f86b` (branch `overhaul`, then pushed to `main`):
+  `1db48dd` auth login/register return `name`; `e71a458` FastAPI 422 arrays
+  formatted by `errorDetail`; `363ffbb` login stops retrying 401/429/422;
+  `d0917fd` helpdesk multi-file bearer upload, 5-file/25 MB guard, Q-Sahayak chat
+  attachments; `ada1eb6` receipt uses victim bank metadata and all evidence
+  rows; `fa0d13d` investigate resets stale case state and labels failed graph
+  analytics as unavailable; `e8b1a5f` Narrator on `my-cases`, `case-submitted`,
+  `vasp-directory`, `dispatch`, `settings/api-keys`, case-neutral investigation
+  narration, helpdesk wording, clipboard fallback `.txt`; `7d3b97c` README and
+  `docs/CLAIM_AUDIT.md` corrected to the server-only Section 63 PDF rule (no
+  offline HTML fallback added); `49e894f` strict JSDoc types and isolated
+  clipboard test; `1a06311` demo-login test fetch assertion as regex.
+- Hunter rounds: round 1 runtime/browser/API (11 findings), round 2
+  promise-to-reality audit (5 findings), round 3 fresh-eyes pass (no new real
+  defect). Every confirmed gap has a fix commit and a test. Report
+  `reports/problem-hunter/2026-12-25.md` (git-ignored).
+- Checks on code HEAD `1a06311`: ruff check/format clean (96 files); pyright
+  basic and strict 0 errors; vulture clean; pytest on fresh DB
+  `qnetra_wave4_final`: 283 passed, 1 skipped; clean venv from
+  `backend/requirements.txt`: install OK, `import app.main` OK; frontend
+  `tsc --noEmit` clean, `next lint` 0 errors (2 pre-existing hook warnings),
+  vitest 118 passed in 25 files, knip clean, `next build` passed; gitleaks 0
+  leaks; semgrep 242 rules on 220 files, 0 findings; trivy 0 dependency
+  vulnerabilities and 0 misconfigurations; npm audit 0 vulnerabilities;
+  pip-audit only `pillow 13.0.0 CVE-2026-137940` (no fix, accepted risk).
+- Human test on local API `http://127.0.0.1:8011` (DB `qnetra_wave3`) and
+  browser `http://127.0.0.1:3011`: demo LIVE->DEMO toggle and sandbox chip, demo
+  citizen login, helpdesk with 2 CSV attachments (both 200), receipt
+  `CYB-2026-105` with both evidence rows and HDFC fraud desk, Voice guide;
+  audit-trail 200 `chain_verified=True` (8 entries), Sec 63 PDF 200 (55,477
+  bytes), `/api/v1/audit/verify` 200 `verified=True` (65 rows), risk 70
+  CRITICAL, hops 6 nodes/5 edges `stored_exhibits`, notice 200. Earlier pass
+  covered signup/login, complaint submit, dashboard, investigate, Sec 63 PDF
+  preview/download, dispatch notice, auditor read-only.
+- VibeBreaker FULL addendum 8 in `.vibebreaker/FINAL_REPORT.md`: `SURVIVED*`,
+  no new confirmed finding; raw outputs `.vibebreaker/raw/FINAL6-*`. Overseer
+  report `overseer/reports/oversee-20261225-1041.md`: all 3 checks PASS, score
+  9.9/10, verdict FIX FIRST with 0 blockers and 0 majors, 4 minors (2 FK index
+  heuristics, 2 NotoSans TTF sizes).
+- Open items: `pillow` CVE-2026-137940 (no fixed release); Render/Vercel
+  deploy of this HEAD is not run and stays with Pranshu.
