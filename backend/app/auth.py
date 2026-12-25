@@ -16,19 +16,20 @@ from .db import get_user
 READ_ONLY_ROLES = {"auditor", "compliance auditor", "citizen"}
 ADMIN_ROLES = {"lead investigator", "admin", "administrator", "agency admin", "super admin"}
 
-# The mock demo accounts (routers/auth.py DEMO_ACCOUNTS) all carry ".demo." in
-# their address, and their users row is marked is_demo. Both marks mean one
-# thing: the session may read demo rows and nothing else.
-DEMO_EMAIL_MARK = ".demo."
+# The mock demo accounts. Exactly these three addresses are demo (the users row
+# also carries is_demo); a looser pattern such as ".demo." would swallow real
+# registrations like rahul.demo.sharma@gmail.com and lock their owners out.
+DEMO_EMAILS = frozenset({"victim.demo@citizen.in", "demo.officer@demo.qnetra.in", "demo.auditor@demo.qnetra.in"})
 
 
 def is_demo_account(user: dict) -> bool:
-    """True for a mock demo session, by row mark or address pattern.
+    """True for a mock demo session, by row mark or exact mock address.
 
-    The pattern catches an account whose row predates the is_demo backfill, so
-    an old demo row cannot pass for a real officer.
+    The exact-address check catches an account whose row predates the is_demo
+    backfill (the live database has not run migration 0018 yet) without
+    capturing a real person whose address merely contains "demo".
     """
-    return bool(user.get("is_demo")) or DEMO_EMAIL_MARK in str(user.get("email") or "").lower()
+    return bool(user.get("is_demo")) or str(user.get("email") or "").strip().lower() in DEMO_EMAILS
 
 
 def refuse_demo(user: dict) -> dict:
