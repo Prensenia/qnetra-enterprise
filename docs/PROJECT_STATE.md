@@ -558,3 +558,57 @@ Open items that need the Render/Vercel dashboard or a live walkthrough:
   skipped; frontend vitest 95 passed; next build passed. VibeBreaker FULL and
   Overseer were run on the final HEAD; verdicts in `.vibebreaker/FINAL_REPORT.md`
   and `overseer/reports/` (git-ignored).
+
+## 17. Hunter wave 2 fixes and leftover closure, 2026-12-24
+
+* Hunter rounds 1-3 found and fixed: hardcoded Neo4j seed password and the
+  single-transaction seed failure on Neo4j 5; `main.py` `sys.path` insert that
+  pointed at the repo root; `/health` graph status hardcoded off; negative and
+  non-finite amounts accepted by `ingest` batch and citizen inline CSV; ingest
+  batch evidence row committed before the case and audit row; read-only blob
+  cleanup on Windows; dashboard KPIs computed from one page instead of server
+  totals; tools page labelled CLEARED wallets UNSCORED and rejected a valid CSV
+  without a UTR column; CommandBar treated enabled-but-unreachable Neo4j as up;
+  Neo4j hop answers audited with `case_id="*"`; dispatch page labelled a local
+  fallback draft as server-generated; citizen dispute email was generic and
+  ignored clipboard failure. Tests live in `backend/tests/test_round5.py`,
+  `backend/tests/test_round6.py` and the officer/citizen page tests.
+* Neo4j optional path verified against a real `neo4j:5.15-community` Docker
+  instance: `seed_neo4j.py` with `NEO4J_PASSWORD` seeded 9 nodes/edges in two
+  transactions; backend with `QNETRA_USE_NEO4J=1` returned `/health`
+  `graph={enabled:true,status:ok}`, `/api/hops/0xA7F367e92d11b890`
+  `source=neo4j`, `/api/risk/...` 70 CRITICAL; default-off backend reports
+  `graph={enabled:false,status:optional}` and hops `source=stored_exhibits`.
+  Enabled but unreachable reports `status=unreachable` and reads fall back.
+* Leftovers closed: both Dockerfiles now declare a `HEALTHCHECK` (Trivy DS-0026
+  closed); `fetchGraphAnalytics` is used by the investigate page (knip clean for
+  it); Dependabot branch `dependabot/pip/backend/backend-python-a143310603` (12
+  grouped updates: uvicorn, pydantic, psycopg2-binary, neo4j, reportlab, pytz,
+  sqlalchemy, alembic, pandas, python-dotenv, httpx, pytest) was re-applied onto
+  current `requirements.txt` (PyJWT kept) and passed clean-venv `import app.main`
+  plus full pytest on a fresh database.
+* `pillow` advisory CVE-2026-137940 has no fixed release listed. `pillow 13.0.0`
+  stays in the tree as a transitive `reportlab` dependency for image embedding;
+  Q-Netra performs no Pillow image arithmetic and does not expose image upload
+  to Pillow. Status: accepted risk, revisit when a fixed pillow is released.
+* Sec 63 PDF preview browser check: clicked the dossier button in the built
+  frontend (server PDF 55,301 bytes, dialog and blob iframe load, Download link
+  present). The automated preview browser opens the PDF viewer shell but does
+  not paint PDF pages, even for a standalone PDF, so text rendering was checked
+  by rasterizing the same server PDF with MuPDF: page 1 has the case id, Part A,
+  Part B, Annexure I digest and Annexures III-V, all legible; no app defect.
+* Checks at this HEAD: ruff check/format clean (95 files formatted); pyright
+  basic + strict 0 errors; vulture clean; full pytest on fresh DB `qnetra_final7`
+  281 passed, 1 skipped; frontend `tsc --noEmit` clean, eslint 0 errors (2
+  pre-existing hook warnings), vitest 106 passed in 24 files, knip clean, `next
+  build` passed; clean-venv install from `requirements.txt` and `import app.main`
+  OK; npm audit 0 vulnerabilities; pip-audit only `pillow` CVE-2026-137940;
+  gitleaks 0 leaks; semgrep 242 rules on 220 files, 0 findings; trivy 0
+  dependency vulnerabilities and 0 misconfigurations (DS-0026 closed).
+* VibeBreaker FULL addendum 7 in `.vibebreaker/FINAL_REPORT.md`: `SURVIVED*`,
+  no new findings; raw outputs `.vibebreaker/raw/FINAL5-*`. Overseer report
+  `overseer/reports/oversee-20261225-0909.md`: all 3 checks PASS, score 9.5/10,
+  verdict FIX FIRST with 0 blockers; 3 pre-existing heuristic majors were
+  rejected (`/demo-login` is a public login route gated by demo mode; the
+  frontend test finding is a string assertion on a fetch call, not a network
+  request).
