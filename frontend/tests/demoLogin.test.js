@@ -35,7 +35,7 @@ describe('demo login keeps passwords out of the client bundle', () => {
 
   it('posts only the email to the demo-login route', () => {
     const api = read('lib/api.js')
-    expect(api).toContain("fetch('/api/demo-login'")
+    expect(api).toMatch(/fetch\('\/api\/demo-login'/)
     expect(api).toContain('JSON.stringify({ email })')
   })
 })
