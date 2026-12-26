@@ -884,3 +884,69 @@ Checks on code HEAD `07946ed`, all on a fresh venv built from
   `runtime_settings.demo_login_enabled` row, and turn demo sign-in on
   explicitly for the Jan 10-12 showcase; `pillow` CVE-2026-137940 still has no
   fixed release.
+
+## 22. Round 7 — external anchor witness and ledger wording, 2026-12-26
+
+The last open high-value audit finding (finding 6): the audit chain and its
+anchors live in the same Postgres as the evidence, so anyone who can write to
+the database could rewrite a row, its digest and its anchor together and the
+in-app verify would still pass.
+
+- `scripts/anchor_witness.py` (run with the repository venv) closes that gap
+  outside the database. `export` writes one JSON witness record per UTC day:
+  the day's anchor sequence range, count, one leaf digest per anchor, the
+  Merkle root and a record digest. `verify` recomputes the day from the
+  current database and prints PASS or FAIL with the diverging sequence and
+  digest, naming missing, changed and extra rows separately. Exit codes: 0
+  export/PASS, 1 verification FAIL, 2 usage/config error (bad arguments,
+  malformed or future date, missing `ANCHOR_SINK_TOKEN`, unreadable record,
+  unreachable database). The token comes only from the environment, is never
+  printed and gates export only; the tool runs SELECTs and sends nothing to
+  any third-party service — publishing the record off-box is the operator's
+  job. The design, the exact hashed bytes with a worked example, and the daily
+  cron and Windows Task Scheduler schedules are in `docs/ANCHOR_WITNESS.md`.
+- Honest limits (also stated in the doc): the witness detects DB-only
+  tampering after the day's publication; it cannot detect tampering before the
+  first publication, it cannot protect a record stored where the database
+  writer can also write, and an attacker holding the database, the token and
+  the record store together could re-export a matching record — the bar moves
+  from one database write to three separate compromises. It is a witness, not
+  a cryptographic notary.
+- `backend/tests/test_anchor_witness.py` (9 tests) runs the real CLI as a
+  subprocess on throwaway databases, never dev data: export then verify PASS
+  with a byte-identical repeat export and leaf digests recomputed from the
+  documented line format; the day's Merkle root is pinned to a hand-computed
+  constant so a consistent bug in the pairwise rule cannot pass every test; a
+  rewritten anchor FAILs at its sequence with both digests; a deleted anchor is
+  reported missing and an inserted one extra; a modified record file FAILs on
+  its own digest; an empty day exports count 0 with the empty root and
+  verifies; `--stdout` is byte-identical to `--out`; the exit-2 usage paths
+  (malformed date, future date, unreadable record, date disagreement) print
+  one clear line and never a PASS or FAIL; export without `ANCHOR_SINK_TOKEN`
+  refuses with exit 2, one clear line, no traceback and no file written.
+- Frontend wording fix from the VibeBreaker run: with no case selected the
+  officer ledger (`frontend/components/organs/AuditTrailTable.jsx`) claimed
+  "No entries" / "No audit entries are recorded" / "No evidence files are
+  stored". It now says "No case selected", "Select a case to read its audit
+  trail." and "Select a case to see its stored evidence files." Wording only —
+  behaviour, API calls and props unchanged; one new page test pins it.
+- Checks at this HEAD: ruff check backend clean and ruff format --check clean
+  (backend/app + backend/tests, 101 files; `scripts/anchor_witness.py` also
+  passes ruff check and ruff format at the backend line length, though
+  scripts/ is outside the enforced paths); pyright basic and strict 0 errors;
+  pytest on fresh DB `qnetra_round7_work`: 309 passed, 1 skipped (the same
+  container-name skip in `test_wave3_integration.py`; +9 anchor-witness tests
+  over wave 6); frontend typecheck clean, `next lint` 0 errors (2 pre-existing
+  hook warnings), vitest 125 passed in 26 files (+1), `next build` passed;
+  gitleaks with the repo config: 0 leaks.
+- The read-only auditor (`docs/agents/auditor.md`) reviewed the full diff and
+  re-ran the covering checks: no blockers, no majors, three minors — all three
+  closed in this change (the `leaf_digest` comment, the Merkle-root constant
+  pin plus the `--stdout` and exit-2 tests, and the internal-error exit-2
+  behaviour now stated in `docs/ANCHOR_WITNESS.md`). Its psycopg2 judgment:
+  acceptable — an existing dependency, stated plainly in the script and the
+  doc.
+- Open items: the daily export schedule is documented but not installed on any
+  box — creating the cron entry or Task Scheduler task is a deploy-time
+  operator step; days before an operator's first export stay unwitnessed;
+  Render/Vercel deploys remain with Pranshu.
