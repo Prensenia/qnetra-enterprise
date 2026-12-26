@@ -298,14 +298,14 @@ function RiskScorer() {
             ))}
           </div>
           {hops && hopEdges.length === 0 && (
-            <div className="text-xs text-slate-400">No stored hops returned for this wallet.</div>
+            <div className="text-xs text-slate-400">No stored edges returned for this wallet.</div>
           )}
           {hopEdges.length > 0 && (
             <div className="text-xs">
-              <div className="font-bold text-slate-300 mb-1">Traced hops (server)</div>
+              <div className="font-bold text-slate-300 mb-1">Traced chain (server)</div>
               <div className="overflow-x-auto">
               <table className="w-full">
-                <thead><tr className="text-slate-400 text-left"><th className="py-1">Edge</th><th>Status</th><th>Exhibit</th><th>Hop</th></tr></thead>
+                <thead><tr className="text-slate-400 text-left"><th className="py-1">Edge</th><th>Status</th><th>Exhibit</th><th>Step</th></tr></thead>
                 <tbody className="[&>tr>td]:py-1 [&>tr]:border-t [&>tr]:border-edge">
                   {hopEdges.slice(0, 10).map(edge => (
                     <tr key={edge.id}>

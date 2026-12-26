@@ -53,7 +53,7 @@ describe('officer tools page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Score wallet' }))
     await waitFor(() => expect(screen.getByText(/Case: CASE-WALLET-1/)).toBeTruthy())
     expect(screen.getByText(/source: case_graph_rules/)).toBeTruthy()
-    expect(screen.getByText('No stored hops returned for this wallet.')).toBeTruthy()
+    expect(screen.getByText('No stored edges returned for this wallet.')).toBeTruthy()
   })
 
   // A known-good wallet is CLEARED, not labelled UNSCORED in the level badge.

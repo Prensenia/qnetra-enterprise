@@ -294,7 +294,7 @@ export default function InvestigatePage() {
     return (
       <div className="p-6 space-y-3">
         <h1 className="text-lg font-bold text-cyan">Case {caseId} has no graph</h1>
-        <p className="text-sm text-slate-400">The case is on the server but holds no entities or hops yet. Attach a statement or open another case.</p>
+        <p className="text-sm text-slate-400">The case is on the server but holds no entities or edges yet. Attach a statement or open another case.</p>
         <Link href="/officer/dashboard" className="inline-block px-3 py-1.5 border border-edge rounded text-sm">Back to case queue</Link>
       </div>
     )
@@ -318,7 +318,7 @@ export default function InvestigatePage() {
         <SearchFilterBar onFilter={setFilter} />
         {filter && (
           <span className="text-xs text-slate-400">
-            Filtered: {view.nodes.length}/{nodes.length} nodes · {view.edges.length}/{edges.length} hops
+            Filtered: {view.nodes.length}/{nodes.length} nodes · {view.edges.length}/{edges.length} edges
             <button onClick={() => setFilter(null)} className="ml-2 text-cyan underline">Reset</button>
           </span>
         )}

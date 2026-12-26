@@ -24,9 +24,10 @@ CASE = {
 }
 
 
-def test_wallet_score_is_four_real_rules_summing_to_seventy():
+def test_wallet_score_adds_role_and_flow_rules_and_sums():
     scored = score_wallet(CASE, "mule")
-    assert scored["overall_score"] == 70
+    # Four role rules (70) plus pass-through of the received asset (10).
+    assert scored["overall_score"] == 80
     assert scored["risk_level"] == "CRITICAL"
     assert sum(item["points"] for item in scored["rule_points"]) == scored["overall_score"]
     assert scored["source"] == "case_graph_rules"
@@ -35,6 +36,7 @@ def test_wallet_score_is_four_real_rules_summing_to_seventy():
         "Scam-cluster proximity",
         "Cross-chain bridge",
         "Rapid fan-out",
+        "Pass-through",
     }
 
 
@@ -78,10 +80,10 @@ def test_patterns_are_derived_from_the_edges():
 
 def test_agent_analysis_only_reports_overlaps_it_is_given():
     alone = analyze_case(CASE)
-    # Pattern score 60, worst-wallet rule score 70: the agent must report 70 like /api/risk.
-    assert alone["risk_score"] == 70
+    # Pattern score 60, worst-wallet rule score 100: the case score matches /api/risk.
+    assert alone["risk_score"] == 100
     assert alone["risk_tier"] == "CRITICAL"
-    assert sum(int(item["score"]) for item in alone["risk_reasons"]) == 70
+    assert sum(int(item["score"]) for item in alone["risk_reasons"]) == 100
     assert alone["correlations"] == []
     assert "No shared node with another case you can read." in alone["analysis"]
     assert alone["ai_used"] is False
@@ -95,7 +97,7 @@ def test_pdf_risk_prints_rules_when_they_fire_and_unscored_when_they_do_not():
     from app.routers.reporting import case_risk
 
     risky = case_risk(CASE, "mule")
-    assert risky["Composite risk score"] == "70/100 (CRITICAL)"
+    assert risky["Composite risk score"] == "80/100 (CRITICAL)"
     assert "Mixer exposure +20" in risky["Basis"]
     clean = {
         "nodes": [{"id": "W", "type": "CryptoWallet"}],

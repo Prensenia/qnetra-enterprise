@@ -108,8 +108,8 @@ export default function TimelineOrgan({ edges = [], nodes = [], onNodeSelect }) 
         <div className="text-sm font-bold text-cyan">Merged Artefact Timeline</div>
         <select value={filter} onChange={e => setFilter(e.target.value)} className="bg-obsidian border border-edge rounded text-xs px-1">
           <option value="ALL">All Events</option>
-          <option value="BANK">Bank Hops</option>
-          <option value="CRYPTO">Crypto Hops</option>
+          <option value="BANK">Bank Edges</option>
+          <option value="CRYPTO">Crypto Edges</option>
           <option value="ENTITY">Entity Records</option>
         </select>
       </div>
@@ -134,9 +134,9 @@ export default function TimelineOrgan({ edges = [], nodes = [], onNodeSelect }) 
       ))}
       {filtered.length === 0 && <div className="text-slate-400 text-center py-4">No timeline events</div>}
       <div className="text-xs text-slate-400 pt-2 border-t border-edge">
-        Total events: {events.length} ({edges.length} hops, {events.length - edges.length} entities) • Showing: {filtered.length}
+        Total events: {events.length} ({edges.length} edges, {events.length - edges.length} entities) • Showing: {filtered.length}
       </div>
-      <div className="text-xs text-slate-400">Rows are merged from hops and entity records, sorted by parsed time. Each row names its exhibit and locator.</div>
+      <div className="text-xs text-slate-400">Rows are merged from edge and entity records, sorted by parsed time. Each row names its exhibit and locator.</div>
     </div>
   )
 }

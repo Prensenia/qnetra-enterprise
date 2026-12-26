@@ -26,7 +26,7 @@ function summarise(nodes = [], edges = []) {
   const usdt = edges.filter(e => e.asset !== 'INR').reduce((sum, e) => sum + (Number(e.amount) || 0), 0)
   const confirmed = nodes.filter(n => n.verification_status === 'confirmed').length
   const parts = [
-    `${nodes.length} entities and ${edges.length} hops are loaded.`,
+    `${nodes.length} entities and ${edges.length} edges are loaded.`,
     inr > 0 ? `INR moved: ₹${Math.round(inr).toLocaleString('en-IN')}.` : '',
     usdt > 0 ? `Crypto moved: ${Math.round(usdt).toLocaleString('en-IN')} USDT.` : '',
     byType.mixer ? `${byType.mixer} mixer node(s) present.` : 'No mixer node in this trail.',
@@ -69,7 +69,7 @@ export default function AssistiveCoPilot({ caseId, nodes = [], edges = [] }) {
   // The Hindi panel is a translation of the same figures; when there is no graph
   // it says so rather than describing a trail that is not on screen.
   const summaryHi = summary
-    ? `इस केस में ${nodes.length} इकाइयाँ और ${edges.length} हॉप्स लोड हैं। ऊपर दिए गए आंकड़े ग्राफ़ से लिए गए हैं।`
+    ? `इस केस में ${nodes.length} इकाइयाँ और ${edges.length} लेन-देन लोड हैं। ऊपर दिए गए आंकड़े ग्राफ़ से लिए गए हैं।`
     : 'अभी कोई ग्राफ़ लोड नहीं है, इसलिए सारांश उपलब्ध नहीं है।'
 
   const notice = `NOTICE UNDER SECTION 168 READ WITH SECTION 94 OF THE BHARATIYA NAGARIK SURAKSHA SANHITA (BNSS), 2023
@@ -157,7 +157,7 @@ ${DISCLAIMER}`
       </div>
       <div className="text-slate-300 leading-relaxed">{lang === 'en' ? summaryEn : summaryHi}</div>
       <div className="text-xs text-slate-400">
-        Generated from the entities and hops currently loaded. Count it, then check it against the graph before quoting it in a notice.
+        Generated from the entities and edges currently loaded. Count it, then check it against the graph before quoting it in a notice.
       </div>
       <div className="border border-edge rounded p-2 text-xs text-slate-400 space-y-1">
         <div className="font-bold text-cyan">Statutory basis — MHA / I4C CFCFRMS SOP</div>

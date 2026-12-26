@@ -185,8 +185,9 @@ def score_from_trace(trace: dict) -> dict:
         }
     depth = max((hop["hop"] for hop in trace.get("hops", [])), default=0)
     # More layering between the victim and the money means more exposure; the
-    # rule is fixed, so the same trace always gives the same number.
+    # rule is fixed, so the same trace always gives the same number. Depth is
+    # counted in edges (transfers), not addresses.
     return {
         "score": min(100, 20 + 10 * depth),
-        "basis": f"traced depth of {depth} hop(s) over the stored exhibits",
+        "basis": f"traced depth of {depth} edge(s) over the stored exhibits",
     }

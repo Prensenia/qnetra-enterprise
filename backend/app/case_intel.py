@@ -8,6 +8,11 @@ Graph algorithms used are deterministic standard ones with no extra dependency:
 connected components (clusters), degree and betweenness centrality, breadth-first
 shortest path to a cash-out node, fan-out and structuring windows on real
 timestamps and amounts, cycle detection, and a median/MAD amount outlier test.
+
+Risk factors are ratios or counts, never absolute coin amounts, so the same
+trail shape scores the same at any asset or case size. Factor weights and the
+plain-word thresholds are in docs/RISK_SCORING.md. A hop means an address in
+the chain; an edge means one transfer between two addresses.
 """
 
 from __future__ import annotations
@@ -28,6 +33,21 @@ WALLET_WEIGHTS = {
     "bridge_traversal": 15,
     "rapid_fan_out": 15,
 }
+# Flow factor thresholds. All are ratios, counts or elapsed time, so no coin
+# amount is hardcoded and the rule works for any asset and case size.
+# Share of the victim's traced funds that left through one wallet: 5%, 25%, 60%.
+VICTIM_SHARE_BANDS = ((0.05, 10), (0.25, 20), (0.60, 30))
+# Below 1% of the victim's traced funds a flow is not material: dust stays LOW.
+MATERIAL_SHARE = 0.01
+# Distance from the victim: +5 for each extra address beyond a direct transfer.
+DISTANCE_POINTS = 5
+DISTANCE_CAP = 15
+# Onward outflow against recorded inflow: 50% is pass-through, 90% is full.
+PASS_THROUGH_BANDS = ((0.50, 5), (0.90, 10))
+# Speed after victim funds arrive: faster movement is more suspicious.
+TIMING_BANDS = ((3600, 15), (86400, 10), (7 * 86400, 5))
+CHOKE_POINTS = 10
+LAYERING_POINTS = 15
 RAPID_FAN_OUT_WINDOW_SECONDS = 120
 FAN_OUT_BURST_EDGES = 3
 FAN_OUT_BURST_WINDOW_SECONDS = 15 * 60
@@ -42,7 +62,7 @@ PLACEHOLDER_NODE_IDS = {"VICTIM", "SUSPECT_UPI", "SUSPECT_WALLET", "VASP"}
 
 
 def _amount(edge: dict[str, Any]) -> float:
-    """Finite edge amount, or 0 when the edge carries no readable number."""
+    """Positive finite edge amount, or 0 for a missing, zero or bad number."""
     raw = edge.get("amount")
     if raw is None:
         return 0.0
@@ -50,7 +70,146 @@ def _amount(edge: dict[str, Any]) -> float:
         value = float(raw)
     except (TypeError, ValueError):
         return 0.0
-    return value if value == value and value not in (float("inf"), float("-inf")) else 0.0
+    if value != value or value in (float("inf"), float("-inf")):
+        return 0.0
+    return value if value > 0 else 0.0
+
+
+def _band_points(value: float, bands: tuple[tuple[float, int], ...]) -> int:
+    """Highest points whose floor is at or below the value; bands run low to high."""
+    points = 0
+    for floor, score in bands:
+        if value >= floor:
+            points = score
+    return points
+
+
+def _fmt_amount(value: float) -> str:
+    """Plain amount text for factor descriptions: no scientific notation."""
+    text = f"{value:,.6f}".rstrip("0").rstrip(".")
+    return text or "0"
+
+
+def _is_victim(node: dict[str, Any]) -> bool:
+    """True when a node is marked as a victim by type, label, role or placeholder id."""
+    node_type = str(node.get("type") or "").lower()
+    label = str(node.get("label") or "").lower()
+    metadata = node.get("metadata")
+    role = str(metadata.get("role") or "").lower() if isinstance(metadata, dict) else ""
+    return "victim" in node_type or "victim" in label or "victim" in role or str(node.get("id") or "") == "VICTIM"
+
+
+def _victim_ids(case: dict[str, Any]) -> list[str]:
+    """Sorted ids of the victim nodes recorded in the case."""
+    return sorted(str(node.get("id")) for node in case.get("nodes", []) if node.get("id") and _is_victim(node))
+
+
+def _flow_totals(edges: list[dict[str, Any]]) -> tuple[dict[str, dict[str, float]], dict[str, dict[str, float]]]:
+    """Per-node incoming and outgoing totals by asset; non-positive amounts are ignored."""
+    incoming: dict[str, dict[str, float]] = {}
+    outgoing: dict[str, dict[str, float]] = {}
+    for edge in edges:
+        amount = _amount(edge)
+        if amount <= 0:
+            continue
+        asset = _asset(edge)
+        source = str(edge.get("source") or "")
+        target = str(edge.get("target") or "")
+        if source:
+            row = outgoing.setdefault(source, {})
+            row[asset] = row.get(asset, 0.0) + amount
+        if target:
+            row = incoming.setdefault(target, {})
+            row[asset] = row.get(asset, 0.0) + amount
+    return incoming, outgoing
+
+
+def _victim_distance(wallet_id: str, victim_ids: list[str], out: dict[str, list[dict[str, Any]]]) -> int | None:
+    """Shortest number of edges from any victim node to the wallet; None if unreachable."""
+    if wallet_id in victim_ids:
+        return 0
+    seen = set(victim_ids)
+    queue: deque[tuple[str, int]] = deque((vid, 0) for vid in victim_ids)
+    while queue:
+        node, depth = queue.popleft()
+        for edge in out.get(node, []):
+            child = str(edge.get("target") or "")
+            if not child or child in seen:
+                continue
+            if child == wallet_id:
+                return depth + 1
+            seen.add(child)
+            queue.append((child, depth + 1))
+    return None
+
+
+def _split_merge_layering(out: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any]]:
+    """Origins that split funds to three or more addresses where two later merge.
+
+    This is the defensible layering signature: one address pays three or more
+    distinct targets and at least two of those targets send value to a common
+    address within two edges. A router or swap round-trip returns to the sender
+    instead and does not match.
+    """
+    results: list[dict[str, Any]] = []
+    for origin in sorted(out):
+        targets = sorted({str(edge.get("target") or "") for edge in out.get(origin, []) if edge.get("target")})
+        targets = [target for target in targets if target != origin]
+        if len(targets) < 3:
+            continue
+        reach: dict[str, set[str]] = {}
+        for target in targets:
+            seen: set[str] = set()
+            frontier = [target]
+            for _ in range(2):
+                next_frontier: list[str] = []
+                for node in frontier:
+                    for edge in out.get(node, []):
+                        child = str(edge.get("target") or "")
+                        if child and child != origin and child not in seen:
+                            seen.add(child)
+                            next_frontier.append(child)
+                frontier = next_frontier
+            reach[target] = seen
+        merges: dict[str, list[str]] = {}
+        for target, nodes in reach.items():
+            for node in nodes:
+                merges.setdefault(node, []).append(target)
+        merged = sorted(((len(ts), node, sorted(ts)) for node, ts in merges.items() if len(ts) >= 2), key=lambda item: (-item[0], item[1]))
+        if merged:
+            _, merge_node, merged_targets = merged[0]
+            results.append({"origin": origin, "targets": merged_targets, "split_count": len(targets), "merge": merge_node})
+    return results
+
+
+def _choke_point(case: dict[str, Any]) -> tuple[str, dict[str, float], dict[str, int]]:
+    """Choke point id with betweenness and degree maps, shared by metrics and scoring.
+
+    The choke point is where funds can be stopped: a non-victim cash-out class
+    node when present, otherwise the non-victim node with the highest
+    betweenness, outgoing value and degree.
+    """
+    nodes = case.get("nodes", [])
+    out, incoming = _adjacency(case)
+    node_ids = [str(node.get("id")) for node in nodes if node.get("id")]
+    types = {str(node.get("id")): str(node.get("type") or "NODE") for node in nodes}
+    centrality = _betweenness(node_ids, out)
+    degree = {node: len(out.get(node, [])) + len(incoming.get(node, [])) for node in node_ids}
+    victims = set(_victim_ids(case))
+    source = next(
+        (node for node in node_ids if node in victims),
+        next((node for node in node_ids if "victim" in types.get(node, "").lower()), node_ids[0] if node_ids else ""),
+    )
+    candidates = [node for node in node_ids if types.get(node) in {"VASPExchange", "SanctionedCluster", "Mixer", "Bridge", "Exchange"}]
+    candidates = [node for node in candidates if node != source]
+    if not candidates:
+        candidates = [node for node in node_ids if node != source] or list(node_ids)
+    choke = max(
+        candidates,
+        key=lambda node: (centrality.get(node, 0.0), sum(_amount(edge) for edge in out.get(node, [])), degree.get(node, 0)),
+        default="",
+    )
+    return choke, centrality, degree
 
 
 def _asset(edge: dict[str, Any]) -> str:
@@ -401,10 +560,22 @@ def detect_patterns(case: dict[str, Any]) -> list[dict[str, Any]]:
         patterns.append(
             {
                 "rule": "peel_chain",
-                "title": "Layering chain",
-                "description": f"Single-file pass-through chain of {len(longest) - 1} hops: {' -> '.join(longest[:8])}",
+                "title": "Pass-through chain",
+                "description": f"Single-file pass-through of {len(longest)} addresses and {len(longest) - 1} edges: {' -> '.join(longest[:8])}",
                 "evidence": longest[:20],
                 "severity": "medium",
+            }
+        )
+    layering = _split_merge_layering(out)
+    if layering:
+        top = layering[0]
+        patterns.append(
+            {
+                "rule": "split_merge_layering",
+                "title": "Layering (split then merge)",
+                "description": f"{len(layering)} split-and-merge structure(s); first splits to {top['split_count']} addresses, and {len(top['targets'])} of them later merge at {top['merge']}",
+                "evidence": [item["origin"] for item in layering[:10]],
+                "severity": "high",
             }
         )
     structuring = _structuring_windows(out)
@@ -434,11 +605,11 @@ def detect_patterns(case: dict[str, Any]) -> list[dict[str, Any]]:
     if cycles:
         patterns.append(
             {
-                "rule": "circular_flow",
-                "title": "Circular flow",
-                "description": f"{len(cycles)} directed cycle(s) return value to a node already on the path",
+                "rule": "round_trip",
+                "title": "Round-trip flow (normal routing by itself)",
+                "description": f"{len(cycles)} directed cycle(s) return value to an earlier address; a router or swap round-trip is normal routing, not layering by itself",
                 "evidence": cycles[:5],
-                "severity": "medium",
+                "severity": "low",
             }
         )
     return patterns
@@ -452,9 +623,12 @@ def graph_metrics(case: dict[str, Any]) -> dict[str, Any]:
     node_ids = [str(node.get("id")) for node in nodes if node.get("id")]
     types = {str(node.get("id")): str(node.get("type") or "NODE") for node in nodes}
     components = _components(node_ids, out, incoming)
-    centrality = _betweenness(node_ids, out)
-    degree = {node: len(out.get(node, [])) + len(incoming.get(node, [])) for node in node_ids}
-    source = next((node for node in node_ids if "victim" in types.get(node, "").lower()), node_ids[0] if node_ids else "")
+    choke, centrality, degree = _choke_point(case)
+    victims = set(_victim_ids(case))
+    source = next(
+        (node for node in node_ids if node in victims),
+        next((node for node in node_ids if "victim" in types.get(node, "").lower()), node_ids[0] if node_ids else ""),
+    )
     # Prefer the highest-risk sink first: mixer, then sanctioned cluster, bridge,
     # then exchange. The first reachable class gives the shortest path to it.
     path: list[str] = []
@@ -463,23 +637,6 @@ def graph_metrics(case: dict[str, Any]) -> dict[str, Any]:
         path = _shortest_path(source, targets, out)
         if path:
             break
-    choke_candidates = [
-        node for node in node_ids if types.get(node) in {"VASPExchange", "SanctionedCluster", "Mixer", "Bridge", "Exchange"}
-    ]
-    # A choke point is where funds can be stopped, never the victim's own source
-    # node when the case has other nodes to hold.
-    choke_candidates = [node for node in choke_candidates if node != source]
-    if not choke_candidates:
-        choke_candidates = [node for node in node_ids if node != source] or list(node_ids)
-    choke = max(
-        choke_candidates,
-        key=lambda node: (
-            centrality.get(node, 0.0),
-            sum(_amount(edge) for edge in out.get(node, [])),
-            degree.get(node, 0),
-        ),
-        default="",
-    )
     clusters = []
     for index, component in enumerate(sorted(components, key=len, reverse=True)[:20], 1):
         component_edges = [edge for edge in edges if str(edge.get("source")) in component or str(edge.get("target")) in component]
@@ -514,12 +671,18 @@ def graph_metrics(case: dict[str, Any]) -> dict[str, Any]:
 def score_wallet(case: dict[str, Any], wallet_id: str, hop_limit: int = 3) -> dict[str, Any]:
     """Rule-based risk score for one wallet, from its reachable trail in this case.
 
-    Rules are fixed and additive: mixer exposure +20, scam-cluster proximity +20
-    (reachable node with a CRITICAL recorded tier or a SanctionedCluster type),
-    cross-chain bridge traversal +15, rapid fan-out +15 (two or more same-asset
-    outgoing transfers inside 120 seconds). Every point names the evidence used.
+    Role rules: mixer exposure +20, scam-cluster proximity +20 (reachable node
+    with a CRITICAL recorded tier or a SanctionedCluster type), cross-chain
+    bridge traversal +15, rapid fan-out +15 (two or more same-asset outgoing
+    transfers inside 120 seconds). Flow rules are ratios so size and asset do
+    not change the meaning: share of the victim's traced funds moved out (10 to
+    30), distance from the victim (+5 per extra address, cap 15), pass-through
+    (5 or 10), speed after victim receipt (5 to 15), choke-point role +10,
+    split-and-merge layering +15. Every point names the evidence used. A victim
+    node is not scored as a suspect and a flow below 1% of victim funds is not
+    material. Thresholds are in docs/RISK_SCORING.md.
     """
-    out, _incoming = _adjacency(case)
+    out, incoming = _adjacency(case)
     nodes = {str(node.get("id")): node for node in case.get("nodes", [])}
     reachable = _reachable(wallet_id, out)
     reachable_nodes = [nodes[node] for node in reachable if node in nodes]
@@ -579,6 +742,137 @@ def score_wallet(case: dict[str, Any], wallet_id: str, hop_limit: int = 3) -> di
         )
         breakdown["rapid_fan_out"] = points
 
+    # Flow rules: every input is a ratio, a count or elapsed time, never an
+    # absolute coin amount, so the same trail shape scores the same at any size.
+    victim_ids = _victim_ids(case)
+    victim_set = set(victim_ids)
+    victim_reachable: set[str] = set()
+    for victim in victim_ids:
+        victim_reachable |= _reachable(victim, out)
+    incoming_totals, outgoing_totals = _flow_totals(case.get("edges", []))
+    wallet_out = outgoing_totals.get(wallet_id, {})
+    wallet_in_map = incoming_totals.get(wallet_id, {})
+    # Fall back to the largest incoming asset so a holding wallet still gets a
+    # distance factor when it has not sent funds onward yet.
+    primary = (
+        max(wallet_out, key=lambda asset: wallet_out[asset])
+        if wallet_out
+        else (max(wallet_in_map, key=lambda asset: wallet_in_map[asset]) if wallet_in_map else "")
+    )
+    if primary and wallet_id not in victim_set:
+        asset = primary
+        wallet_in = incoming_totals.get(wallet_id, {}).get(asset, 0.0)
+        victim_in = sum(incoming_totals.get(victim, {}).get(asset, 0.0) for victim in victim_ids)
+        victim_out = sum(outgoing_totals.get(victim, {}).get(asset, 0.0) for victim in victim_ids)
+        victim_base = max(victim_in, victim_out)
+        # Value arriving from any address reachable from a victim is victim money.
+        victim_origin = sum(
+            _amount(edge)
+            for edge in incoming.get(wallet_id, [])
+            if _asset(edge) == asset and str(edge.get("source") or "") in victim_reachable
+        )
+        # Onward value excludes money returned to a victim or to the wallet's own funder.
+        funders = {str(edge.get("source") or "") for edge in incoming.get(wallet_id, []) if _asset(edge) == asset}
+        excluded_targets = funders | victim_set
+        onward = sum(
+            _amount(edge)
+            for edge in out.get(wallet_id, [])
+            if _asset(edge) == asset and str(edge.get("target") or "") not in excluded_targets
+        )
+        linked = wallet_id in victim_reachable and victim_base > 0
+        victim_funds_share = min(1.0, max(0.0, (victim_origin / victim_base) * (onward / wallet_in))) if linked and wallet_in > 0 else 0.0
+        # Flows below 1% of the victim's traced funds are not material; dust stays LOW.
+        material = (victim_origin / victim_base >= MATERIAL_SHARE) if linked else True
+        if material:
+            points = _band_points(victim_funds_share, VICTIM_SHARE_BANDS)
+            if points:
+                rules.append(
+                    {
+                        "rule": "Victim funds moved out",
+                        "points": points,
+                        "description": f"moved {victim_funds_share * 100:.1f}% of the victim's traced {asset} funds out through this wallet ({_fmt_amount(onward)} of {_fmt_amount(victim_base)} {asset})",
+                    }
+                )
+                breakdown["victim_funds_moved"] = points
+            depth = _victim_distance(wallet_id, victim_ids, out) if linked else None
+            if linked and depth is not None and depth > 1:
+                addresses = depth + 1
+                points = min(DISTANCE_CAP, DISTANCE_POINTS * (depth - 1))
+                rules.append(
+                    {
+                        "rule": "Distance from victim",
+                        "points": points,
+                        "description": f"{addresses} addresses in the chain from the victim ({depth} edges)",
+                    }
+                )
+                breakdown["distance_from_victim"] = points
+            pass_through = min(1.0, onward / wallet_in) if wallet_in > 0 else 0.0
+            points = _band_points(pass_through, PASS_THROUGH_BANDS)
+            if points:
+                rules.append(
+                    {
+                        "rule": "Pass-through",
+                        "points": points,
+                        "description": f"forwarded {pass_through * 100:.1f}% of recorded {asset} inflow onward ({_fmt_amount(onward)} out against {_fmt_amount(wallet_in)} in)",
+                    }
+                )
+                breakdown["pass_through"] = points
+            if linked:
+                victim_times = [
+                    _parse_time(edge.get("timestamp"))
+                    for edge in incoming.get(wallet_id, [])
+                    if _asset(edge) == asset and str(edge.get("source") or "") in victim_reachable
+                ]
+                out_times = [
+                    _parse_time(edge.get("timestamp"))
+                    for edge in out.get(wallet_id, [])
+                    if _asset(edge) == asset and str(edge.get("target") or "") not in excluded_targets
+                ]
+                gaps = [
+                    gap
+                    for received in victim_times
+                    if received is not None
+                    for sent in out_times
+                    if sent is not None
+                    for gap in [_seconds_between(received, sent)]
+                    if gap is not None
+                ]
+                if gaps:
+                    gap = min(gaps)
+                    points = next((score for limit, score in TIMING_BANDS if gap <= limit), 0)
+                    if points:
+                        span = (
+                            f"{int(gap)} seconds" if gap < 3600 else f"{gap / 3600:.1f} hours" if gap < 86400 else f"{gap / 86400:.1f} days"
+                        )
+                        rules.append(
+                            {
+                                "rule": "Fast transfer after victim receipt",
+                                "points": points,
+                                "description": f"onward {asset} transfer {span} after victim funds arrived",
+                            }
+                        )
+                        breakdown["timing_after_victim"] = points
+            choke, centrality, degree = _choke_point(case)
+            if wallet_id == choke and centrality.get(wallet_id, 0.0) > 0 and degree.get(wallet_id, 0) >= 2:
+                rules.append(
+                    {
+                        "rule": "Choke-point role",
+                        "points": CHOKE_POINTS,
+                        "description": f"highest-betweenness address in the case graph (betweenness {centrality.get(wallet_id, 0.0):.4f})",
+                    }
+                )
+                breakdown["choke_point_role"] = CHOKE_POINTS
+    layering = next((item for item in _split_merge_layering(out) if item["origin"] == wallet_id), None)
+    if layering is not None:
+        rules.append(
+            {
+                "rule": "Split-and-merge layering",
+                "points": LAYERING_POINTS,
+                "description": f"splits funds to {layering['split_count']} addresses, and {len(layering['targets'])} of them later merge at {layering['merge']}",
+            }
+        )
+        breakdown["split_merge_layering"] = LAYERING_POINTS
+
     total = min(100, sum(item["points"] for item in rules))
     tier = "CRITICAL" if total >= 70 else "HIGH" if total >= 45 else "ELEVATED" if total >= 20 else "LOW"
     trace = trace_taint(case.get("edges", []), wallet_id, hop_limit=hop_limit)
@@ -592,7 +886,11 @@ def score_wallet(case: dict[str, Any], wallet_id: str, hop_limit: int = 3) -> di
         "rule_points": rules,
         "score_basis": "explainable rules over the stored case graph; not a live chain balance or a finding of guilt",
         "totals": trace["totals"],
+        # Depth is the number of edges from the wallet to the traced boundary.
         "traced_hop_depth": depth,
+        # Hops are the addresses visited in the trace; edges are the transfers.
+        "traced_hop_count": len(trace.get("hops", [])),
+        "traced_edge_count": int(trace.get("edges_counted", 0)),
         "hop_limit": hop_limit,
         "case_id": case.get("case_id"),
         "source": "case_graph_rules",
@@ -613,8 +911,9 @@ def analyze_case(case: dict[str, Any], overlaps: list[dict[str, Any]] | None = N
         "sanctioned_cluster": 20,
         "bridge_traversal": 20,
         "fan_out_burst": 15,
+        "split_merge_layering": 20,
         "peel_chain": 10,
-        "circular_flow": 10,
+        "round_trip": 5,
         "structuring": 5,
         "amount_outlier": 5,
     }
@@ -628,10 +927,6 @@ def analyze_case(case: dict[str, Any], overlaps: list[dict[str, Any]] | None = N
         for pattern in patterns
     ]
     edges = case.get("edges", [])
-    if len(edges) >= 5 and not any(pattern["rule"] == "peel_chain" for pattern in patterns):
-        reasons.append(
-            {"rule": "Layering depth", "description": f"{len(edges)} hops recorded in the fund-flow graph", "score": 10, "evidence": []}
-        )
     total = min(100, sum(int(reason["score"]) for reason in reasons))
     # The case score must never be lower than the worst wallet rule score on the
     # same graph, or the agent and /api/risk would give two numbers for one wallet.
@@ -668,7 +963,7 @@ def analyze_case(case: dict[str, Any], overlaps: list[dict[str, Any]] | None = N
         action = "Review shared entities with linked cases before issuing notice"
     else:
         action = "Review the graph trail and attach evidence before issuing notice"
-    sentences = [f"Case {case.get('case_id')}: {len(case.get('nodes', []))} entities, {len(edges)} hops."]
+    sentences = [f"Case {case.get('case_id')}: {len(case.get('nodes', []))} entities, {len(edges)} edges."]
     if choke.get("node"):
         sentences.append(f"Choke point is {choke['node']} ({choke.get('type')}, betweenness {choke.get('betweenness')}).")
     if metrics.get("shortest_cashout_path"):
@@ -721,9 +1016,7 @@ def triage_summary(case: dict[str, Any]) -> str:
         if label and label not in labels:
             labels.append(label)
     utrs = [str(item) for item in case.get("utrs") or [] if item and not str(item).startswith("UNKNOWN")]
-    parts = [
-        f"Q-Sahayak triage: {len(nodes)} entities, {len(edges)} hops, INR {case.get('amount_inr', 0)}",
-    ]
+    parts = [f"Q-Sahayak triage: {len(nodes)} entities, {len(edges)} edges, INR {case.get('amount_inr', 0)}"]
     if utrs:
         parts.append(f"UTRs {', '.join(utrs[:5])}")
     if labels:

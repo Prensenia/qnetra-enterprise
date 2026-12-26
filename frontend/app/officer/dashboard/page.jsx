@@ -95,14 +95,14 @@ export default function OfficerDashboard() {
         }),
       })
       if (res.received) {
-        toast.success(`₹${SAMPLE_HOP_AMOUNT.toLocaleString('en-IN')} hop recorded — ${target}`)
+        toast.success(`₹${SAMPLE_HOP_AMOUNT.toLocaleString('en-IN')} transfer edge recorded — ${target}`)
       } else {
         toast('Duplicate event — nothing added')
       }
       load()
     } catch (err) {
       if (isBackendUnreachable(err)) {
-        toast.error('Backend unreachable — no hop was added')
+        toast.error('Backend unreachable — no edge was added')
         return
       }
       toast.error(`Webhook rejected — ${String(/** @type {{ message?: string }} */ (err)?.message || err).slice(0, 100)}`)
@@ -174,7 +174,7 @@ export default function OfficerDashboard() {
           <h1 className="text-2xl font-bold text-cyan">Officer Command Dashboard</h1>
           <p className="text-sm text-slate-300 mt-1">Choose a case below to investigate or dispatch a notice.</p>
         </div>
-        {demoSession === false && <button onClick={() => { if (isAuditor) { toast.error('Refused — read-only compliance auditor mode'); return } webhook() }} aria-disabled={isAuditor} className={`px-3 py-2 bg-panel border border-edge rounded flex items-center gap-2 ${isAuditor ? 'opacity-40 cursor-not-allowed' : ''}`}><Play size={14} /> Add sample hop (₹{SAMPLE_HOP_AMOUNT.toLocaleString('en-IN')})</button>}
+        {demoSession === false && <button onClick={() => { if (isAuditor) { toast.error('Refused — read-only compliance auditor mode'); return } webhook() }} aria-disabled={isAuditor} className={`px-3 py-2 bg-panel border border-edge rounded flex items-center gap-2 ${isAuditor ? 'opacity-40 cursor-not-allowed' : ''}`}><Play size={14} /> Add sample transfer (₹{SAMPLE_HOP_AMOUNT.toLocaleString('en-IN')})</button>}
       </div>
       <Narrator screen="dashboard" />
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

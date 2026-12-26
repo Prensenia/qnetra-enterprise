@@ -86,7 +86,7 @@ export default function RiskInspectorDrawer({ walletId, node = null, caseId, evi
         <div>Server taint totals</div>
         <div>INR: {formatTotal(totals.INR)}</div>
         <div>USDT: {formatTotal(totals.USDT)}</div>
-        {risk?.hop_limit && <div>Hop limit: {risk.hop_limit}</div>}
+        {risk?.hop_limit && <div>Trace depth limit (edges): {risk.hop_limit}</div>}
       </div>
 
       <div className="mt-3">

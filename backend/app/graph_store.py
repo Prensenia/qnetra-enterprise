@@ -122,6 +122,8 @@ def get_hops(wallet_id: str, hop_limit: int = HOP_LIMIT, agency: str = "") -> di
             "nodes": [],
             "edges": [],
             "hops": [],
+            "hop_count": 0,
+            "edge_count": 0,
             "totals": {},
             "source": "stored_exhibits",
             "hop_limit": hop_limit,
@@ -155,6 +157,9 @@ def get_hops(wallet_id: str, hop_limit: int = HOP_LIMIT, agency: str = "") -> di
         "nodes": nodes,
         "edges": edges,
         "hops": trace["hops"] + inbound_hops,
+        # Hops are addresses in the chain; edges are the transfers between them.
+        "hop_count": len(nodes),
+        "edge_count": len(edges),
         "totals": trace["totals"],
         "source": "stored_exhibits",
         "hop_limit": hop_limit,

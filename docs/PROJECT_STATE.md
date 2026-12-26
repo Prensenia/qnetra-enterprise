@@ -950,3 +950,35 @@ in-app verify would still pass.
   box — creating the cron entry or Task Scheduler task is a deploy-time
   operator step; days before an operator's first export stay unwitnessed;
   Render/Vercel deploys remain with Pranshu.
+
+## 17. Risk scoring that works for any case, 2026-12-26
+
+* `score_wallet` now combines the four role rules (mixer, critical/sanctioned
+  cluster, bridge, rapid fan-out) with ratio-based flow rules: share of the
+  victim's traced funds moved out, distance from the victim, pass-through,
+  speed after victim receipt, choke-point role and split-and-merge layering.
+  No factor uses an absolute coin amount, address, case name or transaction
+  hash; flows below 1% of the victim's traced funds are not material, so dust
+  stays LOW. Factor table, thresholds and reasons: `docs/RISK_SCORING.md`.
+* Labels: router or swap round-trips are now `round_trip` "Round-trip flow
+  (normal routing by itself)", the single-file chain is "Pass-through chain",
+  and only a 3+ split that later merges is `split_merge_layering` "Layering
+  (split then merge)". A hop means an address in the chain; an edge means one
+  transfer. API, UI and the Section 63 PDF use the same wording.
+* `analyze_case` no longer adds a "Layering depth" score from the edge count;
+  the case score is the pattern points plus the worst wallet rule score.
+* New `backend/tests/test_risk_scoring.py` covers the scenario spread (dust,
+  single small, moderate retail, large theft, exchange hack, split-and-merge
+  layering, router round-trip, pass-through), monotonic checks for funds moved
+  out and distance from the victim, missing/zero amounts, the router label and
+  hop/edge wording.
+* WazirX local check (`WI-2024-0718-WAZIRX`, local `qnetra_dev` only): the
+  attacker address moved from 15/100 LOW to 35/100 ELEVATED (rapid fan-out,
+  pass-through, choke-point role). It does not reach HIGH because the stored
+  graph has no edge from the victim wallet to the attacker wallet and no
+  victim outflow in ETH, so the victim-relative factors have no data. No
+  special case was added for it.
+* Amount units remain open: ingest still stores non-INR node amounts in
+  `amount_usdt` and totals in `total_usdt`. The risk engine reads edge `asset`
+  and `amount` directly, so scoring is not affected, but the field rename and
+  migration are left for a separate change.

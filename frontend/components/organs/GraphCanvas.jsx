@@ -31,7 +31,7 @@ const LEGEND = [
 const provenanceLabel = item => {
   const status = item?.verification_status || 'alleged'
   const exhibit = item?.evidence_id ? `ev ${String(item.evidence_id).slice(0, 8)}` : 'no exhibit'
-  const hop = Number.isFinite(Number(item?.hop)) ? ` · hop ${Number(item?.hop)}` : ''
+  const hop = Number.isFinite(Number(item?.hop)) ? ` · edge step ${Number(item?.hop)}` : ''
   return `${status} · ${exhibit}${hop}`
 }
 
@@ -210,7 +210,7 @@ const GraphCanvas = forwardRef(
         try {
           const data = await fetchWalletHops(id)
           if (!data.nodes?.length) {
-            toast('No further hops recorded for this identifier')
+            toast('No further edges recorded for this identifier')
             return
           }
           let added = 0
@@ -226,7 +226,7 @@ const GraphCanvas = forwardRef(
               added += 1
             }
           })
-          if (!added) { toast('No further hops recorded for this identifier'); return }
+          if (!added) { toast('No further edges recorded for this identifier'); return }
           core.layout(/** @type {import('cytoscape').LayoutOptions} */ (/** @type {unknown} */ ({ name: 'cose-bilkent', animate: true }))).run()
           toast.success(`${added} additional element${added === 1 ? '' : 's'} loaded`)
         } catch (err) {

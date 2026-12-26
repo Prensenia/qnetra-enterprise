@@ -390,7 +390,7 @@ def sec63_pdf(req: Sec63Request, request: Request, user=Depends(require_writer))
         for i, s in enumerate(steps, 1):
             ratio = float(s.get("new_ratio", 0))
             line(
-                f"Hop {i}: {s.get('wallet_address', 'wallet')} | pre-balance {s.get('pre_balance', 0)} | "
+                f"Chain address {i}: {s.get('wallet_address', 'wallet')} | pre-balance {s.get('pre_balance', 0)} | "
                 f"received {s.get('received_amount', 0)} | new ratio = (received x prior ratio) / (pre + received) "
                 f"= {ratio * 100:.1f}%",
                 size=8,
