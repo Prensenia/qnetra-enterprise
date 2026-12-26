@@ -108,6 +108,9 @@ export default function AuditTrailTable({ caseId, entries: controlledEntries, ev
   const serverBroken = chain && !chain.verified
   const brokenIndex = typeof chain?.first_bad_index === 'number' ? chain.first_bad_index : null
   const last = entries[entries.length - 1]
+  // With no case selected the ledger must ask for a case, not claim the
+  // history or the evidence is empty.
+  const hasCase = Boolean(caseId)
 
   // Save one exhibit from the authenticated download route, or show why the server refused.
   /** @param {EvidenceRow} e */
@@ -145,7 +148,9 @@ export default function AuditTrailTable({ caseId, entries: controlledEntries, ev
           : '[!] SERVER REPORTS THE CHAIN OR ITS ANCHORS AS NOT VERIFIED'
         : error
           ? '[!] LEDGER UNREADABLE'
-          : 'No entries'
+          : hasCase
+            ? 'No entries'
+            : 'No case selected'
   const badgeTone = verified ? 'ok' : serverBroken || error ? 'danger' : 'neutral'
 
   return (
@@ -192,7 +197,11 @@ export default function AuditTrailTable({ caseId, entries: controlledEntries, ev
 
       {error && <ErrorBanner title="The audit trail could not be loaded" message={error} onRetry={load} retrying={loading} />}
 
-      {!loading && !error && entries.length === 0 && <div className="text-slate-300">No audit entries are recorded. Use Read Chain to check again.</div>}
+      {!loading && !error && entries.length === 0 && (
+        <div className="text-slate-300">
+          {hasCase ? 'No audit entries are recorded. Use Read Chain to check again.' : 'Select a case to read its audit trail.'}
+        </div>
+      )}
 
       {evidence.length > 0 && (
         <div className="pt-1 space-y-1">
@@ -217,7 +226,9 @@ export default function AuditTrailTable({ caseId, entries: controlledEntries, ev
 
       {!loading && !error && evidence.length === 0 && (
         <div className="border border-dashed border-edge rounded p-3 text-slate-300">
-          No evidence files are stored for this case. Attach a bank statement from the case workspace.
+          {hasCase
+            ? 'No evidence files are stored for this case. Attach a bank statement from the case workspace.'
+            : 'Select a case to see its stored evidence files.'}
         </div>
       )}
 

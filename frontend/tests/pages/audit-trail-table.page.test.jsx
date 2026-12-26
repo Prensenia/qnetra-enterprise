@@ -36,4 +36,14 @@ describe('audit trail table states', () => {
     expect(screen.getByText(/No evidence files are stored/)).toBeTruthy()
     expect(screen.queryByText('The audit trail could not be loaded')).toBeNull()
   })
+
+  it('asks for a case instead of claiming empty records when no case is selected', () => {
+    renderPage(<AuditTrailTable caseId="" />)
+
+    expect(screen.getByText('No case selected')).toBeTruthy()
+    expect(screen.getByText('Select a case to read its audit trail.')).toBeTruthy()
+    expect(screen.getByText('Select a case to see its stored evidence files.')).toBeTruthy()
+    expect(screen.queryByText(/No audit entries are recorded/)).toBeNull()
+    expect(screen.queryByText(/No evidence files are stored/)).toBeNull()
+  })
 })
