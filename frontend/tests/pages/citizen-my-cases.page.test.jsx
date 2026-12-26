@@ -24,6 +24,8 @@ describe('citizen my-cases page', () => {
     renderPage(<MyCases />)
     await waitFor(() => expect(screen.getByText('CYB-1')).toBeTruthy())
     expect(screen.getByText(/UPI \/ QR Fraud/)).toBeTruthy()
+    expect(screen.getByText(/90-day filing period runs from the end of the bank’s applicable response timeline/)).toBeTruthy()
+    expect(screen.getByText(/unsatisfactory bank response can be challenged before that timeline expires/)).toBeTruthy()
   })
 
   // A failed read shows the error banner with a retry control.

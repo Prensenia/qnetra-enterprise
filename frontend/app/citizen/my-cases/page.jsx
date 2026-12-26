@@ -110,7 +110,7 @@ This is an analytical lead, not a final finding of guilt. Output generated requi
       {!loading && !error && cases.length === 0 && (
         <div className="bg-slate-800 border border-slate-700 rounded p-4 text-sm text-slate-300 space-y-2">
           <div>You have not filed a complaint yet.</div>
-          <a href="/citizen/helpdesk" className="inline-block px-3 py-1.5 bg-emerald-600 text-white rounded text-xs">Start a complaint</a>
+          <a href="/citizen/helpdesk" className="inline-block min-h-[40px] px-3 py-2 bg-emerald-600 text-white rounded text-sm font-semibold">Start a complaint</a>
         </div>
       )}
       {cases.map(c => (
@@ -119,17 +119,18 @@ This is an analytical lead, not a final finding of guilt. Output generated requi
           <div className="text-sm">{c.scam_type} - ₹{c.amount_inr}</div>
           <div className="text-xs text-slate-400">{c.description}</div>
           {c.ncrp_id && <div className="text-xs text-slate-400">NCRP ID: {c.ncrp_id}</div>}
-          <div className="text-xs font-bold text-emerald-300">Bank dispute & restoration timeline (RBI circular + BNSS 2023)</div>
-          <ol className="list-decimal pl-5 text-xs text-slate-300 space-y-1">
-            <li>0-24 Hours: Call 1930 + send same-day written email.</li>
-            <li>Day 1-15: Bank internal grievance & nodal officer escalation.</li>
-            <li>Day 30-90: RBI Integrated Ombudsman filing (strict 90-day limit).</li>
-            <li>After a lien hold: apply for restoration of untainted money under Section 107 BNSS 2023 (Indemnity Bond, Bank Statement, NCRP Ack).</li>
+          <div className="text-sm font-bold text-emerald-300">What to do next</div>
+          <div className="text-xs text-slate-400">Bank dispute and restoration timeline under the RBI circular and BNSS 2023.</div>
+          <ol className="list-decimal pl-5 text-sm text-slate-300 space-y-1.5">
+            <li>Within 24 hours: call 1930 and send the bank dispute email.</li>
+            <li>Days 1–15: follow the bank’s grievance process, then contact its nodal officer if needed.</li>
+            <li>RBI Integrated Ombudsman: the 90-day filing period runs from the end of the bank’s applicable response timeline or its last communication, whichever is later. An unsatisfactory bank response can be challenged before that timeline expires.</li>
+            <li>After a lien hold: apply for restoration of untainted money under Section 107 BNSS 2023 with the indemnity bond, bank statement and NCRP acknowledgement.</li>
           </ol>
           <div className="flex flex-wrap gap-2">
-            <button onClick={() => copyEmail(c)} className="px-3 py-1 bg-slate-700 text-white rounded text-xs">Copy Same-Day Bank Dispute Email</button>
-            <button onClick={() => downloadCompLetter(c)} className="px-3 py-1 bg-slate-700 text-white rounded text-xs">Download RBI Compensation Letter</button>
-            <button onClick={() => downloadRestorationPacket(c)} className="px-3 py-1 bg-slate-700 text-white rounded text-xs">Download BNSS Sec 107 Restoration Packet</button>
+            <button onClick={() => copyEmail(c)} className="min-h-[40px] px-3 py-2 bg-slate-700 text-white rounded text-sm">Copy Same-Day Bank Dispute Email</button>
+            <button onClick={() => downloadCompLetter(c)} className="min-h-[40px] px-3 py-2 bg-slate-700 text-white rounded text-sm">Download RBI Compensation Letter</button>
+            <button onClick={() => downloadRestorationPacket(c)} className="min-h-[40px] px-3 py-2 bg-slate-700 text-white rounded text-sm">Download BNSS Sec 107 Restoration Packet</button>
           </div>
         </div>
       ))}

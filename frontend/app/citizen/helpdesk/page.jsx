@@ -405,10 +405,34 @@ export default function CitizenHelpdesk() {
 
   return (
     <div className="space-y-4">
+      <div className="p-3 border border-emerald-700 rounded bg-emerald-950 text-emerald-200 flex items-center justify-between flex-wrap gap-3">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold text-emerald-300">{t(lang,'title')}</h1>
+          <p className="text-xs sm:text-sm mt-1">{t(lang,'emergency')} — {t(lang,'goldenHour')}</p>
+        </div>
+        <div className="flex gap-2 items-center flex-wrap">
+          <div className="flex items-center gap-1 flex-wrap" role="group" aria-label="Language">
+            <Globe size={13} className="text-emerald-300 mr-0.5" aria-hidden="true" />
+            {LANGS.map(l => (
+              <button
+                key={l.code}
+                type="button"
+                onClick={() => setLang(l.code)}
+                aria-pressed={lang === l.code}
+                title={`${l.label} (${l.code})`}
+                className={`min-h-[32px] px-2 py-1 rounded border text-xs transition-colors ${lang === l.code ? 'bg-emerald-600 border-emerald-400 text-white font-bold' : 'bg-slate-900 border-slate-600 text-slate-300 hover:border-emerald-500'}`}
+              >
+                {l.label}
+              </button>
+            ))}
+          </div>
+          <a href="tel:1930" className="min-h-[36px] px-3 py-1.5 bg-red-600 text-white rounded text-sm font-semibold">{t(lang,'call1930')}</a>
+        </div>
+      </div>
       {isDemo && (
         <div className="p-3 border border-emerald-700 rounded bg-emerald-950 text-emerald-200 text-sm flex items-center justify-between flex-wrap gap-2">
           <span>{t(lang,'demoBadge')}</span>
-          <div className="flex gap-2">
+          <div className="flex flex-col sm:flex-row flex-wrap gap-2">
             <button onClick={loadDemo} className="px-3 py-1 bg-emerald-600 text-white rounded text-xs">{t(lang,'demoReload')}</button>
             <button onClick={resetForm} className="px-3 py-1 bg-slate-700 text-white rounded text-xs">{t(lang,'demoClear')}</button>
           </div>
@@ -430,29 +454,7 @@ export default function CitizenHelpdesk() {
 
       <GoldenHourBanner incidentTime={form.incident_time} lang={lang} />
 
-      <div className="p-3 border border-emerald-700 rounded bg-emerald-950 text-emerald-200 text-sm flex items-center justify-between flex-wrap gap-2">
-        <div>{t(lang,'emergency')} — {t(lang,'goldenHour')}</div>
-        <div className="flex gap-2 items-center flex-wrap">
-          <div className="flex items-center gap-1 flex-wrap" role="group" aria-label="Language">
-            <Globe size={13} className="text-emerald-300 mr-0.5" aria-hidden="true" />
-            {LANGS.map(l => (
-              <button
-                key={l.code}
-                type="button"
-                onClick={() => setLang(l.code)}
-                aria-pressed={lang === l.code}
-                title={`${l.label} (${l.code})`}
-                className={`px-2 py-1 rounded border text-xs transition-colors ${lang === l.code ? 'bg-emerald-600 border-emerald-400 text-white font-bold' : 'bg-slate-900 border-slate-600 text-slate-300 hover:border-emerald-500'}`}
-              >
-                {l.label}
-              </button>
-            ))}
-          </div>
-          <a href="tel:1930" className="px-3 py-1 bg-red-600 text-white rounded text-xs">{t(lang,'call1930')}</a>
-        </div>
-      </div>
-
-            <Narrator screen="helpdesk" lang={lang} />
+      <Narrator screen="helpdesk" lang={lang} />
       <div className="flex gap-2 text-xs">
         {[1, 2, 3].map(s => (
           <div key={s} className={`flex-1 p-2 rounded text-center ${step===s ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-400'}`}>
@@ -460,18 +462,6 @@ export default function CitizenHelpdesk() {
           </div>
         ))}
       </div>
-
-      <details className="bg-slate-800 border border-slate-700 rounded-xl p-4">
-        <summary className="cursor-pointer text-sm font-bold text-emerald-400">{t(lang,'smsDrawer')}</summary>
-        <textarea value={smsText} onChange={e=>setSmsText(e.target.value)} placeholder="Paste SMS/receipt..." className="w-full bg-slate-900 border border-slate-700 rounded px-3 py-2 text-sm mt-2" rows={3} />
-        <div className="mt-2 flex gap-2 items-center">
-          <button onClick={parseSMS} className="px-3 py-1 bg-emerald-600 text-white rounded text-sm">{t(lang,'autoFill')}</button>
-          <Button variant="secondary" onClick={() => ocrInputRef.current?.click()}>
-            {ocrLoading ? t(lang,'extracting') : t(lang,'ocrAdd')}
-          </Button>
-          <input ref={ocrInputRef} type="file" accept="image/*" tabIndex={-1} className="sr-only" aria-label="Add a receipt photo" aria-hidden="true" onChange={e=>{ handleOcrFile(e.target.files?.[0]); e.target.value = '' }} />
-        </div>
-      </details>
 
       {(form.scam_type === 'APK / Remote Access Scam' || smsText.toLowerCase().includes('http') || smsText.toLowerCase().includes('apk')) && (
         <div className="p-3 border border-red-600 rounded bg-red-950 text-red-200 text-sm">
@@ -484,7 +474,7 @@ export default function CitizenHelpdesk() {
           <QSahayakBot form={form} setForm={setForm} lang={lang} setLang={setLang} demoMode={isDemo} initialMessages={messages} onMessagesChange={setMessages} attachedFiles={files} onAttachFiles={handleFiles} />
         </div>
         <div className="lg:col-span-7 min-w-0 self-start bg-slate-800 border border-slate-700 rounded-xl p-4">
-          <h2 className="text-lg font-bold text-emerald-400 mb-3">{t(lang,'title')} — {step===1 ? t(lang,'step1') : step===2 ? t(lang,'step2') : t(lang,'step3')}</h2>
+          <h2 className="text-lg font-bold text-emerald-400 mb-3">{step===1 ? t(lang,'step1') : step===2 ? t(lang,'step2') : t(lang,'step3')}</h2>
           {step === 1 && (
             <div className="space-y-3">
               <Field id="scam-type" label={t(lang,'scamType')}>
@@ -497,7 +487,7 @@ export default function CitizenHelpdesk() {
               </select>
               </Field>
               <Field id="incident-time" label={`${t(lang,'incidentTime')} (IST UTC+5:30)`}>
-              <div className="flex gap-2">
+              <div className="flex flex-col sm:flex-row flex-wrap gap-2">
                 <input id="incident-time" type="datetime-local" max={new Date().toISOString().slice(0,16)} value={form.incident_time} onChange={e=>setForm({...form, incident_time: e.target.value})} className="flex-1 min-w-0 bg-slate-900 border border-slate-700 rounded px-3 py-2 text-slate-100 [color-scheme:dark]" />
                 <button onClick={setNow} className="px-3 py-2 bg-slate-700 text-white rounded text-xs">{t(lang,'justNow')}</button>
                 <button onClick={() => setForm({...form, incident_time: ''})} className="px-3 py-2 bg-slate-700 text-white rounded text-xs">{t(lang,'dontKnowTime')}</button>
@@ -538,22 +528,22 @@ export default function CitizenHelpdesk() {
               </Field>
 
               <Field id="suspect-upi" label={t(lang,'suspectUpi')}>
-              <div className="flex gap-2">
-                <input id="suspect-upi" value={form.suspect_upi} onChange={e=>setForm({...form, suspect_upi: e.target.value})} placeholder="e.g., scammer@paytm or 918273645512" className="flex-1 bg-slate-900 border border-slate-700 rounded px-3 py-2" />
+              <div className="flex flex-col sm:flex-row flex-wrap gap-2">
+                <input id="suspect-upi" value={form.suspect_upi} onChange={e=>setForm({...form, suspect_upi: e.target.value})} placeholder="e.g., scammer@paytm or 918273645512" className="flex-1 min-w-0 bg-slate-900 border border-slate-700 rounded px-3 py-2" />
                 <button onClick={() => setUnknown('suspect_upi', 'UNKNOWN_SUSPECT_IDENTIFIER')} className="px-2 py-1 text-xs border border-slate-600 rounded">{t(lang,'dontKnow')}</button>
               </div>
               </Field>
 
               <Field id="suspect-wallet" label={t(lang,'suspectWallet')}>
-              <div className="flex gap-2">
-                <input id="suspect-wallet" value={form.suspect_wallet} onChange={e=>setForm({...form, suspect_wallet: e.target.value})} placeholder="e.g., TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE (TRC-20)" className="flex-1 bg-slate-900 border border-slate-700 rounded px-3 py-2" />
+              <div className="flex flex-col sm:flex-row flex-wrap gap-2">
+                <input id="suspect-wallet" value={form.suspect_wallet} onChange={e=>setForm({...form, suspect_wallet: e.target.value})} placeholder="e.g., TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE (TRC-20)" className="flex-1 min-w-0 bg-slate-900 border border-slate-700 rounded px-3 py-2" />
                 <button onClick={() => setUnknown('suspect_wallet', 'UNKNOWN_SUSPECT_IDENTIFIER')} className="px-2 py-1 text-xs border border-slate-600 rounded">{t(lang,'dontKnow')}</button>
               </div>
               </Field>
 
               <Field id="exchange" label={t(lang,'exchange')}>
-              <div className="flex gap-2">
-                <select id="exchange" value={form.exchange} onChange={e=>setForm({...form, exchange: e.target.value})} className="flex-1 bg-slate-900 border border-slate-700 rounded px-3 py-2">
+              <div className="flex flex-col sm:flex-row flex-wrap gap-2">
+                <select id="exchange" value={form.exchange} onChange={e=>setForm({...form, exchange: e.target.value})} className="flex-1 min-w-0 bg-slate-900 border border-slate-700 rounded px-3 py-2">
                   <option value="">None / Pure UPI-Bank Fraud</option>
                   <option>CoinDCX (FIU-IND Registered)</option>
                   <option>Mudrex (FIU-IND Registered)</option>
@@ -574,8 +564,8 @@ export default function CitizenHelpdesk() {
               </Field>
 
               <Field id="utr" label={t(lang,'utr')} error={errors.utr}>
-              <div className="flex gap-2">
-                <input id="utr" value={form.utrs[0] || ''} onChange={e=>setForm({...form, utrs: [e.target.value.replace(/\D/g,'').slice(0,12)]})} placeholder="e.g., 432918475612 (from bank SMS or UPI receipt)" pattern="\d{12}" inputMode="numeric" aria-invalid={Boolean(errors.utr)} aria-describedby={errors.utr ? 'utr-error' : undefined} className={`flex-1 bg-slate-900 border rounded px-3 py-2 ${errors.utr ? 'border-red-500' : 'border-slate-700'}`} />
+              <div className="flex flex-col sm:flex-row flex-wrap gap-2">
+                <input id="utr" value={form.utrs[0] || ''} onChange={e=>setForm({...form, utrs: [e.target.value.replace(/\D/g,'').slice(0,12)]})} placeholder="e.g., 432918475612 (from bank SMS or UPI receipt)" pattern="\d{12}" inputMode="numeric" aria-invalid={Boolean(errors.utr)} aria-describedby={errors.utr ? 'utr-error' : undefined} className={`flex-1 min-w-0 bg-slate-900 border rounded px-3 py-2 ${errors.utr ? 'border-red-500' : 'border-slate-700'}`} />
                 <button onClick={() => setUnknown('utrs', ['UNKNOWN_UTR_BANK_STATEMENT_PENDING'])} className="px-2 py-1 text-xs border border-slate-600 rounded">{t(lang,'dontKnow')}</button>
               </div>
               {form.utrs[0] === 'UNKNOWN_UTR_BANK_STATEMENT_PENDING' && <div className="text-xs text-emerald-300">No problem—your bank statement or SMS will have this, and officers can still trace using your bank account & timestamp.</div>}
@@ -600,7 +590,7 @@ export default function CitizenHelpdesk() {
               </div>
               </Field>
 
-              <div className="flex gap-2">
+              <div className="flex flex-col sm:flex-row flex-wrap gap-2">
                 <button onClick={()=>setStep(1)} className="px-3 py-2 bg-slate-700 text-white rounded">{t(lang,'back')}</button>
                 <Button onClick={() => { if (validate(['victim_bank', 'amount_inr', 'utr'])) setStep(3) }}>{t(lang,'next')}</Button>
               </div>
@@ -652,7 +642,7 @@ export default function CitizenHelpdesk() {
               {submitError && (
                 <ErrorBanner title="The complaint was not filed" message={submitError} onRetry={submit} />
               )}
-              <div className="flex gap-2">
+              <div className="flex flex-col sm:flex-row flex-wrap gap-2">
                 <button onClick={()=>setStep(2)} className="px-3 py-2 bg-slate-700 text-white rounded">{t(lang,'back')}</button>
                 <Button onClick={submit} disabled={submitting}>{submitting ? 'Filing…' : t(lang,'submit')}</Button>
               </div>
@@ -660,6 +650,18 @@ export default function CitizenHelpdesk() {
           )}
         </div>
       </div>
+      <details className="bg-slate-800 border border-slate-700 rounded-xl p-4">
+        <summary className="cursor-pointer text-sm font-bold text-emerald-400">{t(lang,'smsDrawer')}</summary>
+        <label htmlFor="sms-text" className="sr-only">{t(lang,'smsDrawer')}</label>
+        <textarea id="sms-text" value={smsText} onChange={e=>setSmsText(e.target.value)} placeholder="Paste SMS/receipt..." className="w-full bg-slate-900 border border-slate-700 rounded px-3 py-2 text-sm mt-2" rows={3} />
+        <div className="mt-2 flex flex-wrap gap-2 items-center">
+          <button onClick={parseSMS} className="min-h-[36px] px-3 py-1.5 bg-emerald-600 text-white rounded text-sm">{t(lang,'autoFill')}</button>
+          <Button variant="secondary" onClick={() => ocrInputRef.current?.click()}>
+            {ocrLoading ? t(lang,'extracting') : t(lang,'ocrAdd')}
+          </Button>
+          <input ref={ocrInputRef} type="file" accept="image/*" tabIndex={-1} className="sr-only" aria-label="Add a receipt photo" aria-hidden="true" onChange={e=>{ handleOcrFile(e.target.files?.[0]); e.target.value = '' }} />
+        </div>
+      </details>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         {[
           ['1', t(lang,'stepCard1Title'), t(lang,'stepCard1Body')],

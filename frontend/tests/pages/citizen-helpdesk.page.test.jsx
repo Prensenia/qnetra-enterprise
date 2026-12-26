@@ -17,7 +17,8 @@ describe('citizen helpdesk page', () => {
   it('renders the heading and step 1 controls', () => {
     signInAs('Citizen', 'victim@test.in')
     renderPage(<CitizenHelpdesk />)
-    expect(screen.getByRole('heading', { name: 'Citizen Cyber Fraud Helpdesk — 1. Incident Details' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Citizen Cyber Fraud Helpdesk' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: '1. Incident Details' })).toBeTruthy()
     expect(screen.getByLabelText('Full name')).toBeTruthy()
     expect(screen.getByLabelText('Mobile number')).toBeTruthy()
     expect(screen.getByLabelText('City')).toBeTruthy()

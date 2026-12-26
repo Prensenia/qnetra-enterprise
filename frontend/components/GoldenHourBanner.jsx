@@ -82,7 +82,7 @@ export default function GoldenHourBanner({ compact = false, incidentTime = '', l
           </div>
         </div>
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <a href="tel:1930" className="px-3 py-2 bg-red-600 text-white rounded text-sm font-bold flex items-center gap-2">
           <PhoneCall size={14} aria-hidden="true" /> {t(lang, 'quickDial')}
         </a>

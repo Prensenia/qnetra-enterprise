@@ -54,12 +54,12 @@ export default function CitizenShell({ children }) {
 
   return (
     <div className={`min-h-screen bg-slate-900 text-slate-100 ${a11y ? 'a11y-boost' : ''}`}>
-      <header className="bg-slate-800 border-b border-slate-700 p-4 flex justify-between items-center flex-wrap gap-3">
+      <header className="bg-slate-800 border-b border-slate-700 p-3 sm:p-4 flex justify-between items-center flex-wrap gap-3">
         <div className="flex items-center gap-2">
           <Shield className="text-emerald-400" />
           <span className="font-bold text-emerald-400">Q-Netra Citizen Helpdesk</span>
         </div>
-        <nav className="flex gap-4 text-sm items-center">
+        <nav className="flex flex-wrap gap-x-4 gap-y-2 text-sm items-center">
           <Link href="/citizen/helpdesk" className={pathname==='/citizen/helpdesk'?'text-emerald-400':'text-slate-300'}>{t(lang, 'navHelpdesk')}</Link>
           <Link href="/citizen/my-cases" className={pathname==='/citizen/my-cases'?'text-emerald-400':'text-slate-300'}>{t(lang, 'navCases')}</Link>
           <button
@@ -73,7 +73,7 @@ export default function CitizenShell({ children }) {
           <button onClick={logout} aria-label="Sign out" className="text-slate-300 hover:text-white"><LogOut size={16} /></button>
         </nav>
       </header>
-      <main id="main-content" className="p-6 pb-10">{children}</main>
+      <main id="main-content" className="p-3 pb-24 sm:p-6 sm:pb-24">{children}</main>
     </div>
   )
 }
