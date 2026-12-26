@@ -19,6 +19,8 @@ describe('officer dashboard page', () => {
   // A queue row shows the heading, queue section and case id.
   it('renders the queue with a case', async () => {
     clearBrowserStorage()
+    signInAs('Demo Officer')
+    sessionStorage.setItem('qnetra_demo_mode', '1')
     fetchCaseAuditTrail.mockResolvedValue({ entries: [], evidence: [], chain: null })
     api.mockImplementation(async path => {
       if (String(path).includes('summary')) {
@@ -33,6 +35,7 @@ describe('officer dashboard page', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Officer Command Dashboard' })).toBeTruthy())
     expect(screen.getByText('Unified Case Queue')).toBeTruthy()
     expect(screen.getAllByText('CYB-1').length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: /Add sample hop/ })).toBeNull()
   })
 
   // An empty queue shows both the table empty state and the risk-tier message.

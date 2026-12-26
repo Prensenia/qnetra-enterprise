@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import InvestigatePage from '../../app/officer/investigate/[caseId]/page'
 import { api, fetchCaseAuditTrail, fetchGraphAnalytics, fetchWalletRisk, uploadForm } from '../mocks/api.js'
 import { routeState } from '../mocks/navigation.js'
-import { clearBrowserStorage, renderPage } from './helpers.js'
+import { clearBrowserStorage, renderPage, signInAs } from './helpers.js'
 
 vi.mock('../../lib/api', async () => await import('../mocks/api.js'))
 vi.mock('../../components/organs/GraphCanvas', async () => {
@@ -58,6 +58,8 @@ describe('officer investigate page', () => {
   // A graph with a node shows the workbench heading and dossier button.
   it('renders the workbench with nodes', async () => {
     clearBrowserStorage()
+    signInAs('Demo Officer')
+    sessionStorage.setItem('qnetra_demo_mode', '1')
     routeState.params = { caseId: 'CYB-1' }
     api.mockResolvedValue({ nodes: [{ id: 'n1', label: 'Wallet One', type: 'wallet' }], edges: [] })
     fetchGraphAnalytics.mockResolvedValue({ node_count: 1, choke_point: { node: 'n1' }, patterns: [] })
@@ -66,6 +68,7 @@ describe('officer investigate page', () => {
     renderPage(<InvestigatePage />)
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Investigation: CYB-1' })).toBeTruthy())
     expect(screen.getByRole('button', { name: 'Sec 63(4) BSA Dossier — Issue from server' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Load Sample SBI Fraud CSV (Demo)' })).toBeNull()
     expect(fetchGraphAnalytics).toHaveBeenCalledWith('CYB-1')
   })
 

@@ -13,7 +13,7 @@ describe('officer api-keys page', () => {
     clearBrowserStorage()
     api.mockReturnValue(new Promise(() => {}))
     renderPage(<ProviderKeysPage />)
-    expect(screen.getByRole('heading', { name: 'Bring Your Own Model Key' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Model provider keys' })).toBeTruthy()
     expect(screen.getByText('Loading provider state…')).toBeTruthy()
   })
 
@@ -43,6 +43,7 @@ describe('officer api-keys page', () => {
     api.mockRejectedValue(new Error('Settings unavailable'))
     renderPage(<ProviderKeysPage />)
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Settings unavailable'))
+    expect(screen.queryByText('OFF at the server')).toBeNull()
   })
 
   // A non-manager role sees the read-only notice.

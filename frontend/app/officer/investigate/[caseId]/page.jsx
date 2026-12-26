@@ -5,7 +5,6 @@ import { useParams } from 'next/navigation'
 import { toast } from 'sonner'
 import { useFileIngest } from '../../../../hooks/useFileIngest'
 import { api, fetchWalletRisk, fetchGraphAnalytics, exportBsaPdf, fetchCaseAuditTrail, uploadForm } from '../../../../lib/api'
-import { SAMPLE_SBI_CSV } from '../../../../lib/samples'
 import GraphCanvas from '../../../../components/organs/GraphCanvas'
 import Narrator from '../../../../components/Narrator'
 import RiskInspectorDrawer from '../../../../components/organs/RiskInspectorDrawer'
@@ -21,6 +20,8 @@ import Button from '../../../../components/ui/Button'
 import Card from '../../../../components/ui/Card'
 import Badge from '../../../../components/ui/Badge'
 import Table from '../../../../components/ui/Table'
+import { SAMPLE_SBI_CSV } from '../../../../lib/samples'
+import { sessionGet } from '../../../../lib/session'
 
 /**
  * @typedef {{ id: string, label?: string, type?: string, risk_score?: number }} GraphNodeItem
@@ -43,6 +44,7 @@ export default function InvestigatePage() {
     if (!caseId) return
     try {
       localStorage.setItem('qnetra_active_case', String(caseId))
+      setDemoSession(sessionGet('qnetra_demo_mode') === '1')
     } catch {}
   }, [caseId])
   const graphRef = useRef(/** @type {{ getSnapshotBase64: () => string | null, getCy: () => import('cytoscape').Core | null } | null} */ (null))
@@ -61,7 +63,8 @@ export default function InvestigatePage() {
   const [dossier, setDossier] = useState(/** @type {DossierInfo | null} */ (null))
   const [dossierUrl, setDossierUrl] = useState('')
   const [filter, setFilter] = useState(/** @type {GraphFilter | null} */ (null))
-  const [analytics, setAnalytics] = useState(/** @type {Record<string, any> | null} */ (null))
+  const [analytics, setAnalytics] = useState(/** @type {import('react').ComponentProps<typeof GraphIntelligence>['analytics']} */ (null))
+  const [demoSession, setDemoSession] = useState(/** @type {boolean | null} */ (null))
   const [ledgerTick, setLedgerTick] = useState(0)
   // What the server stored for the last upload: its digest, its evidence id and
   // whether the bytes match. The old screen printed a browser hash and called it
@@ -345,14 +348,16 @@ export default function InvestigatePage() {
                 try { await ingestAndSeal(f); toast.success(`Statement uploaded to case ${caseId}`) } catch (err) { setSealError(String(err instanceof Error ? err.message : err).slice(0, 160)) } finally { setSealBusy(false) }
               }}
             />
-            <button
-              onClick={loadSampleCsv}
-              disabled={sealBusy}
-              className="mt-2 w-full px-2 py-1 text-xs border border-cyan/50 text-cyan rounded hover:bg-cyan/10 disabled:opacity-60"
-              title="Upload a sample SBI cyber-fraud statement to this case"
-            >
-              {sealBusy ? 'Uploading…' : 'Load Sample SBI Fraud CSV (Demo)'}
-            </button>
+            {demoSession === false && (
+              <button
+                onClick={loadSampleCsv}
+                disabled={sealBusy}
+                className="mt-2 w-full px-2 py-1 text-xs border border-cyan/50 text-cyan rounded hover:bg-cyan/10 disabled:opacity-60"
+                title="Upload a sample SBI cyber-fraud statement to this case"
+              >
+                {sealBusy ? 'Uploading…' : 'Load Sample SBI Fraud CSV (Demo)'}
+              </button>
+            )}
             {seal && (
               <div className="mt-2 text-xs border border-edge rounded p-2 space-y-0.5">
                 <div className="text-slate-400">Server digest</div>

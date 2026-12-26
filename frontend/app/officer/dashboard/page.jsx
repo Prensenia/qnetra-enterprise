@@ -31,6 +31,7 @@ export default function OfficerDashboard() {
   const [search, setSearch] = useState('')
   const [citizenCount, setCitizenCount] = useState(0)
   const [role, setRole] = useState(/** @type {string | null} */ (null))
+  const [demoSession, setDemoSession] = useState(/** @type {boolean | null} */ (null))
   const [now, setNow] = useState(() => Date.now())
   const [chip, setChip] = useState('All')
   const [sortByExposure, setSortByExposure] = useState(false)
@@ -39,7 +40,10 @@ export default function OfficerDashboard() {
 
   // Same source the Dispatch screen reads, so both screens agree on who is signed in.
   useEffect(() => {
-    try { setRole(sessionGet('qnetra_role')) } catch {}
+    try {
+      setRole(sessionGet('qnetra_role'))
+      setDemoSession(sessionGet('qnetra_demo_mode') === '1')
+    } catch {}
     // Keep the golden-hour age honest on a long screen: re-read the clock.
     const tick = setInterval(() => setNow(Date.now()), 30000)
     return () => clearInterval(tick)
@@ -159,50 +163,32 @@ export default function OfficerDashboard() {
     .map(q => ({ ...q, _sla: slaFor(q) }))
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="p-4 sm:p-5 space-y-4">
       {isAuditor && (
         <div className="px-3 py-2 border border-amber-600 rounded text-amber-300 text-sm">
           Read-Only Compliance Auditor Mode — hash verification and case review stay open; ingestion and dispatch are disabled.
         </div>
       )}
       <div className="flex justify-between items-center flex-wrap gap-2">
-        <h1 className="text-2xl font-bold text-cyan">Officer Command Dashboard</h1>
-        <button onClick={() => { if (isAuditor) { toast.error('Refused — read-only compliance auditor mode'); return } webhook() }} aria-disabled={isAuditor} className={`px-3 py-2 bg-panel border border-edge rounded flex items-center gap-2 ${isAuditor ? 'opacity-40 cursor-not-allowed' : ''}`}><Play size={14} /> Add sample hop (₹{SAMPLE_HOP_AMOUNT.toLocaleString('en-IN')})</button>
+        <div>
+          <h1 className="text-2xl font-bold text-cyan">Officer Command Dashboard</h1>
+          <p className="text-sm text-slate-300 mt-1">Choose a case below to investigate or dispatch a notice.</p>
+        </div>
+        {demoSession === false && <button onClick={() => { if (isAuditor) { toast.error('Refused — read-only compliance auditor mode'); return } webhook() }} aria-disabled={isAuditor} className={`px-3 py-2 bg-panel border border-edge rounded flex items-center gap-2 ${isAuditor ? 'opacity-40 cursor-not-allowed' : ''}`}><Play size={14} /> Add sample hop (₹{SAMPLE_HOP_AMOUNT.toLocaleString('en-IN')})</button>}
       </div>
       <Narrator screen="dashboard" />
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Kpi label="Active Investigations" value={activeCases} />
         <Kpi label="Traced Fiat (INR)" value={`₹${(tracedFiat/10000000).toFixed(2)} Cr`} />
         <Kpi label="Traced Crypto (USDT)" value={`$${Number(tracedUsdt).toLocaleString()}`} />
         <Kpi label="Mule & VASP Clusters" value={clusterCount} />
-      </div>
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-2">
-        <CompliancePill
-          title="DPDP Act 2023 Data Minimisation"
-          detail="On-device Q-Sahayak triage · 0 citizen message egress"
-          href="/citizen/helpdesk"
-        />
-        <CompliancePill
-          title="BSA 2023 Sec 63(4)"
-          detail="Recomputable prev_hash SHA-256 ledger + Part A/B dossier"
-          href={queue[0]?.case_id ? `/officer/investigate/${queue[0].case_id}` : undefined}
-        />
-        <CompliancePill
-          title="BNSS Sec 94 / 107 / 106"
-          detail="Automated lien notice & proportional restoration routing"
-          href={queue[0]?.case_id ? `/officer/cases/${queue[0].case_id}/dispatch` : undefined}
-        />
-        <CompliancePill
-          title="RBAC Enforcement"
-          detail="Compliance Auditor read-only by construction"
-        />
       </div>
       {citizenCount > 0 && <div className="px-3 py-2 bg-emerald-900/40 border border-emerald-700 rounded text-sm text-emerald-300">New Citizen Submissions: {citizenCount}</div>}
       <div className="bg-panel border border-edge rounded p-4">
         <div className="flex justify-between items-center flex-wrap gap-2 mb-3">
           <h2 className="text-sm font-bold">Unified Case Queue</h2>
           <div className="flex items-center gap-2">
-            <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search..." className="bg-obsidian border border-edge rounded px-3 py-1 text-xs" />
+            <input value={search} onChange={e=>setSearch(e.target.value)} aria-label="Search cases" placeholder="Search case ID or title" className="bg-obsidian border border-edge rounded px-3 py-1.5 text-xs" />
             <button
               onClick={() => setSortByExposure(v => !v)}
               className={`px-2 py-1 rounded border text-xs ${sortByExposure ? 'border-cyan text-cyan bg-cyan/10' : 'border-edge text-slate-300'}`}
@@ -242,6 +228,28 @@ export default function OfficerDashboard() {
               </tr>
             ))}
         </Table>
+      </div>
+
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-2">
+        <CompliancePill
+          title="Data protection (DPDP Act 2023)"
+          detail="On-device Q-Sahayak triage by default"
+          href="/citizen/helpdesk"
+        />
+        <CompliancePill
+          title="Evidence certificate (BSA Section 63(4))"
+          detail="Server-verified hash-linked ledger and dossier"
+          href={queue[0]?.case_id ? `/officer/investigate/${queue[0].case_id}` : undefined}
+        />
+        <CompliancePill
+          title="Notices and restoration (BNSS 94 / 107 / 106)"
+          detail="Lien notice and proportional restoration workflow"
+          href={queue[0]?.case_id ? `/officer/cases/${queue[0].case_id}/dispatch` : undefined}
+        />
+        <CompliancePill
+          title="Role-based access"
+          detail="Auditors can review but cannot ingest or dispatch"
+        />
       </div>
 
       <PilotRoi avgExposure={avgExposure} />
@@ -409,8 +417,8 @@ function Stat({ label, value, formula }) {
 /** @param {{ label: string, value: string | number }} props */
 function Kpi({ label, value }) {
   return (
-    <div className="bg-panel border border-edge rounded p-4">
-      <div className="text-xs text-slate-400">{label}</div>
+    <div className="bg-panel border border-edge rounded p-3">
+      <div className="text-xs text-slate-300">{label}</div>
       <div className="text-2xl font-bold text-cyan mt-1">{value}</div>
     </div>
   )

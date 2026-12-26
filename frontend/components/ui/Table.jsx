@@ -13,7 +13,7 @@ export default function Table({ columns, caption, className = '', children }) {
   return (
     <div className={`overflow-x-auto ${className}`}>
       <table className="w-full text-xs">
-        {caption && <caption className="text-left text-slate-400 pb-1">{caption}</caption>}
+        {caption && <caption className="sr-only">{caption}</caption>}
         <thead>
           <tr className="text-slate-400 text-left">
             {columns.map(column => <th key={column} scope="col" className="py-1 pr-2 font-medium whitespace-nowrap">{column}</th>)}

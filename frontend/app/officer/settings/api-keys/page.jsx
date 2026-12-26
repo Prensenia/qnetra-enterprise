@@ -9,6 +9,7 @@ import Badge from '../../../../components/ui/Badge'
 import Field from '../../../../components/ui/Field'
 import EmptyState from '../../../../components/ui/EmptyState'
 import Narrator from '../../../../components/Narrator'
+import ErrorBanner from '../../../../components/ErrorBanner'
 
 /**
  * @typedef {{ id: string, name: string, company: string }} ProviderMeta
@@ -38,6 +39,7 @@ const WARNING = 'This sends case data to a company outside India. It needs a law
 export default function ProviderKeysPage() {
   const [state, setState] = useState(/** @type {ProviderState | null} */ (null))
   const [error, setError] = useState('')
+  const [errorTitle, setErrorTitle] = useState('Provider settings could not be loaded')
   const [loading, setLoading] = useState(true)
   const [openProvider, setOpenProvider] = useState('')
   // 'save' opens the key form; 'enable' opens the same warning and ack, because
@@ -55,6 +57,7 @@ export default function ProviderKeysPage() {
   const canManage = role ? /lead investigator|admin|agency admin|senior/i.test(role) : false
 
   async function load() {
+    setErrorTitle('Provider settings could not be loaded')
     setLoading(true)
     setError('')
     try {
@@ -78,6 +81,7 @@ export default function ProviderKeysPage() {
 
   /** @param {string} path @param {RequestInit & { timeoutMs?: number }} [options] */
   async function call(path, options) {
+    setErrorTitle('The provider change could not be completed')
     setBusy(path)
     try {
       await api(path, options)
@@ -121,6 +125,7 @@ export default function ProviderKeysPage() {
 
   /** @param {string} id */
   async function saveChain(id) {
+    setErrorTitle('The provider change could not be completed')
     setBusy(`chain-${id}`)
     setError('')
     try {
@@ -140,6 +145,7 @@ export default function ProviderKeysPage() {
   /** @param {string} id */
   async function removeChain(id) {
     if (!window.confirm(`Remove the stored ${id} key? Address lookup for this provider turns off.`)) return
+    setErrorTitle('The provider change could not be completed')
     setBusy(`chain-${id}`)
     setError('')
     try {
@@ -158,9 +164,9 @@ export default function ProviderKeysPage() {
   return (
     <div className="p-4 sm:p-6 space-y-4 min-w-0">
       <div>
-        <h1 className="text-2xl font-bold text-cyan">Bring Your Own Model Key</h1>
-        <p className="text-xs text-slate-400 mt-1 max-w-2xl">
-          A provider key is encrypted in the database and is never returned. Only the last four characters and a fingerprint are shown after it is saved.
+        <h1 className="text-2xl font-bold text-cyan">Model provider keys</h1>
+        <p className="text-sm text-slate-300 mt-1 max-w-2xl">
+          Administrator settings for optional AI providers. Keys are encrypted on the server and cannot be read back; only the last four characters and a fingerprint are shown after saving.
         </p>
       </div>
       <Narrator screen="settings" />
@@ -171,19 +177,17 @@ export default function ProviderKeysPage() {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-2 text-sm">
+      {state && <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="text-slate-400">Model calls:</span>
-        {state?.llm_enabled
+        {state.llm_enabled
           ? <Badge tone="warn">ON at the server</Badge>
           : <Badge tone="ok">OFF at the server</Badge>}
-        {state?.active_provider && <span className="text-slate-300">Enabled provider: <span className="font-mono">{state.active_provider}</span></span>}
-        {!state?.llm_enabled && <span className="text-xs text-slate-400">A saved or enabled key does not start model calls by itself.</span>}
-      </div>
+        {state.active_provider && <span className="text-slate-300">Enabled provider: <span className="font-mono">{state.active_provider}</span></span>}
+        {!state.llm_enabled && <span className="text-xs text-slate-400">A saved or enabled key does not start model calls by itself.</span>}
+      </div>}
 
       {error && (
-        <div role="alert" className="px-3 py-2 border border-red-700 rounded text-red-300 text-sm">
-          {error}
-        </div>
+        <ErrorBanner title={errorTitle} message={error} onRetry={canManage ? load : null} retrying={loading} retryLabel="Reload settings" />
       )}
 
       {loading && <div className="text-sm text-slate-400">Loading provider state…</div>}
@@ -290,9 +294,9 @@ export default function ProviderKeysPage() {
 
       <div className="pt-2 space-y-3">
         <div>
-          <h2 className="text-xl font-bold text-cyan">Blockchain Data Providers (BYOK)</h2>
-          <p className="text-xs text-slate-400 mt-1 max-w-2xl">
-            Optional. Ethereum and TRON lookups work with no key through a public source. A saved key overrides the public source and is encrypted in the database; only the mask, source and fingerprint come back. Bitquery needs a key.
+          <h2 className="text-xl font-bold text-cyan">Blockchain data provider keys</h2>
+          <p className="text-sm text-slate-300 mt-1 max-w-2xl">
+            Optional address lookup services. Ethereum and TRON use a public source when no key is saved. A saved key overrides that source and is encrypted; only its mask, source and fingerprint are returned. Bitquery requires a key.
           </p>
         </div>
         {role !== null && !canManage && (
@@ -300,7 +304,7 @@ export default function ProviderKeysPage() {
             Only an administrator or senior officer can read or change chain provider keys.
           </div>
         )}
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
+        {canManage && <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
           {CHAIN_PROVIDERS.map(meta => {
             const provider = chainProviders.find(p => p.provider === meta.id) || /** @type {ChainProviderRow} */ ({ provider: meta.id, configured: false, source: 'none' })
             const open = openChain === meta.id
@@ -381,11 +385,11 @@ export default function ProviderKeysPage() {
               </Card>
             )
           })}
-        </div>
+        </div>}
       </div>
 
-      <p className="text-xs text-slate-400 max-w-2xl">
-        A stored key is encrypted with the server credential key. The key is read only when a model call or address lookup is made, and it is never cached in a module variable. Chain lookups send only the wallet address, never case notes.
+      <p className="text-sm text-slate-300 max-w-2xl">
+        A stored key is encrypted on the server and read only for a model call or address lookup. Chain lookups send only the wallet address, never case notes.
       </p>
     </div>
   )

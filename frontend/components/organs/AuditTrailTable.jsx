@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { downloadEvidence, fetchCaseAuditTrail } from '../../lib/api'
 import Badge from '../ui/Badge'
 import Table from '../ui/Table'
+import ErrorBanner from '../ErrorBanner'
 
 /**
  * @typedef {Object} AuditEntry
@@ -51,7 +52,7 @@ export default function AuditTrailTable({ caseId, entries: controlledEntries, ev
   const [ownEntries, setOwnEntries] = useState([])
   const [ownEvidence, setOwnEvidence] = useState([])
   const [ownChain, setOwnChain] = useState(/** @type {ServerChain | null} */ (null))
-  const [ownLoading, setOwnLoading] = useState(false)
+  const [ownLoading, setOwnLoading] = useState(!controlled && Boolean(caseId))
   const [ownError, setOwnError] = useState('')
   const [downloadError, setDownloadError] = useState('')
 
@@ -154,9 +155,11 @@ export default function AuditTrailTable({ caseId, entries: controlledEntries, ev
         <Badge tone={badgeTone}>{badge}</Badge>
       </div>
 
+      <p className="text-xs text-slate-300">Stored evidence and the server&apos;s append-only history for this case. Open an entry to read its hashes.</p>
+
       {last && (
         <div className="border border-edge rounded p-2 space-y-1">
-          <div className="text-slate-400">Latest anchor (server)</div>
+          <div className="text-slate-300">Latest server integrity anchor</div>
           <div className="font-mono text-emerald-300 break-all">{last.payload_sha256}</div>
           <div className="text-slate-400">
             Anchors: {chain?.anchors_verified ? `${chain.anchors_checked} checked and verified` : 'not verified'}
@@ -167,27 +170,34 @@ export default function AuditTrailTable({ caseId, entries: controlledEntries, ev
       {entries.map((entry, i) => {
         const linkOk = !entry.expected_prev_hash || entry.prev_hash === entry.expected_prev_hash
         return (
-          <div key={entry.payload_sha256 || i} className="border-b border-edge pb-2">
-            <div className="text-slate-300 font-medium">{entry.action} — {entry.actor_id}</div>
-            <div className="text-slate-400">{entry.timestamp_utc} UTC · {entry.role || 'role not recorded'}</div>
-            <div className="text-slate-400 font-mono break-all">anchor: {entry.payload_sha256}</div>
-            <div className="text-slate-400 font-mono break-all">prev: {entry.prev_hash}</div>
-            {entry.expected_prev_hash && (
-              <div className="text-slate-400 font-mono break-all">server expects: {entry.expected_prev_hash}</div>
-            )}
-            <div className={`text-xs ${linkOk ? 'text-emerald-400' : 'text-red-400'}`}>
-              {linkOk ? '[✓] predecessor matches the server value' : '[!] predecessor does not match the server value'}
+          <details key={entry.payload_sha256 || i} className="border-b border-edge py-1.5">
+            <summary className="cursor-pointer rounded">
+              <span className="text-slate-200 font-medium">{entry.action}</span>
+              <span className="text-slate-300"> — {entry.actor_id}</span>
+              <span className="block text-slate-400">{entry.timestamp_utc} UTC · {entry.role || 'role not recorded'}</span>
+            </summary>
+            <div className="pt-2 space-y-1">
+              <div className="text-slate-400 font-mono break-all">anchor: {entry.payload_sha256}</div>
+              <div className="text-slate-400 font-mono break-all">prev: {entry.prev_hash}</div>
+              {entry.expected_prev_hash && (
+                <div className="text-slate-400 font-mono break-all">server expects: {entry.expected_prev_hash}</div>
+              )}
+              <div className={`text-xs ${linkOk ? 'text-emerald-400' : 'text-red-400'}`}>
+                {linkOk ? '[✓] predecessor matches the server value' : '[!] predecessor does not match the server value'}
+              </div>
             </div>
-          </div>
+          </details>
         )
       })}
 
-      {!loading && entries.length === 0 && <div className="text-slate-400">No audit entries</div>}
+      {error && <ErrorBanner title="The audit trail could not be loaded" message={error} onRetry={load} retrying={loading} />}
+
+      {!loading && !error && entries.length === 0 && <div className="text-slate-300">No audit entries are recorded. Use Read Chain to check again.</div>}
 
       {evidence.length > 0 && (
         <div className="pt-1 space-y-1">
           <div className="text-slate-300 font-medium">{evidence.length} evidence object{evidence.length === 1 ? '' : 's'} on file</div>
-          <Table columns={['File', 'SHA-256', 'Bytes', '']}>
+          <Table columns={['File', 'SHA-256', 'Bytes', '']} caption="Stored evidence files">
             {evidence.map(e => (
               <tr key={e.id}>
                 <td className="break-all">{e.filename}</td>
@@ -205,15 +215,21 @@ export default function AuditTrailTable({ caseId, entries: controlledEntries, ev
         </div>
       )}
 
-      <div className="flex gap-2 mt-2">
-        <button onClick={load} disabled={loading} className="px-2 py-1 border border-edge rounded text-xs disabled:opacity-50">
+      {!loading && !error && evidence.length === 0 && (
+        <div className="border border-dashed border-edge rounded p-3 text-slate-300">
+          No evidence files are stored for this case. Attach a bank statement from the case workspace.
+        </div>
+      )}
+
+      <div className="flex flex-wrap gap-2 mt-2">
+        <button onClick={load} disabled={loading} className="min-h-[32px] px-2 py-1 border border-edge rounded text-xs disabled:opacity-50">
           {loading ? 'Reading…' : 'Read Chain'}
         </button>
-        <button onClick={exportJson} className="px-2 py-1 border border-edge rounded text-xs">Export Audit JSON</button>
+        <button onClick={exportJson} className="min-h-[32px] px-2 py-1 border border-edge rounded text-xs">Export Audit JSON</button>
       </div>
 
       <div className="text-xs text-slate-400 mt-1">
-        Every value here is the server&apos;s. The badge shows the server&apos;s chain verdict, which checks the keyed chain and its independent anchors; the screen does not recompute the digest.
+        The server verifies the keyed hash chain and its independent anchors. This screen displays that verdict; it does not create or verify custody records in the browser.
       </div>
     </div>
   )

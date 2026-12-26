@@ -12,7 +12,7 @@ function Pill({ label, state, title }) {
     : state === 'off'
       ? 'bg-slate-500'
       : 'bg-critical'
-  const text = state === 'up' ? 'text-slate-400' : 'text-slate-500'
+  const text = 'text-slate-300'
   return (
     <div className="flex items-center gap-1.5" title={title}>
       <span className={`w-2 h-2 rounded-full ${tone}`} />

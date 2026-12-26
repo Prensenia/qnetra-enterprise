@@ -33,7 +33,7 @@ export default function GraphIntelligence({ analytics }) {
   return (
     <div className="space-y-2 text-xs">
       <p className="text-slate-400">
-        Computed from this case&apos;s stored graph ({Number(analytics.node_count) || 0} nodes, {Number(analytics.edge_count) || 0} edges): connected-component clusters, betweenness centrality, shortest path to a cash-out node and deterministic patterns.
+        Server analysis of this case&apos;s stored graph ({Number(analytics.node_count) || 0} nodes, {Number(analytics.edge_count) || 0} edges): connected groups, influential wallets, the shortest cash-out path and known transfer patterns.
       </p>
       <div>
         <div className="text-slate-400">Choke point</div>
