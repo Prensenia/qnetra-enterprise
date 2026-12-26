@@ -11,9 +11,12 @@ export function DemoModeProvider({ children }) {
   // Starts from the tab's saved demo flag. The login page sets it when the user
   // picks DEMO mode; it also turns on when a real API call finds the backend
   // unreachable, and off on the first successful API response.
-  const [isDemoMode, setIsDemoMode] = useState(() => typeof window !== 'undefined' && sessionGet('qnetra_demo_mode') === '1')
+  const [isDemoMode, setIsDemoMode] = useState(false)
 
   useEffect(() => {
+    // Read the tab flag after hydration so the footer renders the same HTML on
+    // the server and client before the saved demo state is known.
+    setIsDemoMode(sessionGet('qnetra_demo_mode') === '1')
     const goLive = () => setIsDemoMode(false)
     const goDown = () => setIsDemoMode(true)
     window.addEventListener('qnetra:backend-live', goLive)

@@ -16,7 +16,7 @@ describe('login page', () => {
   it('renders the sign-in form and hides demo buttons until enabled', async () => {
     demoLoginEnabled.mockResolvedValue(false)
     renderPage(<LoginPage />)
-    expect(screen.getByRole('heading', { name: /Fiat-to-Crypto Fund-Flow Tracing/ })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: /Cyber fraud help and fund-flow tracing/ })).toBeTruthy()
     expect(screen.getByPlaceholderText('Email')).toBeTruthy()
     expect(screen.getByPlaceholderText('Password')).toBeTruthy()
     expect(screen.getAllByRole('button', { name: 'Sign In' }).length).toBeGreaterThan(0)
@@ -29,7 +29,7 @@ describe('login page', () => {
   it('toggles LIVE and DEMO mode with one switch', async () => {
     demoLoginEnabled.mockResolvedValue(true)
     renderPage(<LoginPage />)
-    const toggle = screen.getByRole('switch', { name: 'Toggle between LIVE and DEMO mode' })
+    const toggle = await screen.findByRole('switch', { name: 'Toggle between LIVE and DEMO mode' })
     expect(toggle.getAttribute('aria-checked')).toBe('false')
     await waitFor(() => expect(demoLoginEnabled).toHaveBeenCalled())
     expect(screen.queryByRole('button', { name: 'Demo: Citizen (Victim)' })).toBeNull()
@@ -41,13 +41,26 @@ describe('login page', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Demo: Citizen (Victim)' })).toBeNull())
   })
 
-  // DEMO mode on a server with demo sign-in off shows a note, not dead buttons.
-  it('shows a note in DEMO mode when the server switch is off', async () => {
+  // A server with demo sign-in off gets no demo controls or dead buttons.
+  it('hides demo controls when the server switch is off', async () => {
     demoLoginEnabled.mockResolvedValue(false)
     renderPage(<LoginPage />)
-    fireEvent.click(screen.getByRole('switch', { name: 'Toggle between LIVE and DEMO mode' }))
-    await waitFor(() => expect(screen.getByText(/Demo mode is off on this server/i)).toBeTruthy())
+    await waitFor(() => expect(demoLoginEnabled).toHaveBeenCalled())
+    expect(screen.queryByRole('switch', { name: 'Toggle between LIVE and DEMO mode' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Demo: Citizen (Victim)' })).toBeNull()
+  })
+
+  // Losing availability while in demo view must not remove the way back out.
+  it('keeps Exit demo available when the server disables demo mode', async () => {
+    demoLoginEnabled.mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+    renderPage(<LoginPage />)
+    const toggle = await screen.findByRole('switch', { name: 'Toggle between LIVE and DEMO mode' })
+    fireEvent.click(toggle)
+    expect(await screen.findByText(/Demo mode is off on this server/i)).toBeTruthy()
+    expect(screen.getByRole('switch', { name: 'Toggle between LIVE and DEMO mode' }).textContent).toBe('Exit demo')
+    fireEvent.click(toggle)
+    expect(screen.queryByText(/Demo mode is off on this server/i)).toBeNull()
+    expect(sessionStorage.getItem('qnetra_demo_mode')).toBe('')
   })
 
   // The sandbox chip stays off in LIVE mode and shows after switching to DEMO.
@@ -56,7 +69,7 @@ describe('login page', () => {
     demoLoginEnabled.mockResolvedValue(true)
     renderPage(<DemoModeProvider><LoginPage /><DemoOverlay /></DemoModeProvider>)
     expect(screen.queryByText('SANDBOX DATASET')).toBeNull()
-    fireEvent.click(screen.getByRole('switch', { name: 'Toggle between LIVE and DEMO mode' }))
+    fireEvent.click(await screen.findByRole('switch', { name: 'Toggle between LIVE and DEMO mode' }))
     await waitFor(() => expect(screen.getByText('SANDBOX DATASET')).toBeTruthy())
   })
 
@@ -170,7 +183,7 @@ describe('login page', () => {
     demoLoginEnabled.mockResolvedValue(true)
     demoLogin.mockResolvedValue({ access_token: 't', role: 'Citizen', email: 'victim.demo@citizen.in', name: 'Citizen' })
     renderPage(<LoginPage />)
-    fireEvent.click(screen.getByRole('switch', { name: 'Toggle between LIVE and DEMO mode' }))
+    fireEvent.click(await screen.findByRole('switch', { name: 'Toggle between LIVE and DEMO mode' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Demo: Citizen (Victim)' }))
     await waitFor(() => expect(demoLogin).toHaveBeenCalledWith('victim.demo@citizen.in'))
     await waitFor(() => expect(router.push).toHaveBeenCalledWith('/citizen/helpdesk'))
@@ -181,7 +194,7 @@ describe('login page', () => {
     demoLoginEnabled.mockResolvedValue(true)
     demoLogin.mockResolvedValue({ access_token: 't', role: 'Demo Officer', email: 'demo.officer@demo.qnetra.in', name: 'Demo Officer' })
     renderPage(<LoginPage />)
-    fireEvent.click(screen.getByRole('switch', { name: 'Toggle between LIVE and DEMO mode' }))
+    fireEvent.click(await screen.findByRole('switch', { name: 'Toggle between LIVE and DEMO mode' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Demo: Officer' }))
     await waitFor(() => expect(demoLogin).toHaveBeenCalledWith('demo.officer@demo.qnetra.in'))
     await waitFor(() => expect(router.push).toHaveBeenCalledWith('/officer/dashboard'))
@@ -192,7 +205,7 @@ describe('login page', () => {
     demoLoginEnabled.mockResolvedValue(true)
     api.mockResolvedValue({ access_token: 't', role: 'Citizen', email: 'citizen@test.in', name: 'Citizen' })
     renderPage(<LoginPage />)
-    fireEvent.click(screen.getByRole('switch', { name: 'Toggle between LIVE and DEMO mode' }))
+    fireEvent.click(await screen.findByRole('switch', { name: 'Toggle between LIVE and DEMO mode' }))
     await screen.findByRole('button', { name: 'Demo: Citizen (Victim)' })
     fireEvent.change(screen.getByPlaceholderText('Email'), { target: { value: 'citizen@test.in' } })
     fireEvent.change(screen.getByPlaceholderText('Password'), { target: { value: 'secret123' } })
