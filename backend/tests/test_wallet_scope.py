@@ -207,3 +207,39 @@ def test_wallet_in_no_case_returns_200_empty(client, admin_token):
     assert risk.status_code == 200, risk.text
     assert risk.json()["overall_score"] is None
     assert risk.json()["source"] == "stored_exhibits"
+
+
+def test_checksummed_wallet_address_resolves_a_lowercase_node_id(client, admin_token):
+    """A pasted checksummed address must find the lowercase node id an import stored."""
+    from app.db import SessionLocal
+    from app.models import CaseRow
+    from app.store import CASES, save_case
+
+    lower = "0x" + uuid.uuid4().hex[:40]
+    checksummed = "0x" + lower[2:].upper()
+    other = "0x" + uuid.uuid4().hex[:40]
+    case_id = f"WI-CHECKSUM-{uuid.uuid4().hex[:8]}"
+    save_case(
+        {
+            "case_id": case_id,
+            "owner_agency": "Cyber Cell Chandigarh",
+            "nodes": [{"id": lower, "type": "CryptoWallet", "label": lower}, {"id": other, "type": "CryptoWallet", "label": other}],
+            "edges": [{"id": "e1", "source": lower, "target": other, "amount": 1, "asset": "ETH", "timestamp": "2026-12-10T10:00:00Z"}],
+        }
+    )
+    try:
+        headers = {"Authorization": f"Bearer {admin_token}"}
+        hops = client.get(f"/api/hops/{checksummed}", headers=headers)
+        assert hops.status_code == 200, hops.text
+        assert hops.json()["case_id"] == case_id
+        assert hops.json()["hops"], "the checksummed lookup must trace the stored case edges"
+        risk = client.get(f"/api/risk/{checksummed}", headers=headers)
+        assert risk.status_code == 200, risk.text
+        assert risk.json()["case_id"] == case_id
+        assert risk.json()["source"] == "case_graph_rules"
+        assert risk.json()["overall_score"] is not None
+    finally:
+        with SessionLocal() as db:
+            db.query(CaseRow).filter(CaseRow.case_id == case_id).delete(synchronize_session=False)
+            db.commit()
+        CASES.pop(case_id, None)

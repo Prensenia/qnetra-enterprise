@@ -32,13 +32,16 @@ def _resolve_wallet_node(case: dict, wallet_id: str) -> str | None:
     Citizen intake stores a typed wallet address in the label under the
     placeholder id SUSPECT_WALLET, so an id-only match missed that graph.
     """
-    nodes = case.get("nodes", [])
-    for node in nodes:
-        if str(node.get("id") or "") == wallet_id:
-            return wallet_id
     target = wallet_id.strip().lower()
     if not target:
         return None
+    nodes = case.get("nodes", [])
+    for node in nodes:
+        # Hex wallet ids are case-insensitive; a pasted EIP-55 checksummed
+        # address must find the lowercase id an import stored, not miss the case.
+        node_id = str(node.get("id") or "")
+        if node_id.lower() == target:
+            return node_id
     for node in nodes:
         if str(node.get("label") or "").strip().lower() == target:
             node_id = str(node.get("id") or "")

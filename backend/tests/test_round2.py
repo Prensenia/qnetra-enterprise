@@ -186,3 +186,22 @@ def test_register_refuses_a_blank_or_malformed_email(client):
 def test_citizen_case_refuses_a_negative_amount(client):
     res = client.post("/api/v1/citizen/cases", json={**CASE_BODY, "amount_inr": -50})
     assert res.status_code == 422, res.text
+
+
+def test_sec63_case_risk_matches_a_checksummed_wallet_address():
+    """A pasted checksummed address must find the case's lowercase node id."""
+    from app.routers.reporting import case_risk
+
+    node_id = "0x" + "ab" * 20
+    checksummed = "0x" + "AB" * 20
+    case = {
+        "case_id": "CASE-CHECKSUM",
+        "nodes": [
+            {"id": node_id, "type": "CryptoWallet", "label": node_id, "risk_score": 0, "risk_tier": "LOW"},
+            {"id": "MIXER_R2", "type": "Mixer", "label": "Mixer", "risk_score": 95, "risk_tier": "CRITICAL"},
+        ],
+        "edges": [{"id": "e1", "source": node_id, "target": "MIXER_R2", "amount": 100, "asset": "USDT"}],
+    }
+    by_id = case_risk(case, node_id)
+    assert by_id["Composite risk score"].startswith("40/100 (ELEVATED)")
+    assert case_risk(case, checksummed)["Composite risk score"] == by_id["Composite risk score"]

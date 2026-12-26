@@ -173,9 +173,11 @@ def case_risk(case: dict, target_wallet: str | None) -> dict:
     nodes = case.get("nodes", [])
     # Match by node id first, then by label: citizen intake keeps the typed
     # wallet address in the label under the placeholder id SUSPECT_WALLET.
-    node = next((n for n in nodes if n.get("id") == target_wallet), None)
+    # Both compare case-insensitively so a pasted checksummed address finds
+    # the lowercase id an import stored, instead of printing no score at all.
+    wanted = str(target_wallet).strip().lower()
+    node = next((n for n in nodes if str(n.get("id") or "").strip().lower() == wanted), None)
     if node is None:
-        wanted = str(target_wallet).strip().lower()
         node = next((n for n in nodes if str(n.get("label") or "").strip().lower() == wanted), None)
     if node is None:
         return {}
