@@ -127,6 +127,21 @@ export default function InvestigatePage() {
     }
   }
 
+  // Re-read totals and graph intelligence after a money-trail record changes,
+  // so the panel shows fresh server values without leaving its tab.
+  async function refreshCaseIntel() {
+    try {
+      const [graph, intel] = await Promise.all([
+        api(`/api/v1/cases/${caseId}/graph`),
+        Promise.resolve(fetchGraphAnalytics(caseId)).catch(() => null),
+      ])
+      setTotals(graph?.totals || null)
+      if (intel && typeof intel === 'object') setAnalytics(intel)
+    } catch {
+      // The trail already reloaded; keep the last server totals instead of blanking the tab.
+    }
+  }
+
   // One read path for the ledger: the inspector's evidence count and the chain
   // badge must agree after an ingest appends an entry. A failure is shown by the
   // ledger table instead of blanking the whole investigation screen.
@@ -354,7 +369,7 @@ export default function InvestigatePage() {
           and the inspector needs its own, so neither collapses to a few pixels. */}
       {caseView === 'money' ? (
         <div className="flex-1 min-h-0 overflow-y-auto p-3">
-          <MoneyTrailPanel caseId={caseId} totals={totals} analytics={analytics} />
+          <MoneyTrailPanel caseId={caseId} totals={totals} analytics={analytics} nodes={nodes} onCaseChanged={refreshCaseIntel} />
         </div>
       ) : (
       <div className="flex-1 flex flex-col lg:grid lg:grid-cols-12 min-h-0 overflow-y-auto lg:overflow-hidden">

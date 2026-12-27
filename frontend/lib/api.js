@@ -129,6 +129,45 @@ export async function fetchCaseCashoutHops(caseId) {
   return api(`/api/v1/cases/${encodeURIComponent(caseId)}/cashout-hops`)
 }
 
+// Person record writes: the server checks the role, the field lengths and every
+// graph link, so the form sends plain JSON and shows the server message on error.
+/** @param {string} caseId @param {Record<string, unknown>} payload */
+export async function createCasePerson(caseId, payload) {
+  return api(`/api/v1/cases/${encodeURIComponent(caseId)}/persons`, { method: 'POST', body: JSON.stringify(payload) })
+}
+
+/** @param {string} caseId @param {string} personId @param {Record<string, unknown>} payload */
+export async function updateCasePerson(caseId, personId, payload) {
+  return api(`/api/v1/cases/${encodeURIComponent(caseId)}/persons/${encodeURIComponent(personId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  })
+}
+
+/** @param {string} caseId @param {string} personId */
+export async function deleteCasePerson(caseId, personId) {
+  return api(`/api/v1/cases/${encodeURIComponent(caseId)}/persons/${encodeURIComponent(personId)}`, { method: 'DELETE' })
+}
+
+// Cash-out hop writes: same shape as the person helpers, one function per method.
+/** @param {string} caseId @param {Record<string, unknown>} payload */
+export async function createCaseCashoutHop(caseId, payload) {
+  return api(`/api/v1/cases/${encodeURIComponent(caseId)}/cashout-hops`, { method: 'POST', body: JSON.stringify(payload) })
+}
+
+/** @param {string} caseId @param {string} hopId @param {Record<string, unknown>} payload */
+export async function updateCaseCashoutHop(caseId, hopId, payload) {
+  return api(`/api/v1/cases/${encodeURIComponent(caseId)}/cashout-hops/${encodeURIComponent(hopId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  })
+}
+
+/** @param {string} caseId @param {string} hopId */
+export async function deleteCaseCashoutHop(caseId, hopId) {
+  return api(`/api/v1/cases/${encodeURIComponent(caseId)}/cashout-hops/${encodeURIComponent(hopId)}`, { method: 'DELETE' })
+}
+
 // Server-computed graph intelligence for one case: clusters, centrality, choke
 // point, shortest cash-out path and patterns, all from the stored case graph.
 /** @param {string} caseId */

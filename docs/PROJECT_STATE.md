@@ -1113,3 +1113,37 @@ in-app verify would still pass.
   `frontend/tests/pages/officer-investigate.page.test.jsx`; backend
   `test_intel_api.py` checks `totals` on the graph route and `scam_patterns`
   on the analytics route.
+
+## 22. Editable Money trail and visual review, 2026-12-27
+
+* The Money trail tab now adds and edits the records in place. Person records
+  have an inline form for name, role, phone, UPI ID, bank account, IFSC, FIR or
+  complaint reference and notes; cash-out hops have an inline form for from, to,
+  amount, currency, date, source reference and optional person, node and
+  previous-hop links. Both have Edit and Delete; Delete needs a Confirm click
+  first. The client checks the same required fields and length limits as the
+  API and shows the API error message in plain text inside the form. After a
+  save or delete the panel reloads the person records and trail, and the page
+  reloads case totals and graph intelligence without leaving the tab.
+* New backend routes in `routers/cashout.py`: `PATCH` and `DELETE` for a
+  cash-out hop, and `DELETE` for a person record. Deleting a hop that a later
+  hop names leaves a named chain break. Deleting a person record that a hop
+  links to is refused with HTTP 400 until the link is cleared. Person `PATCH`
+  now clears an optional field when it receives null. Audits:
+  `CASHOUT_HOP_UPDATED`, `CASHOUT_HOP_DELETED`, `PERSON_DELETED`.
+* Frontend API client helpers: `createCasePerson`, `updateCasePerson`,
+  `deleteCasePerson`, `createCaseCashoutHop`, `updateCaseCashoutHop`,
+  `deleteCaseCashoutHop`. No new dependency.
+* Visual review in a real browser against the dev DB with a local test officer
+  and two made-up cases: one with 3 persons, 4 hops with one chain break, 2
+  pattern matches and 2 assets, and one empty case. Screenshots at 1366 px and
+  390 px are saved in `D:/Q-Netra-Live/ui-review/after/` (not in git).
+* Fixes from the screenshots: below 640 px the person and cash-out tables
+  scrolled sideways and pushed Edit/Delete off screen; they now show as stacked
+  record cards with the actions on top. The fixed legal-disclaimer footer clear
+  of the 48 px left rail below 640 px no longer cuts its first word
+  (`DemoOverlay.jsx`).
+* Tests: `frontend/tests/organs/moneyTrailPanel.test.jsx` adds add, validation,
+  API error, edit, confirmed delete, add hop with links, hop amount check and
+  hop edit/delete (12 tests); backend `test_cashout_trail.py` adds
+  `test_hop_update_delete_and_person_delete`; SPEC and MONEY_TRAIL updated.

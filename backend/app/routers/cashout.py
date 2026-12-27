@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 from ..access import assert_case_access as _assert_case_access
 from ..auth import require_staff, require_writer
 from ..cashout import PERSON_ROLES, hop_to_dict, json_list, person_to_dict, trace_cashout_hops
-from ..db import SessionLocal, commit_record
+from ..db import SessionLocal, append_audit_row, commit_record
 from ..models import CasePersonRow, CashoutHopRow, EvidenceFile
 from ..net import client_ip as resolve_client_ip
 from ..store import add_audit, utc_now
@@ -75,6 +75,23 @@ class HopCreate(BaseModel):
     currency: str = Field(default="INR", min_length=1, max_length=12)
     occurred_at: str | None = Field(default=None, max_length=40)
     source_reference: str = Field(min_length=1, max_length=200)
+    evidence_id: str | None = Field(default=None, max_length=64)
+    previous_hop_id: str | None = Field(default=None, max_length=64)
+
+
+class HopUpdate(BaseModel):
+    """Partial update for one cash-out hop, including its trail link."""
+
+    from_party: str | None = Field(default=None, min_length=1, max_length=200)
+    to_party: str | None = Field(default=None, min_length=1, max_length=200)
+    from_node_id: str | None = Field(default=None, max_length=200)
+    to_node_id: str | None = Field(default=None, max_length=200)
+    from_person_id: str | None = Field(default=None, max_length=64)
+    to_person_id: str | None = Field(default=None, max_length=64)
+    amount: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    currency: str | None = Field(default=None, min_length=1, max_length=12)
+    occurred_at: str | None = Field(default=None, max_length=40)
+    source_reference: str | None = Field(default=None, min_length=1, max_length=200)
     evidence_id: str | None = Field(default=None, max_length=64)
     previous_hop_id: str | None = Field(default=None, max_length=64)
 
@@ -213,12 +230,21 @@ def update_person(case_id: str, person_id: str, payload: PersonUpdate, request: 
     for field in ("aliases", "phones", "upi_ids"):
         if field in changes and changes[field] is not None:
             setattr(row, field, json.dumps(_clean_list(changes[field])))
-    for field in ("name", "role", "bank_account", "ifsc", "pan", "fir_reference", "notes"):
-        if field in changes and changes[field] is not None:
-            value = str(changes[field]).strip()
-            if field in {"ifsc", "pan"}:
-                value = value.upper()
-            setattr(row, field, value or None)
+    # Nullable fields accept null so an officer can clear a wrong value; name
+    # and role stay required and never take an empty value.
+    for field in ("bank_account", "ifsc", "pan", "fir_reference", "notes"):
+        if field in changes:
+            if changes[field] is None:
+                setattr(row, field, None)
+            else:
+                value = str(changes[field]).strip()
+                if field in {"ifsc", "pan"}:
+                    value = value.upper()
+                setattr(row, field, value or None)
+    if "name" in changes and changes["name"] is not None:
+        row.name = str(changes["name"]).strip()
+    if "role" in changes and changes["role"] is not None:
+        row.role = str(changes["role"])
     if not row.name:
         raise HTTPException(status_code=400, detail="Person name cannot be empty")
     commit_record(
@@ -277,6 +303,137 @@ def create_cashout_hop(case_id: str, payload: HopCreate, request: Request, user=
         },
     )
     return hop_to_dict(row)
+
+
+def _delete_row(case_id: str, row_id: str, model: Any, not_found: str, audit: dict[str, Any]) -> None:
+    """Delete one record and write its audit row in the same transaction."""
+    from ..store import AUDIT_LOGS
+
+    with SessionLocal() as session:
+        row = session.get(model, row_id)
+        if row is None or row.case_id != case_id:
+            raise HTTPException(status_code=404, detail=not_found)
+        session.delete(row)
+        entry = append_audit_row(session, **audit)
+        session.commit()
+    AUDIT_LOGS.append(entry)
+
+
+@router.delete("/{case_id}/persons/{person_id}")
+def delete_person(case_id: str, person_id: str, request: Request, user=Depends(require_writer)):
+    """Delete one person record that no cash-out hop points at."""
+    _assert_case_access(case_id, user, write=True)
+    with SessionLocal() as session:
+        row = session.get(CasePersonRow, person_id)
+        if row is None or row.case_id != case_id:
+            raise HTTPException(status_code=404, detail="Person record not found")
+        linked = (
+            session.query(CashoutHopRow)
+            .filter((CashoutHopRow.from_person_id == person_id) | (CashoutHopRow.to_person_id == person_id))
+            .first()
+        )
+        if linked is not None:
+            raise HTTPException(status_code=400, detail="Person record is linked to a cash-out hop; remove the link first")
+        details = f"person={row.id} name={row.name}"
+    _delete_row(
+        case_id,
+        person_id,
+        CasePersonRow,
+        "Person record not found",
+        {
+            "case_id": case_id,
+            "user_email": user["email"],
+            "role": user["role"],
+            "action": "PERSON_DELETED",
+            "details": details,
+            "client_ip": _client_ip(request),
+        },
+    )
+    return {"deleted": True, "id": person_id}
+
+
+@router.patch("/{case_id}/cashout-hops/{hop_id}")
+def update_cashout_hop(case_id: str, hop_id: str, payload: HopUpdate, request: Request, user=Depends(require_writer)):
+    """Update one fiat hop, its amount, its links or its previous hop."""
+    case = _assert_case_access(case_id, user, write=True)
+    with SessionLocal() as session:
+        row = session.get(CashoutHopRow, hop_id)
+    if row is None or row.case_id != case_id:
+        raise HTTPException(status_code=404, detail="Cash-out hop not found")
+    changes = payload.model_dump(exclude_unset=True)
+    for field in ("from_party", "to_party", "currency", "source_reference"):
+        if field in changes and changes[field] is None:
+            raise HTTPException(status_code=400, detail=f"{field} cannot be empty")
+    if "amount" in changes and changes["amount"] is None:
+        raise HTTPException(status_code=400, detail="amount must be a positive finite number")
+    if "from_node_id" in changes or "to_node_id" in changes:
+        from_node = str(changes["from_node_id"] if "from_node_id" in changes else row.from_node_id or "").strip()
+        to_node = str(changes["to_node_id"] if "to_node_id" in changes else row.to_node_id or "").strip()
+        _check_graph_links(case, [from_node, to_node], [])
+    for field in ("from_person_id", "to_person_id"):
+        if field in changes:
+            _check_person(case_id, changes[field], field)
+    if "evidence_id" in changes:
+        _check_evidence(case_id, changes["evidence_id"])
+    if "previous_hop_id" in changes:
+        _check_previous_hop(case_id, hop_id, changes["previous_hop_id"])
+    for field in ("from_party", "to_party", "source_reference"):
+        if field in changes and changes[field] is not None:
+            setattr(row, field, str(changes[field]).strip())
+    if "currency" in changes and changes["currency"] is not None:
+        row.currency = str(changes["currency"]).strip().upper()
+    if "amount" in changes and changes["amount"] is not None:
+        row.amount = float(changes["amount"])
+    for field in (
+        "from_node_id",
+        "to_node_id",
+        "occurred_at",
+        "from_person_id",
+        "to_person_id",
+        "evidence_id",
+        "previous_hop_id",
+    ):
+        if field in changes:
+            value = changes[field]
+            setattr(row, field, (str(value).strip() or None) if value is not None else None)
+    commit_record(
+        row,
+        {
+            "case_id": case_id,
+            "user_email": user["email"],
+            "role": user["role"],
+            "action": "CASHOUT_HOP_UPDATED",
+            "details": f"hop={row.id} fields={','.join(sorted(changes)) or 'none'}",
+            "client_ip": _client_ip(request),
+        },
+    )
+    return hop_to_dict(row)
+
+
+@router.delete("/{case_id}/cashout-hops/{hop_id}")
+def delete_cashout_hop(case_id: str, hop_id: str, request: Request, user=Depends(require_writer)):
+    """Delete one cash-out hop; later hops that named it now show a break."""
+    _assert_case_access(case_id, user, write=True)
+    with SessionLocal() as session:
+        row = session.get(CashoutHopRow, hop_id)
+        if row is None or row.case_id != case_id:
+            raise HTTPException(status_code=404, detail="Cash-out hop not found")
+        details = f"hop={row.id} {row.from_party}->{row.to_party} {row.amount:g} {row.currency} ref={row.source_reference}"
+    _delete_row(
+        case_id,
+        hop_id,
+        CashoutHopRow,
+        "Cash-out hop not found",
+        {
+            "case_id": case_id,
+            "user_email": user["email"],
+            "role": user["role"],
+            "action": "CASHOUT_HOP_DELETED",
+            "details": details,
+            "client_ip": _client_ip(request),
+        },
+    )
+    return {"deleted": True, "id": hop_id}
 
 
 @router.get("/{case_id}/cashout-hops")

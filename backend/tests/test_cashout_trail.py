@@ -373,6 +373,108 @@ def test_trail_order_reports_gaps_forks_and_cycles():
     assert cycle["hop_count"] == 2
 
 
+def test_hop_update_delete_and_person_delete(client, admin_headers, auditor_headers):
+    case_id = _file_case(client)
+    try:
+        person = client.post(
+            f"/api/v1/cases/{case_id}/persons",
+            json={"name": "Temp Mule", "role": "mule", "notes": "to clear"},
+            headers=admin_headers,
+        )
+        assert person.status_code == 200, person.text
+        person_id = str(person.json()["id"])
+        hop1 = client.post(
+            f"/api/v1/cases/{case_id}/cashout-hops",
+            json={"from_party": "A", "to_party": "B", "amount": 1000, "source_reference": "row 1"},
+            headers=admin_headers,
+        )
+        assert hop1.status_code == 200, hop1.text
+        hop1_id = str(hop1.json()["id"])
+        hop2 = client.post(
+            f"/api/v1/cases/{case_id}/cashout-hops",
+            json={
+                "from_party": "B",
+                "to_party": "C",
+                "amount": 900,
+                "occurred_at": "2026-12-12T10:00:00+05:30",
+                "source_reference": "row 2",
+                "previous_hop_id": hop1_id,
+            },
+            headers=admin_headers,
+        )
+        assert hop2.status_code == 200, hop2.text
+        hop2_id = str(hop2.json()["id"])
+
+        # Read-only staff cannot update or delete money-trail records.
+        assert (
+            client.patch(f"/api/v1/cases/{case_id}/cashout-hops/{hop2_id}", json={"amount": 5}, headers=auditor_headers).status_code == 403
+        )
+        assert client.delete(f"/api/v1/cases/{case_id}/cashout-hops/{hop2_id}", headers=auditor_headers).status_code == 403
+        assert client.delete(f"/api/v1/cases/{case_id}/persons/{person_id}", headers=auditor_headers).status_code == 403
+
+        # PATCH changes fields, clears a nullable field and links a person.
+        patched = client.patch(
+            f"/api/v1/cases/{case_id}/cashout-hops/{hop2_id}",
+            json={"amount": 800, "occurred_at": None, "to_party": "C updated", "currency": "usd", "to_person_id": person_id},
+            headers=admin_headers,
+        )
+        assert patched.status_code == 200, patched.text
+        body = patched.json()
+        assert body["amount"] == 800
+        assert body["occurred_at"] is None
+        assert body["to_party"] == "C updated"
+        assert body["currency"] == "USD"
+        assert body["to_person_id"] == person_id
+        assert body["previous_hop_id"] == hop1_id
+
+        # Bad values are refused and leave the row unchanged.
+        assert client.patch(f"/api/v1/cases/{case_id}/cashout-hops/{hop2_id}", json={"amount": 0}, headers=admin_headers).status_code == 422
+        assert (
+            client.patch(f"/api/v1/cases/{case_id}/cashout-hops/{hop2_id}", json={"amount": None}, headers=admin_headers).status_code == 400
+        )
+        assert (
+            client.patch(
+                f"/api/v1/cases/{case_id}/cashout-hops/{hop2_id}", json={"previous_hop_id": hop2_id}, headers=admin_headers
+            ).status_code
+            == 400
+        )
+        assert client.patch(f"/api/v1/cases/{case_id}/cashout-hops/UNKNOWN", json={"amount": 5}, headers=admin_headers).status_code == 404
+
+        # A person linked to a hop cannot be deleted until the link is cleared.
+        blocked = client.delete(f"/api/v1/cases/{case_id}/persons/{person_id}", headers=admin_headers)
+        assert blocked.status_code == 400, blocked.text
+        assert "linked to a cash-out hop" in blocked.json()["detail"]
+        cleared = client.patch(f"/api/v1/cases/{case_id}/cashout-hops/{hop2_id}", json={"to_person_id": None}, headers=admin_headers)
+        assert cleared.status_code == 200, cleared.text
+        assert cleared.json()["to_person_id"] is None
+
+        # PATCH person can clear an optional text field.
+        cleared_notes = client.patch(f"/api/v1/cases/{case_id}/persons/{person_id}", json={"notes": None}, headers=admin_headers)
+        assert cleared_notes.status_code == 200, cleared_notes.text
+        assert cleared_notes.json()["notes"] is None
+        deleted_person = client.delete(f"/api/v1/cases/{case_id}/persons/{person_id}", headers=admin_headers)
+        assert deleted_person.status_code == 200, deleted_person.text
+        assert deleted_person.json()["deleted"] is True
+        assert client.get(f"/api/v1/cases/{case_id}/persons", headers=admin_headers).json()["persons"] == []
+        assert client.delete(f"/api/v1/cases/{case_id}/persons/{person_id}", headers=admin_headers).status_code == 404
+
+        # Deleting the first hop leaves the second hop as a named chain break.
+        deleted_hop = client.delete(f"/api/v1/cases/{case_id}/cashout-hops/{hop1_id}", headers=admin_headers)
+        assert deleted_hop.status_code == 200, deleted_hop.text
+        trail = client.get(f"/api/v1/cases/{case_id}/cashout-hops", headers=admin_headers).json()
+        assert trail["hop_count"] == 1
+        assert trail["chain_linked"] is False
+        assert trail["breaks"][0]["hop_id"] == hop2_id
+        assert client.delete(f"/api/v1/cases/{case_id}/cashout-hops/{hop1_id}", headers=admin_headers).status_code == 404
+
+        actions = [row["action"] for row in client.get(f"/api/v1/cases/{case_id}/audit", headers=admin_headers).json()]
+        assert "CASHOUT_HOP_UPDATED" in actions
+        assert "CASHOUT_HOP_DELETED" in actions
+        assert "PERSON_DELETED" in actions
+    finally:
+        _cleanup(case_id)
+
+
 def test_person_record_is_only_a_supportive_signal():
     from app.case_intel import analyze_case, score_wallet
 

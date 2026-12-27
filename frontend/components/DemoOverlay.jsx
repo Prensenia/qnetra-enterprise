@@ -14,7 +14,9 @@ export default function DemoOverlay() {
           SANDBOX DATASET
         </div>
       )}
-      <footer className="fixed bottom-0 left-0 right-0 pointer-events-none z-[9998] text-center text-sm leading-5 text-slate-200 bg-obsidian border-t border-slate-600 py-2 px-3">
+      {/* Below 640 px the left nav rail is 48 px wide, so the wrapped footer text
+          starts right of it instead of running under the rail. */}
+      <footer className="fixed bottom-0 left-0 right-0 pointer-events-none z-[9998] text-center text-sm leading-5 text-slate-200 bg-obsidian border-t border-slate-600 py-2 pl-14 pr-3 sm:px-3">
         This is an analytical lead, not a final finding of guilt. Output generated requires independent verification under Section 94 BNSS 2023.
       </footer>
     </>

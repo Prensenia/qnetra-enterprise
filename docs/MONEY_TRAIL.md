@@ -75,9 +75,12 @@ All routes need a staff bearer token; create and update need a writer role
 |---|---|
 | `GET /api/v1/cases/{case_id}/persons` | list the person records of a case |
 | `POST /api/v1/cases/{case_id}/persons` | create a person record with FIR fields and graph links |
-| `PATCH /api/v1/cases/{case_id}/persons/{person_id}` | update a person record or add links |
+| `PATCH /api/v1/cases/{case_id}/persons/{person_id}` | update a person record, add links, or clear an optional field with null |
+| `DELETE /api/v1/cases/{case_id}/persons/{person_id}` | delete a person record that no hop points at |
 | `POST /api/v1/cases/{case_id}/cashout-hops` | add one fiat-side hop |
 | `GET /api/v1/cases/{case_id}/cashout-hops` | the full trail, ordered from victim to cash-out |
+| `PATCH /api/v1/cases/{case_id}/cashout-hops/{hop_id}` | update a hop, its amount, its links or its previous hop |
+| `DELETE /api/v1/cases/{case_id}/cashout-hops/{hop_id}` | delete one hop; a later hop that named it now shows a break |
 
 The trail answer has `hops`, `hop_count`, `chain_linked`, `breaks` and
 `totals_by_currency`. A missing previous hop, a fork (two hops naming the same
@@ -101,7 +104,9 @@ Example:
 ```
 
 Every write adds an audit row (`PERSON_CREATED`, `PERSON_UPDATED`,
-`CASHOUT_HOP_CREATED`) in the same transaction as the record.
+`PERSON_DELETED`, `CASHOUT_HOP_CREATED`, `CASHOUT_HOP_UPDATED`,
+`CASHOUT_HOP_DELETED`) in the same transaction as the record. A person record
+that a hop links to cannot be deleted until the link is cleared.
 
 ## 5. How records touch risk scoring
 
@@ -119,8 +124,10 @@ so the record supports the graph evidence and never decides the tier. Detail:
   `decimals`, case totals are per asset under `totals`, and graph edges store
   `status` from the CSV `status` column (migration `0020_amount_units_status`).
   Hop records keep their own amount and currency.
-- These records are API and database records for now; no officer screen shows
-  them yet.
+- The Money trail tab of `/officer/investigate/[caseId]` now lists, adds,
+  edits and deletes these records, and refreshes the trail and case totals after
+  a save. At mobile width the records show as stacked cards instead of a
+  side-scrolling table.
 - A hop does not automatically create a graph edge. Link the hop to the graph
   with `from_node_id` / `to_node_id` and attach the statement exhibit with
   `evidence_id`.

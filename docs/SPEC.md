@@ -29,7 +29,7 @@ BNSS 2023."
 | `/citizen/case-submitted/[caseId]` | same folder | acknowledgement receipt: case id, evidence id, server digest, next steps |
 | `/citizen/my-cases` | `app/citizen/my-cases/page.jsx` | the signed-in citizen's own complaints |
 | `/officer/dashboard` | `app/officer/dashboard/page.jsx` | KPI cards, case queue, audit ledger, ingest actions |
-| `/officer/investigate/[caseId]` | `app/officer/investigate/[caseId]/page.jsx` | 3-pane workspace: case rail, graph, inspector; Graph and Money trail tabs (person records, cash-out trail, scam pattern matches, per-asset totals) |
+| `/officer/investigate/[caseId]` | `app/officer/investigate/[caseId]/page.jsx` | 3-pane workspace: case rail, graph, inspector; Graph and Money trail tabs (person records and cash-out trail with inline add, edit and confirmed delete; scam pattern matches; per-asset totals) |
 | `/officer/cases/[caseId]/dispatch` | `app/officer/cases/[caseId]/dispatch/page.jsx` | build and send the Section 94 notice to the case addressees |
 | `/officer/tools` | `app/officer/tools/page.jsx` | multi-bank CSV normaliser and dilution calculator |
 | `/officer/vasp-directory` | `app/officer/vasp-directory/page.jsx` | VASP directory and nodal desk details |
@@ -71,9 +71,12 @@ Prefixes come from the routers in `backend/app/routers/`. All private routes nee
 | `GET /api/v1/cases/{case_id}/correlations` | `cases.py` | staff | cross-case links |
 | `GET /api/v1/cases/{case_id}/persons` | `cashout.py` | staff | person/suspect records of one case: FIR fields, bank/UPI/PAN, wallet and transaction links |
 | `POST /api/v1/cases/{case_id}/persons` | `cashout.py` | writer | create a person record; links must exist in the case graph |
-| `PATCH /api/v1/cases/{case_id}/persons/{person_id}` | `cashout.py` | writer | update a person record or add wallet/account/transaction links |
+| `PATCH /api/v1/cases/{case_id}/persons/{person_id}` | `cashout.py` | writer | update a person record or add wallet/account/transaction links; null clears an optional field |
+| `DELETE /api/v1/cases/{case_id}/persons/{person_id}` | `cashout.py` | writer | delete a person record that no cash-out hop points at; audits `PERSON_DELETED` |
 | `POST /api/v1/cases/{case_id}/cashout-hops` | `cashout.py` | writer | add one fiat cash-out hop with amount, currency, date, source reference and links |
 | `GET /api/v1/cases/{case_id}/cashout-hops` | `cashout.py` | staff | full fiat trail from victim to cash-out, with chain breaks and totals by currency |
+| `PATCH /api/v1/cases/{case_id}/cashout-hops/{hop_id}` | `cashout.py` | writer | update a fiat hop, its amount, its links or its previous hop; audits `CASHOUT_HOP_UPDATED` |
+| `DELETE /api/v1/cases/{case_id}/cashout-hops/{hop_id}` | `cashout.py` | writer | delete one hop; later hops that named it now show a break; audits `CASHOUT_HOP_DELETED` |
 | `POST /api/v1/cases/{case_id}/generate-notice` | `cases.py` | writer | Section 94 notice text |
 | `POST /api/report/sec63-pdf` | `reporting.py` | writer | Section 63(4) dossier PDF |
 | `POST /api/v1/report/sec63-pdf` | `reporting.py` | writer | same route, hidden alias |
