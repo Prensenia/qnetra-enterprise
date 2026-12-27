@@ -16,14 +16,21 @@ import Table from '../../../components/ui/Table'
 // Ages are computed once per page load from a real timestamp, so the SLA column
 // is arithmetic on a clock rather than a printed label.
 /**
- * @typedef {{ case_id: string, title: string, risk_tier?: string, status?: string, total_inr?: number | string, total_usdt?: number | string, mule_clusters?: number | string, rails?: string[], created_at?: string }} QueueCase
+ * @typedef {{ amount?: number | string, decimals?: number | null }} AssetTotal
+ * @typedef {{ case_id: string, title: string, risk_tier?: string, status?: string, totals?: Record<string, AssetTotal>, mule_clusters?: number | string, rails?: string[], created_at?: string }} QueueCase
  * @typedef {QueueCase & { _sla?: { breached: boolean, warn: boolean, text: string } | null }} QueueRow
- * @typedef {{ bridge_queue?: QueueCase[], bridge_queue_total?: number, total_traced_inr?: number, active_investigations?: number, total_traced_usdt?: number | string, flagged_mule_clusters?: number }} DashboardSummary
+ * @typedef {{ bridge_queue?: QueueCase[], bridge_queue_total?: number, traced_totals?: Record<string, AssetTotal>, active_investigations?: number, flagged_mule_clusters?: number }} DashboardSummary
  * @typedef {{ tier: string, cases: number, volume: number }} TierRow
  */
 
 /** @param {number} m @returns {string} */
 const minutesAgo = m => new Date(Date.now() - m * 60000).toISOString()
+
+/** @param {Record<string, AssetTotal> | undefined} totals @param {string} asset @returns {number} */
+const assetAmount = (totals, asset) => Number(totals?.[asset]?.amount) || 0
+
+/** @param {QueueCase} q @returns {number} */
+const inrTotal = q => assetAmount(q.totals, 'INR')
 
 export default function OfficerDashboard() {
   const router = useRouter()
@@ -129,9 +136,9 @@ export default function OfficerDashboard() {
   const queue = summary.bridge_queue || []
   // The queue is one page; the KPI cards are server totals over every case, so
   // a deployment with more than one page does not show only the first 50 rows.
-  const tracedFiat = Number(summary.total_traced_inr) || 0
+  const tracedFiat = assetAmount(summary.traced_totals, 'INR')
   const activeCases = Number(summary.bridge_queue_total) || summary.active_investigations || queue.length
-  const tracedUsdt = Number(summary.total_traced_usdt) || 0
+  const tracedUsdt = assetAmount(summary.traced_totals, 'USDT')
   const clusterCount = Number(summary.flagged_mule_clusters) || 0
   const filtered = (summary.bridge_queue || []).filter(q => q.case_id.toLowerCase().includes(search.toLowerCase()) || (q.title || '').toLowerCase().includes(search.toLowerCase()))
   const avgExposure = activeCases ? tracedFiat / activeCases : 0
@@ -158,7 +165,7 @@ export default function OfficerDashboard() {
   }
 
   /** @type {QueueRow[]} */
-  const rows = (sortByExposure ? [...filtered].sort((a, b) => (Number(b.total_inr) || 0) - (Number(a.total_inr) || 0)) : filtered)
+  const rows = (sortByExposure ? [...filtered].sort((a, b) => inrTotal(b) - inrTotal(a)) : filtered)
     .filter(q => matchesChip(q, chip))
     .map(q => ({ ...q, _sla: slaFor(q) }))
 
@@ -217,7 +224,7 @@ export default function OfficerDashboard() {
                 <td className="py-2 font-mono text-xs">{q.case_id}</td>
                 <td className="min-w-[200px]">{q.title}</td>
                 <td className="whitespace-nowrap"><Badge tone={/CRITICAL/i.test(q.risk_tier || '') ? 'danger' : 'warn'}>{q.risk_tier}</Badge>{q.status === 'NEW_CITIZEN_REPORT' && <span className="ml-2 inline-block px-2 py-0.5 rounded text-xs bg-emerald-900 text-emerald-300">NEW CITIZEN SUBMISSION • Q-SAHAYAK PRE-TRIAGED</span>}</td>
-                <td className="whitespace-nowrap">₹{(Number(q.total_inr || 0)/100000).toFixed(1)}L</td>
+                <td className="whitespace-nowrap">₹{(inrTotal(q) / 100000).toFixed(1)}L</td>
                 <td className={`text-xs font-mono whitespace-nowrap ${q._sla?.breached ? 'text-red-400' : q._sla?.warn ? 'text-amber-400' : 'text-emerald-400'}`}>
                   {q._sla ? q._sla.text : '—'}
                 </td>
@@ -287,7 +294,7 @@ function RiskTiers({ queue }) {
     const tier = q.risk_tier || 'UNRATED'
     acc[tier] = acc[tier] || { tier, cases: 0, volume: 0 }
     acc[tier].cases += 1
-    acc[tier].volume += Number(q.total_inr) || 0
+    acc[tier].volume += inrTotal(q)
     return acc
   }, /** @type {Record<string, TierRow>} */ ({}))
   /** @type {TierRow[]} */

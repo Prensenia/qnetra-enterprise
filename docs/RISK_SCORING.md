@@ -52,6 +52,9 @@ at 10 points, below the ELEVATED band of 20, and a case with no match gets 0.
 The risk API and the case analysis response return the matches as
 `scam_patterns` with name, weight and evidence; the Section 63 PDF uses the
 same scoring path, so its Basis line carries the same rule and pattern names.
+Each stored amount carries `asset` and `decimals`, so no factor guesses a unit;
+transfer status is read only from the stored edge `status` field, filled by the
+CSV `status` column and the webhook `status` value.
 
 A node marked as a victim (by type, label, role or the `VICTIM` placeholder) is
 not scored as a suspect. Victim funds mean value arriving from any address

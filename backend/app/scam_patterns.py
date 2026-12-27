@@ -78,10 +78,7 @@ def _asset(edge: dict[str, Any]) -> str:
 
 
 def _status(edge: dict[str, Any], field: str) -> str:
-    """Read a transfer status from a top-level edge field or its metadata."""
-    metadata = edge.get("metadata")
-    if isinstance(metadata, dict) and metadata.get(field) is not None:
-        return str(metadata.get(field)).strip().lower()
+    """Read a transfer status from the stored edge field only."""
     return str(edge.get(field) or "").strip().lower()
 
 

@@ -29,8 +29,10 @@ class Node(BaseModel):
     # Null until a method computes a score: a constant is not a finding.
     risk_score: Optional[int] = None
     risk_tier: str = "UNSCORED"
-    amount_inr: Optional[float] = None
-    amount_usdt: Optional[float] = None
+    # One amount with its own asset and decimals; no asset-specific field names.
+    amount: Optional[float] = None
+    asset: Optional[str] = None
+    decimals: Optional[int] = None
     timestamp: Optional[str] = None
     metadata: Dict[str, Any] = Field(default_factory=dict)
     # Provenance: the row this claim came from. Nullable until the import path
@@ -52,6 +54,10 @@ class Edge(BaseModel):
     type: str
     amount: float
     asset: str
+    # Decimal places for the asset, so the stored number has one meaning.
+    decimals: Optional[int] = None
+    # Transfer status from the intake row: success, failed, pending, or None.
+    status: Optional[str] = None
     timestamp: Optional[str] = None
     evidence_type: str = "alleged"
     # Same provenance rule as Node: no exhibit, no "confirmed".
@@ -105,8 +111,8 @@ class ApiKey(BaseModel):
 
 class DashboardSummary(BaseModel):
     active_investigations: int
-    total_traced_inr: float
-    total_traced_usdt: float
+    # Asset -> {amount, decimals}, one unit per stored value.
+    traced_totals: Dict[str, Any] = Field(default_factory=dict)
     flagged_mule_clusters: int
     median_triage_time_hours: float
     bridge_queue: List[Dict[str, Any]]

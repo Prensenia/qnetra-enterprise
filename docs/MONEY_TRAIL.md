@@ -63,8 +63,8 @@ One row is one fiat-side transfer:
 | `previous_hop_id` | the hop before this one; links the trail end to end |
 
 No statement row, UTR or transaction id means no hop: `source_reference` is
-required. The hop does not write to `amount_usdt` or `total_usdt`; its own
-amount keeps its own currency label.
+required. The hop does not write to the case graph totals; its own amount
+keeps its own currency label.
 
 ## 4. API routes
 
@@ -115,10 +115,10 @@ so the record supports the graph evidence and never decides the tier. Detail:
 
 ## 6. What is still open
 
-- The old unit mismatch remains: ingest still writes non-INR node amounts to
-  `amount_usdt` and totals to `total_usdt`. Renaming those fields changes the
-  API and the UI, so it is left for a separate change. New hop records do not
-  use those fields.
+- Unit mismatch closed: graph nodes now store one `amount` with `asset` and
+  `decimals`, case totals are per asset under `totals`, and graph edges store
+  `status` from the CSV `status` column (migration `0020_amount_units_status`).
+  Hop records keep their own amount and currency.
 - These records are API and database records for now; no officer screen shows
   them yet.
 - A hop does not automatically create a graph edge. Link the hop to the graph

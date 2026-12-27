@@ -978,10 +978,9 @@ in-app verify would still pass.
   graph has no edge from the victim wallet to the attacker wallet and no
   victim outflow in ETH, so the victim-relative factors have no data. No
   special case was added for it.
-* Amount units remain open: ingest still stores non-INR node amounts in
-  `amount_usdt` and totals in `total_usdt`. The risk engine reads edge `asset`
-  and `amount` directly, so scoring is not affected, but the field rename and
-  migration are left for a separate change.
+* Amount units were closed in section 20: node amounts now store `amount`,
+  `asset` and `decimals`, and case totals are per asset under `totals`. The
+  risk engine still reads edge `asset` and `amount` directly.
 
 ## 18. Money trail: person records and fiat cash-out hops, 2026-12-27
 
@@ -1016,8 +1015,8 @@ in-app verify would still pass.
   links with role/link validation and auditor refusal; four-hop victim to
   wallet trail with evidence link, person links, ordered references, totals and
   audit rows; trail break/fork/cycle handling; supportive-only scoring. Unit
-  mismatch (`amount_usdt`/`total_usdt`) remains open because renaming breaks
-  the API and UI; new hop records do not use those fields.
+  mismatch (`amount_usdt`/`total_usdt`) was closed in section 20; hop records
+  keep their own amount and currency.
 
 ## 19. Scam pattern library as supportive signals, 2026-12-27
 
@@ -1047,3 +1046,42 @@ in-app verify would still pass.
   case_risk matches the risk answer; `/api/risk/{wallet}` and
   `/api/v1/analyze/{case_id}` show the matched pattern name, weight and
   evidence.
+
+## 20. Transfer status and one amount unit per stored value, 2026-12-27
+
+* CSV intake (`POST /api/v1/ingest/batch`), the webhook and the citizen inline
+  CSV read a `status` column (for example `success`, `failed`, `pending`),
+  lowercase it and store it on the edge as `status`. `Edge` now exposes
+  `status` and `decimals`; the citizen intake nodes and edges also store them.
+  The edge id digest includes the status, so two attempts with the same
+  source, target, amount, asset and time stay separate rows.
+* `failed_attempts_then_success` now reads only the stored edge `status` field.
+  The `metadata.status` fallback is gone, so the pattern fires from real case
+  data and never from a guessed or side-channel field. Evidence keeps the
+  edge id, field and value for each failed and successful row.
+* Amount unit honesty: node amounts are now `amount`, `asset` and `decimals`
+  (one value with its own unit; `INR` 2, `USDT` 6, unknown asset `null`).
+  Edges store `decimals`. Case totals are `totals` per asset
+  (`{"INR": {"amount": ..., "decimals": 2}}`). `amount_inr`, `amount_usdt`,
+  `total_inr` and `total_usdt` are removed from the stored case document and
+  from the API, so no two names describe one amount.
+* Migration `0020_amount_units_status` rewrites existing `cases.data`
+  documents: old node amount fields, totals and edge fields are converted and
+  missing edge `decimals`/`status` are filled. Downgrade restores the old
+  names. The complaint form field `amount_inr` and the complaint-level
+  `amount_inr` on a citizen case stay as they are: that is the declared INR
+  loss, not a graph node amount.
+* API changes: `/api/v1/cases/{id}/graph` and `/api/hops/{wallet}` edges carry
+  `status` and `decimals`; nodes carry `amount`, `asset` and `decimals`.
+  `GET /api/v1/dashboard/summary` returns `traced_totals` per asset and each
+  bridge queue row returns `totals` per asset instead of `total_inr`/
+  `total_usdt`. The Section 94 notice lists traced totals per asset.
+* UI: the officer dashboard reads `totals` and `traced_totals`; the timeline
+  organ reads `node.amount` and `node.asset`. Frontend tests updated.
+* Docs updated: SPEC (with the full CSV column table), ARCHITECTURE,
+  RISK_SCORING, MONEY_TRAIL, SCAM_PATTERNS and this section.
+* Tests: new `backend/tests/test_transfer_status.py` (stored status only;
+  CSV failed then success on one account pair reaches the edge API and the
+  risk output with evidence); `test_scam_patterns.py`,
+  `test_citizen_amounts.py`, `test_round4.py` and `test_router_contracts.py`
+  updated for the new fields.

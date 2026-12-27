@@ -69,11 +69,14 @@ def test_without_a_configured_rate_the_crypto_amount_is_unknown(client, monkeypa
 
     document = client.get(f"/api/v1/citizen/cases/{case_id}", headers=_officer_headers(client)).json()
     wallet = _wallet(document)
-    assert wallet["amount_usdt"] is None
+    assert wallet["amount"] is None
+    assert wallet["asset"] is None
+    assert wallet["decimals"] is None
     assert "no USDT_INR_RATE" in wallet["metadata"]["usdt_amount_status"]
-    assert document["total_usdt"] is None
+    assert "USDT" not in document["totals"]
+    assert document["totals"]["INR"]["amount"] == pytest.approx(9000.0)
     crypto_edges = [edge for edge in document["edges"] if edge["asset"] == "USDT"]
-    assert crypto_edges and all(edge["amount"] is None for edge in crypto_edges)
+    assert crypto_edges and all(edge["amount"] is None and edge["decimals"] == 6 for edge in crypto_edges)
     # The rule engine scores the stored complaint graph, not a live chain feed.
     assert wallet["risk_score"] == 0
     assert wallet["risk_tier"] == "LOW"
@@ -90,7 +93,10 @@ def test_a_configured_rate_is_used_and_the_rule_engine_scores_the_graph(client, 
 
     document = client.get(f"/api/v1/citizen/cases/{case_id}", headers=_officer_headers(client)).json()
     wallet = _wallet(document)
-    assert wallet["amount_usdt"] == pytest.approx(100.0)
-    assert document["total_usdt"] == pytest.approx(100.0)
+    assert wallet["amount"] == pytest.approx(100.0)
+    assert wallet["asset"] == "USDT"
+    assert wallet["decimals"] == 6
+    assert document["totals"]["USDT"]["amount"] == pytest.approx(100.0)
+    assert document["totals"]["USDT"]["decimals"] == 6
     assert wallet["risk_score"] == 0
     assert wallet["risk_tier"] == "LOW"

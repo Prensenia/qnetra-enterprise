@@ -260,10 +260,19 @@ def correlations(case_id: str, user=Depends(get_current_user)):
 def generate_notice(case_id: str, request: Request, payload: dict | None = None, user=Depends(require_writer)):
     case = _assert_case_access(case_id, user, write=True)
     target = str((payload or {}).get("target", "VASP"))[:200]
+    raw_totals = case.get("totals")
+    totals = raw_totals if isinstance(raw_totals, dict) else {}
+    traced = (
+        " ".join(
+            f"Traced {asset}: {entry.get('amount', 0)} ({entry.get('decimals')} decimals)"
+            for asset, entry in totals.items()
+            if isinstance(entry, dict)
+        )
+        or "Traced: none recorded"
+    )
     content = (
         f"NOTICE u/s 94 BNSS 2023 read with Section 168 BNSS 2023\n"
-        f"To: {target}\nCase: {case_id}\nTraced INR: {case['total_inr']}\n"
-        f"Traced USDT: {case.get('total_usdt', 0)}\nNodes: {len(case['nodes'])}\n\n{DISCLAIMER}\n"
+        f"To: {target}\nCase: {case_id}\n{traced}\nNodes: {len(case['nodes'])}\n\n{DISCLAIMER}\n"
     )
     add_audit(
         case_id,

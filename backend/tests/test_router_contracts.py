@@ -1,6 +1,6 @@
 """Contract tests for the dashboard, forensics and reporting routers.
 
-The dashboard test pins the fix for a case whose ``total_usdt`` is null: summing
+The dashboard test pins the fix for a case with no stored asset total: summing
 it used to raise and turn the officer queue into a 500.
 """
 
@@ -34,10 +34,12 @@ def test_dashboard_summary_survives_a_case_with_no_usdt_total(client, headers):
     assert response.status_code == 200
     body = response.json()
     assert isinstance(body["active_investigations"], int)
-    assert isinstance(body["total_traced_usdt"], (int, float))
+    assert isinstance(body["traced_totals"], dict)
+    assert isinstance(body["traced_totals"].get("INR", {}).get("amount", 0), (int, float))
     assert isinstance(body["bridge_queue"], list)
     for row in body["bridge_queue"]:
-        assert isinstance(row["total_usdt"], (int, float))
+        assert isinstance(row["totals"], dict)
+        assert isinstance(row["totals"].get("INR", {}).get("amount", 0), (int, float))
         assert row["case_id"]
 
 

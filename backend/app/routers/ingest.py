@@ -12,6 +12,7 @@ from pydantic import BaseModel
 
 from ..access import assert_case_access as _assert_case_access
 from ..access import claim_case
+from ..amounts import add_case_total, asset_decimals, node_amount
 from ..auth import machine_or_staff
 from ..config import MAX_UPLOAD_MB
 from ..db import EVIDENCE_DIR, commit_case_event, get_case, lock_evidence_blob, remove_blob
@@ -220,7 +221,14 @@ def _row_values(row, position: int, is_xlsx: bool) -> dict:
         "asset": (_cell(row, "asset") or "INR")[:20],
         "ts": _cell(row, "timestamp")[:40],
         "utr": _row_utr(row),
+        "status": _row_status(row),
     }
+
+
+def _row_status(row) -> str | None:
+    """Transfer status from the row, lowercased, or None when the row has none."""
+    text = _cell(row, "status").strip().lower()[:20]
+    return text or None
 
 
 def _row_utr(row) -> str:
@@ -320,7 +328,6 @@ async def ingest_batch(
     rows = [_row_values(r, position, is_xlsx) for position, (_, r) in enumerate(df.iterrows(), start=2)]
 
     rows_added = 0
-    added_inr = 0.0
     with locked_case(case_id) as case:
         # The first unit to work a case owns its scope; a later unit is refused.
         claim_case(case, user)
@@ -362,6 +369,7 @@ async def ingest_batch(
                 amt = values["amt"]
                 asset = values["asset"]
                 ts = values["ts"]
+                status = values["status"]
                 provenance = _provenance(evidence.id, values["locator"], values["utr"])
                 if not any(n["id"] == src for n in case["nodes"]):
                     case["nodes"].append(
@@ -371,8 +379,7 @@ async def ingest_batch(
                             "label": src,
                             "risk_score": None,
                             "risk_tier": "UNSCORED",
-                            "amount_inr": amt if asset == "INR" else None,
-                            "amount_usdt": amt if asset != "INR" else None,
+                            **node_amount(amt, asset),
                             "timestamp": ts,
                             "metadata": {},
                             **provenance,
@@ -386,31 +393,30 @@ async def ingest_batch(
                             "label": tgt,
                             "risk_score": None,
                             "risk_tier": "UNSCORED",
-                            "amount_inr": None,
-                            "amount_usdt": None,
+                            **node_amount(None, None),
                             "timestamp": ts,
                             "metadata": {},
                             **provenance,
                         }
                     )
                 edge = {
-                    "id": f"ing_{_digest([src, tgt, amt, asset, ts])}",
+                    "id": f"ing_{_digest([src, tgt, amt, asset, ts, status])}",
                     "source": src,
                     "target": tgt,
                     "type": asset,
                     "amount": amt,
                     "asset": asset,
+                    "decimals": asset_decimals(asset),
+                    "status": status,
                     "timestamp": ts,
                     "evidence_type": provenance["verification_status"],
                     **provenance,
                 }
                 if _add_edge(case, edge):
                     rows_added += 1
-                    if asset == "INR":
-                        added_inr += amt
+                    add_case_total(case, asset, amt)
 
             _check_capacity(case)
-            case["total_inr"] = case.get("total_inr", 0) + added_inr
             seen.append(file_hash)
             # The case document, its evidence row and its audit row are one transaction.
             commit_case_event(
@@ -457,6 +463,7 @@ async def ingest_webhook(payload: dict, request: Request, user=Depends(machine_o
         raise HTTPException(status_code=400, detail="amount must be a positive finite number")
     asset = str(payload.get("asset", "INR"))[:20]
     ts = str(payload.get("timestamp", ""))[:40]
+    status = str(payload.get("status") or "").strip().lower()[:20] or None
 
     with locked_case(case_id) as case:
         claim_case(case, user)
@@ -468,8 +475,7 @@ async def ingest_webhook(payload: dict, request: Request, user=Depends(machine_o
                     "label": src,
                     "risk_score": None,
                     "risk_tier": "UNSCORED",
-                    "amount_inr": amt if asset == "INR" else None,
-                    "amount_usdt": amt if asset != "INR" else None,
+                    **node_amount(amt, asset),
                     "timestamp": ts,
                     "metadata": {},
                 }
@@ -482,20 +488,21 @@ async def ingest_webhook(payload: dict, request: Request, user=Depends(machine_o
                     "label": tgt,
                     "risk_score": None,
                     "risk_tier": "UNSCORED",
-                    "amount_inr": None,
-                    "amount_usdt": None,
+                    **node_amount(None, None),
                     "timestamp": ts,
                     "metadata": {},
                 }
             )
 
         edge = {
-            "id": f"wh_{_digest([src, tgt, amt, asset, ts])}",
+            "id": f"wh_{_digest([src, tgt, amt, asset, ts, status])}",
             "source": src,
             "target": tgt,
             "type": asset,
             "amount": amt,
             "asset": asset,
+            "decimals": asset_decimals(asset),
+            "status": status,
             "timestamp": ts,
             "evidence_type": "inferred",
         }
@@ -503,10 +510,7 @@ async def ingest_webhook(payload: dict, request: Request, user=Depends(machine_o
             return WebhookResult(status="duplicate", received=False)
 
         _check_capacity(case)
-        if asset == "INR":
-            case["total_inr"] = case.get("total_inr", 0) + amt
-        else:
-            case["total_usdt"] = case.get("total_usdt", 0) + amt
+        add_case_total(case, asset, amt)
         commit_case_event(
             case=case,
             audit={

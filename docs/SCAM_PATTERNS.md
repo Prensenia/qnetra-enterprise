@@ -18,7 +18,7 @@ up.
 | `mule_accounts_different_names` | Mule accounts under different names | 2 or more person records with role `mule` and different names share a phone, a UPI ID or a bank account | mule_accounts, identity_split | 2 |
 | `new_account_big_amount` | New account receiving a big amount | an account with exactly one incoming transfer and no outgoing transfer receives at least 3 times the same-asset case median (case has 2+ edges in that asset) | new_account, big_transfer | 2 |
 | `round_amounts_under_limit` | Round amounts just under a limit | 3 or more same-currency amounts sit in the top 5% below a round unit (1,000; 10,000; 1,00,000; 10,00,000) | structuring, below_limit | 2 |
-| `failed_attempts_then_success` | Failed attempts then a success | 2 or more transfers with status `failed` from one source and one asset, before a `success` transfer from the same source (status read from the edge `status` or `metadata.status`) | repeat_attempt, account_takeover | 2 |
+| `failed_attempts_then_success` | Failed attempts then a success | 2 or more transfers with status `failed` from one source and one asset, before a `success` transfer from the same source (status read from the stored edge `status` field only) | repeat_attempt, account_takeover | 2 |
 | `rapid_cashout_chain` | Rapid linked cash-out hops | a cash-out hop that follows `previous_hop_id` within 24 hours, same currency, with at least 80% of the previous amount | cashout, rapid_layering | 2 |
 
 Each pattern in the data file carries its id, name, plain description, tactic
@@ -76,9 +76,10 @@ field is never returned.
 
 - Patterns are leads for an investigator to check, not proof of a crime or a
   finding of guilt.
-- `failed_attempts_then_success` needs a transfer status recorded on the edge
-  (`status` or `metadata.status`). Existing bank/CSV ingest does not store that
-  field, so the pattern fires only when a source supplies it.
+- `failed_attempts_then_success` fires only from the stored edge `status` field.
+  The CSV `status` column (see the ingest columns in `docs/SPEC.md`) and the
+  webhook `status` value fill it; a row without a status stores `null` and
+  never matches. A status kept only in edge metadata is ignored.
 - Graph patterns do not read bank statements directly; they read only what is
   stored in the case graph, person records and cash-out hops.
 - Thresholds are investigative priorities stated in the data file so a reviewer

@@ -78,9 +78,9 @@ def _all_patterns_case():
             _edge("round_2", "OUT_B", "ROUND_B", 9950, "INR", "2026-01-04T10:10:00+05:30"),
             _edge("round_3", "OUT_A", "ROUND_A", 9980, "INR", "2026-01-04T11:00:00+05:30"),
             # failed attempts then a success
-            _edge("fail_1", "FAIL_SRC", "ACC_03", 500, "INR", "2026-01-05T10:00:00+05:30", metadata={"status": "failed"}),
-            _edge("fail_2", "FAIL_SRC", "ACC_03", 500, "INR", "2026-01-05T10:01:00+05:30", metadata={"status": "failed"}),
-            _edge("ok_1", "FAIL_SRC", "ACC_03", 500, "INR", "2026-01-05T10:02:00+05:30", metadata={"status": "success"}),
+            _edge("fail_1", "FAIL_SRC", "ACC_03", 500, "INR", "2026-01-05T10:00:00+05:30", status="failed"),
+            _edge("fail_2", "FAIL_SRC", "ACC_03", 500, "INR", "2026-01-05T10:01:00+05:30", status="failed"),
+            _edge("ok_1", "FAIL_SRC", "ACC_03", 500, "INR", "2026-01-05T10:02:00+05:30", status="success"),
         ],
     }
 

@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from .. import ratelimit
 from ..access import assert_case_access
+from ..amounts import add_case_total, asset_decimals, node_amount
 from ..auth import get_current_user, is_demo_account, refuse_demo
 from ..case_intel import score_wallet, triage_summary
 from ..config import DEFAULT_INTAKE_UNIT, LLM_ENABLED, MAX_UPLOAD_MB, usdt_inr_rate
@@ -350,7 +351,7 @@ def create_citizen_case(req: CitizenCaseRequest, request: Request, authorization
             "label": "Victim Account",
             "risk_score": None,
             "risk_tier": "UNSCORED",
-            "amount_inr": req.amount_inr,
+            **node_amount(req.amount_inr, "INR"),
             "timestamp": req.incident_time,
             "metadata": {"name": req.complainant_name, "bank": req.victim_bank, "upi": req.victim_upi},
         }
@@ -364,7 +365,7 @@ def create_citizen_case(req: CitizenCaseRequest, request: Request, authorization
                 "label": req.suspect_upi,
                 "risk_score": None,
                 "risk_tier": "UNSCORED",
-                "amount_inr": req.amount_inr,
+                **node_amount(req.amount_inr, "INR"),
                 "timestamp": req.incident_time,
                 "metadata": {},
             }
@@ -377,6 +378,7 @@ def create_citizen_case(req: CitizenCaseRequest, request: Request, authorization
                 "type": "UPI",
                 "amount": req.amount_inr,
                 "asset": "INR",
+                "decimals": asset_decimals("INR"),
                 "timestamp": req.incident_time,
                 # A typed UPI id is a victim's statement, not a stored exhibit:
                 # it stays alleged until a file and a UTR back it.
@@ -396,7 +398,7 @@ def create_citizen_case(req: CitizenCaseRequest, request: Request, authorization
                 # no basis for a number or a tier.
                 "risk_score": None,
                 "risk_tier": "UNSCORED",
-                "amount_usdt": usdt_amount,
+                **node_amount(usdt_amount, "USDT"),
                 "timestamp": req.incident_time,
                 "metadata": {
                     "exchange": req.exchange,
@@ -414,6 +416,7 @@ def create_citizen_case(req: CitizenCaseRequest, request: Request, authorization
                 "type": "Crypto",
                 "amount": usdt_amount,
                 "asset": "USDT",
+                "decimals": asset_decimals("USDT"),
                 "timestamp": req.incident_time,
                 "evidence_type": "inferred",
             }
@@ -426,7 +429,7 @@ def create_citizen_case(req: CitizenCaseRequest, request: Request, authorization
                 "label": req.exchange,
                 "risk_score": None,
                 "risk_tier": "UNSCORED",
-                "amount_usdt": usdt_amount,
+                **node_amount(usdt_amount, "USDT"),
                 "timestamp": req.incident_time,
                 "metadata": {},
             }
@@ -439,6 +442,7 @@ def create_citizen_case(req: CitizenCaseRequest, request: Request, authorization
                 "type": "Exchange",
                 "amount": usdt_amount,
                 "asset": "USDT",
+                "decimals": asset_decimals("USDT"),
                 "timestamp": req.incident_time,
                 "evidence_type": "inferred",
             }
@@ -464,9 +468,10 @@ def create_citizen_case(req: CitizenCaseRequest, request: Request, authorization
         "created_at": utc_now(),
         "nodes": nodes,
         "edges": edges,
-        "total_inr": req.amount_inr or 0,
-        "total_usdt": usdt_amount,
+        "totals": {},
     }
+    add_case_total(case, "INR", req.amount_inr or 0)
+    add_case_total(case, "USDT", usdt_amount)
     if creator:
         case["created_by_email"] = creator
     for content in req.evidence_contents or []:
@@ -485,6 +490,8 @@ def create_citizen_case(req: CitizenCaseRequest, request: Request, authorization
                     raise HTTPException(status_code=400, detail="evidence row amount must be a positive finite number")
                 asset = str(r.get("asset", "INR"))
                 ts = str(r.get("timestamp", ""))
+                raw_status = r.get("status")
+                status = raw_status.strip().lower()[:20] if isinstance(raw_status, str) else ""
                 if src and not any(n["id"] == src for n in case["nodes"]):
                     case["nodes"].append(
                         {
@@ -493,8 +500,7 @@ def create_citizen_case(req: CitizenCaseRequest, request: Request, authorization
                             "label": src,
                             "risk_score": None,
                             "risk_tier": "UNSCORED",
-                            "amount_inr": amt if asset == "INR" else None,
-                            "amount_usdt": amt if asset != "INR" else None,
+                            **node_amount(amt, asset),
                             "timestamp": ts,
                             "metadata": {},
                         }
@@ -507,8 +513,7 @@ def create_citizen_case(req: CitizenCaseRequest, request: Request, authorization
                             "label": tgt,
                             "risk_score": None,
                             "risk_tier": "UNSCORED",
-                            "amount_inr": None,
-                            "amount_usdt": amt if asset != "INR" else None,
+                            **node_amount(None, None),
                             "timestamp": ts,
                             "metadata": {},
                         }
@@ -521,6 +526,8 @@ def create_citizen_case(req: CitizenCaseRequest, request: Request, authorization
                         "type": asset,
                         "amount": amt,
                         "asset": asset,
+                        "decimals": asset_decimals(asset),
+                        "status": status or None,
                         "timestamp": ts,
                         # Inline text is not yet a stored exhibit, so the row makes
                         # no confirmation; ingest confirms only with a UTR.

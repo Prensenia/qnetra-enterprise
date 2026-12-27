@@ -25,8 +25,8 @@ describe('officer dashboard page', () => {
     api.mockImplementation(async path => {
       if (String(path).includes('summary')) {
         return {
-          bridge_queue: [{ case_id: 'CYB-1', title: 'Test case', risk_tier: 'HIGH', total_inr: 100000 }],
-          total_traced_inr: 100000,
+          bridge_queue: [{ case_id: 'CYB-1', title: 'Test case', risk_tier: 'HIGH', totals: { INR: { amount: 100000, decimals: 2 } } }],
+          traced_totals: { INR: { amount: 100000, decimals: 2 } },
         }
       }
       return []
@@ -63,10 +63,9 @@ describe('officer dashboard page', () => {
     api.mockImplementation(async path => {
       if (String(path).includes('summary')) {
         return {
-          bridge_queue: [{ case_id: 'CYB-1', title: 'Page one', risk_tier: 'HIGH', total_inr: 100000 }],
+          bridge_queue: [{ case_id: 'CYB-1', title: 'Page one', risk_tier: 'HIGH', totals: { INR: { amount: 100000, decimals: 2 } } }],
           bridge_queue_total: 60,
-          total_traced_inr: 900000,
-          total_traced_usdt: 1234,
+          traced_totals: { INR: { amount: 900000, decimals: 2 }, USDT: { amount: 1234, decimals: 6 } },
           flagged_mule_clusters: 7,
           active_investigations: 60,
         }

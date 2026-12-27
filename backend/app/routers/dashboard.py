@@ -59,6 +59,28 @@ def _case_tier(nodes):
     return max(known, key=lambda tier: TIER_ORDER[tier]) if known else "UNSCORED"
 
 
+def _case_totals(case):
+    """One case's stored asset totals, each with its own decimals."""
+    raw = case.get("totals")
+    if not isinstance(raw, dict):
+        return {}
+    return {
+        str(asset): {"amount": float((entry or {}).get("amount") or 0), "decimals": (entry or {}).get("decimals")}
+        for asset, entry in raw.items()
+        if isinstance(entry, dict)
+    }
+
+
+def _traced_totals(cases):
+    """Sum each asset total over the cases, keeping the asset's decimals."""
+    totals = {}
+    for case in cases:
+        for asset, entry in _case_totals(case).items():
+            item = totals.setdefault(asset, {"amount": 0.0, "decimals": entry.get("decimals")})
+            item["amount"] += entry["amount"]
+    return totals
+
+
 def _mule_clusters(cases):
     """Count distinct nodes that are a mixer or a flagged cluster, not a constant."""
     flagged = set()
@@ -94,8 +116,7 @@ def summary(
                 "case_id": c["case_id"],
                 "title": c["title"],
                 "risk_tier": _case_tier(nodes),
-                "total_inr": c.get("total_inr") or 0,
-                "total_usdt": c.get("total_usdt") or 0,
+                "totals": _case_totals(c),
                 "mule_clusters": len({n["id"] for n in nodes if n.get("type") in {"Mixer", "SanctionedCluster"}}),
                 "created_at": c.get("created_at"),
                 "status": c.get("status", "SEEDED"),
@@ -103,8 +124,7 @@ def summary(
         )
     return {
         "active_investigations": len(cases),
-        "total_traced_inr": sum((c.get("total_inr") or 0) for c in cases),
-        "total_traced_usdt": sum((c.get("total_usdt") or 0) for c in cases),
+        "traced_totals": _traced_totals(cases),
         "flagged_mule_clusters": _mule_clusters(cases),
         "median_triage_time_hours": _triage_hours(cases, ledger),
         "bridge_queue": bridge_queue[offset : offset + limit],

@@ -60,7 +60,7 @@ Prefixes come from the routers in `backend/app/routers/`. All private routes nee
 | `POST /api/v1/auth/demo-login` | `auth.py` | public, throttled | mock demo accounts only while demo mode is on; refuses real staff/admin accounts |
 | `POST /api/auth/login`, `/api/auth/register` | `main.py` | public | legacy aliases |
 | `GET /health` | `health.py` | public | Postgres state, graph state; no raw driver error |
-| `GET /api/v1/dashboard/summary` | `dashboard.py` | staff | KPIs, cluster count, bridge queue |
+| `GET /api/v1/dashboard/summary` | `dashboard.py` | staff | KPIs (`traced_totals` per asset), cluster count, bridge queue with per-case `totals` |
 | `GET /api/v1/dashboard/access-report` | `dashboard.py` | staff | access and audit report |
 | `GET /api/v1/cases/{case_id}/graph` | `cases.py` | staff or case owner | nodes and edges of one case |
 | `GET /api/v1/cases/{case_id}/graph/analytics` | `cases.py` | staff or case owner | computed graph intelligence: clusters, betweenness centrality, choke point + risk, shortest cash-out path, patterns; audits `READ_GRAPH_INTEL` |
@@ -82,8 +82,8 @@ Prefixes come from the routers in `backend/app/routers/`. All private routes nee
 | `GET /api/v1/citizen/cases/{case_id}` | `citizen.py` | owner, receipt token or staff | one complaint for the receipt, with its evidence metadata |
 | `POST /api/v1/citizen/cases/{case_id}/evidence` | `citizen.py` | upload token or signed in | multipart evidence, SHA-256 checked; receipt carries the evidence `id` |
 | `POST /api/v1/citizen/ai-helper` | `citizen.py` | public | helper reply; LLM if a key is set, else rules |
-| `POST /api/v1/ingest/batch` | `ingest.py` | writer or API key | CSV batch into a case |
-| `POST /api/v1/ingest/webhook` | `ingest.py` | writer or API key | one hop from a bank or exchange system |
+| `POST /api/v1/ingest/batch` | `ingest.py` | writer or API key | CSV batch into a case; accepts the `status` column and stores it on each edge |
+| `POST /api/v1/ingest/webhook` | `ingest.py` | writer or API key | one hop from a bank or exchange system, with optional `status` |
 | `GET /api/hops/{wallet_id}` | `forensics.py` | staff | graph hops; Neo4j if enabled, else case/fallback data |
 | `GET /api/risk/{wallet_id}` | `forensics.py` | staff | explainable rule score from the stored case graph (`case_graph_rules`): mixer +20, critical/sanctioned cluster +20, bridge +15, rapid fan-out +15, with rule points |
 | `POST /api/dilution/calculate` | `forensics.py` | staff | proportional dilution over hops |
@@ -95,6 +95,30 @@ Prefixes come from the routers in `backend/app/routers/`. All private routes nee
 | `GET /api/v1/settings/api-keys` | `settings.py` | admin | key list (prefix only) |
 | `POST /api/v1/settings/api-keys` | `settings.py` | admin | create a key, shown once |
 
+### Ingest CSV columns
+
+`POST /api/v1/ingest/batch` accepts CSV or XLSX. Row 1 holds the header names;
+known bank headers (SBI, HDFC, ICICI, Axis, PNB) map to these names
+automatically.
+
+| column | required | meaning |
+|---|---|---|
+| `source_id` (or `source`) | yes | sending account, UPI ID or wallet |
+| `target_id` (or `target`) | yes | receiving account, UPI ID or wallet |
+| `amount` | yes | positive finite number in the row's asset |
+| `source_type` | no | node type of the source; default `BankAccount` |
+| `target_type` | no | node type of the target; default `UPI` |
+| `asset` | no | asset of the amount; default `INR` |
+| `timestamp` | no | date and time of the transfer |
+| `utr` (also `utr_reference`, `transaction_reference`) | no | transaction reference; a row with one is `confirmed`, else `alleged` |
+| `status` | no | transfer status, for example `success`, `failed`, `pending`; stored on the edge as `status` |
+
+Each imported node stores the amount as `amount`, `asset` and `decimals`
+(`INR` 2, `USDT` 6; an unknown asset gets `null`). Each edge stores `amount`,
+`asset`, `decimals` and `status`. Case totals are stored per asset under
+`totals`, for example `{"INR": {"amount": 1000, "decimals": 2}}`. The webhook
+body accepts the same `status` value.
+
 ## 4. Data
 
 ### Postgres 16
@@ -105,7 +129,7 @@ Schema is owned by Alembic (`backend/alembic/versions`), applied on boot under
 | table | key | content |
 |---|---|---|
 | `users` | `email` | PBKDF2 password hash, role, name, badge, agency, `is_demo` |
-| `cases` | `case_id` | the whole case document as JSON text: title, complainant, amounts, `nodes`, `edges`, status; `is_demo` marks demo/test rows |
+| `cases` | `case_id` | the whole case document as JSON text: title, complainant, `nodes` with `amount` + `asset` + `decimals`, `edges` with `decimals` + `status`, per-asset `totals`, status; `is_demo` marks demo/test rows |
 | `audit_logs` | `id` | one hash-chained row: case, actor, role, client IP, action, details, UTC time, `payload_sha256`, `prev_hash` |
 | `evidence_files` | `id` | case, filename, type, `client_sha256`, `server_sha256`, blob path, size, uploader, time |
 | `generated_reports` | `report_id` | one immutable row per Section 63 dossier export, with the PDF digest |

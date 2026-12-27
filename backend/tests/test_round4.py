@@ -34,7 +34,15 @@ def test_webhook_refuses_negative_and_non_finite_amounts(client, admin_headers):
     from app.store import CASES, save_case
 
     case_id = f"TEST-WEBHOOK-{uuid.uuid4().hex[:8]}"
-    save_case({"case_id": case_id, "title": "Webhook Fixture", "total_inr": 100, "total_usdt": 0, "nodes": [], "edges": []})
+    save_case(
+        {
+            "case_id": case_id,
+            "title": "Webhook Fixture",
+            "totals": {"INR": {"amount": 100, "decimals": 2}, "USDT": {"amount": 0, "decimals": 6}},
+            "nodes": [],
+            "edges": [],
+        }
+    )
     try:
         for amount in (-50, "NaN", "Infinity", "not-a-number"):
             res = client.post(
@@ -45,7 +53,7 @@ def test_webhook_refuses_negative_and_non_finite_amounts(client, admin_headers):
             assert res.status_code == 400, (amount, res.status_code, res.text)
             assert "amount" in res.json()["detail"].lower()
         case = get_case(case_id) or {}
-        assert case.get("total_inr") == 100
+        assert case.get("totals", {}).get("INR", {}).get("amount") == 100
         assert case.get("edges") == []
         assert case.get("nodes") == []
     finally:

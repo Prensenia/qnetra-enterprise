@@ -2,7 +2,7 @@
 import { useState } from 'react'
 
 /**
- * @typedef {{ id?: string, timestamp?: string, source?: string, target?: string, amount?: number | string, asset?: string, token?: string, direction?: string, evidence_id?: string, source_locator?: string, verification_status?: string, evidence_type?: string, confidence?: number, label?: string, amount_inr?: number, amount_usdt?: number, type?: string }} GraphItem
+ * @typedef {{ id?: string, timestamp?: string, source?: string, target?: string, amount?: number | string | null, asset?: string | null, decimals?: number | null, status?: string | null, token?: string, direction?: string, evidence_id?: string, source_locator?: string, verification_status?: string, evidence_type?: string, confidence?: number, label?: string, type?: string }} GraphItem
  * @typedef {{ evidenceId: string, sourceLocator: string, status: string, confidence?: number }} Provenance
  * @typedef {{ id: string, kind: string, timestamp: string, source?: string, target?: string, amount?: number | string, asset: string, direction?: string, nodeType?: string, provenance: Provenance, selectId?: string }} TimelineEvent
  */
@@ -51,8 +51,8 @@ function buildEvents(edges, nodes) {
       timestamp: node.timestamp || '',
       source: node.id,
       target: node.label || node.id,
-      amount: node.amount_inr ?? node.amount_usdt,
-      asset: node.amount_inr != null ? 'INR' : node.amount_usdt != null ? 'USDT' : '',
+      amount: node.amount ?? undefined,
+      asset: node.asset || '',
       nodeType: node.type || 'NODE',
       provenance: provenanceOf(node),
       selectId: node.id,

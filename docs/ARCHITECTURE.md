@@ -74,6 +74,14 @@ returns the ordered victim-to-cash-out trail with any chain breaks. Person
 records add only the supportive `person_link` +5 rule to `score_wallet`; they
 never decide a tier. End-to-end flow and fields: `docs/MONEY_TRAIL.md`.
 
+Every stored amount carries one unit: graph nodes hold `amount`, `asset` and
+`decimals` (`INR` 2, `USDT` 6; unknown asset `null`), edges add `decimals` and
+the transfer `status`, and case totals are kept per asset in `totals`. CSV
+intake reads the `status` column, and the `failed_attempts_then_success`
+pattern reads only that stored edge `status` field. Migration
+`0020_amount_units_status` rewrites existing case documents in the `cases`
+table; there are no separate amount columns to alter.
+
 JWT signing uses PyJWT (`backend/app/auth.py`); `python-jose` was removed on 2026-12-24.
 
 ## 3. Auth
