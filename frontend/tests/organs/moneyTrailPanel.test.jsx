@@ -300,6 +300,37 @@ describe('money trail panel', () => {
     expect(screen.queryByRole('form', { name: 'Add cash-out hop' })).toBeNull()
   })
 
+  // Escape closes the open person form and focus returns to the button that opened it.
+  it('closes the person form on Escape and returns focus to Add person', async () => {
+    fetchCasePersons.mockResolvedValue({ persons: [] })
+    fetchCaseCashoutHops.mockResolvedValue({ hops: [], chain_linked: true, breaks: [] })
+    render(<MoneyTrailPanel caseId="CYB-1" totals={{}} analytics={{ scam_patterns: [] }} />)
+    await waitFor(() => expect(screen.getByText('No person records')).toBeTruthy())
+    const open = screen.getByRole('button', { name: 'Add person' })
+    open.focus()
+    fireEvent.click(open)
+    expect(screen.getByRole('form', { name: 'Add person record' })).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('form', { name: 'Add person record' })).toBeNull()
+    expect(document.activeElement).toBe(open)
+  })
+
+  // Escape on a hop edit form closes it and focus returns to that row's Edit button.
+  it('closes the hop form on Escape and returns focus to its Edit button', async () => {
+    const hop = { id: 'h1', from_party: 'Victim bank', to_party: 'Receiver UPI', amount: 25000, currency: 'INR', occurred_at: '2026-12-12T10:00:00+05:30', source_reference: 'row 1', previous_hop_id: null }
+    fetchCasePersons.mockResolvedValue({ persons: [] })
+    fetchCaseCashoutHops.mockResolvedValue({ hops: [hop], chain_linked: true, breaks: [] })
+    render(<MoneyTrailPanel caseId="CYB-1" totals={{}} analytics={{ scam_patterns: [] }} />)
+    await waitFor(() => expect(screen.getByText('row 1')).toBeTruthy())
+    const edit = screen.getByRole('button', { name: 'Edit' })
+    edit.focus()
+    fireEvent.click(edit)
+    expect(screen.getByRole('form', { name: 'Edit cash-out hop' })).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('form', { name: 'Edit cash-out hop' })).toBeNull()
+    expect(document.activeElement).toBe(edit)
+  })
+
   // A non-positive amount is refused before the API call with a plain message.
   it('refuses a hop amount that is not a positive number', async () => {
     fetchCasePersons.mockResolvedValue({ persons: [] })

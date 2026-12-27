@@ -1145,5 +1145,33 @@ in-app verify would still pass.
   (`DemoOverlay.jsx`).
 * Tests: `frontend/tests/organs/moneyTrailPanel.test.jsx` adds add, validation,
   API error, edit, confirmed delete, add hop with links, hop amount check and
-  hop edit/delete (12 tests); backend `test_cashout_trail.py` adds
+  hop edit/delete (12 tests); backend   `test_cashout_trail.py` adds
   `test_hop_update_delete_and_person_delete`; SPEC and MONEY_TRAIL updated.
+
+## 23. Mobile fixes on the other officer and citizen screens, 2026-12-27
+
+* Browser review at 1366 px and 390 px against `qnetra_dev` (test officer,
+  test citizen, made-up cases, login screen). No browser console errors on any
+  screen. Desktop looks were left unchanged.
+* `CommandBar.jsx`: below 640 px the global search field takes its own full-width
+  row last, so the placeholder and a typed case id are no longer clipped by the
+  status pills.
+* `app/officer/dashboard/page.jsx`: below 640 px the Unified Case Queue shows
+  stacked record cards (case id, title, risk, submission badge, volume, SLA,
+  and the Launch Investigation and Dispatch buttons) instead of a wide
+  side-scrolling table. The Add sample transfer button and the queue search and
+  sort row now fit the narrow width.
+* `lib/useNarrowScreen.js`: one shared 640 px media-query hook used by the
+  dashboard queue and the Money trail panel.
+* Money trail forms: Escape closes the open person or hop form when no save is
+  in flight. Focus returns to the button that opened the form after Cancel,
+  Escape or a successful save (the row Edit button when it is still mounted,
+  otherwise the card Add button). Enter in a field submits through the form's
+  Save button. `Button` accepts an optional `id` for that focus fallback.
+* The header logo and status pills keep their width and wrap cleanly instead of
+  overlapping; the long chain-verification badge on the Graph tab wraps inside
+  the audit ledger card instead of clipping, and the queue search field keeps
+  its full placeholder on a phone.
+* Screens reviewed: login, officer dashboard and case queue, case detail Graph
+  tab, citizen My Cases list, citizen acknowledgement receipt. Before and after
+  screenshots are in `D:/Q-Netra-Live/ui-review/after/` (not in git).

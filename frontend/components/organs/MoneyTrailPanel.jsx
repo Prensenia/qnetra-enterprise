@@ -1,5 +1,5 @@
 'use client'
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import {
   createCaseCashoutHop,
   createCasePerson,
@@ -16,6 +16,7 @@ import Badge from '../ui/Badge'
 import EmptyState from '../ui/EmptyState'
 import Button from '../ui/Button'
 import ErrorBanner from '../ErrorBanner'
+import { useNarrowScreen } from '../../lib/useNarrowScreen'
 
 /**
  * @typedef {{ id?: string, name?: string, role?: string, phones?: string[], upi_ids?: string[], bank_account?: string | null, ifsc?: string | null, fir_reference?: string | null, notes?: string | null, linked_node_ids?: string[] }} PersonRow
@@ -174,20 +175,16 @@ function validateHop(values) {
   return ''
 }
 
-// Follow the 640 px breakpoint so a phone gets stacked record cards instead of
-// a side-scrolling table, with the Edit and Delete buttons kept on screen.
-/** @returns {boolean} */
-function useNarrowScreen() {
-  const [narrow, setNarrow] = useState(false)
-  useEffect(() => {
-    const query = window.matchMedia('(max-width: 639px)')
-    /** @param {MediaQueryListEvent | MediaQueryList} event */
-    const update = event => setNarrow(Boolean(event.matches))
-    update(query)
-    query.addEventListener('change', update)
-    return () => query.removeEventListener('change', update)
-  }, [])
-  return narrow
+// Return focus to the button that opened the form, or to a named fallback when
+// that row button was redrawn after a save.
+/** @param {HTMLElement | null} opener @param {string} fallbackId */
+function focusAfterClose(opener, fallbackId) {
+  if (opener && opener.isConnected && typeof opener.focus === 'function') {
+    opener.focus()
+    return
+  }
+  const fallback = typeof document !== 'undefined' ? document.getElementById(fallbackId) : null
+  if (fallback && typeof fallback.focus === 'function') fallback.focus()
 }
 
 // Build the person request body from the form fields; empty optional fields
@@ -242,6 +239,12 @@ export default function MoneyTrailPanel({ caseId, totals, analytics, nodes = [],
   const [actionError, setActionError] = useState('')
   const [busy, setBusy] = useState(false)
   const narrow = useNarrowScreen()
+  const personOpener = useRef(/** @type {HTMLElement | null} */ (null))
+  const hopOpener = useRef(/** @type {HTMLElement | null} */ (null))
+  const personFallback = useRef('money-trail-add-person')
+  const hopFallback = useRef('money-trail-add-hop')
+  const personWasOpen = useRef(false)
+  const hopWasOpen = useRef(false)
 
   // Read person records and the cash-out trail together; one failed read shows
   // an error with Retry instead of an empty table. A silent reload keeps the
@@ -266,8 +269,16 @@ export default function MoneyTrailPanel({ caseId, totals, analytics, nodes = [],
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [caseId])
 
+  // Remember which button opened a form, so focus can return there on close.
+  /** @param {import('react').MutableRefObject<HTMLElement | null>} target */
+  function rememberOpener(target) {
+    target.current = typeof document !== 'undefined' && document.activeElement instanceof HTMLElement ? document.activeElement : null
+  }
+
   // Open the person form for a new record and clear the last action message.
   function openAddPerson() {
+    rememberOpener(personOpener)
+    personFallback.current = 'money-trail-add-person'
     setActionError('')
     setDeleteTarget(null)
     setPersonForm({ mode: 'add', id: '', values: { ...EMPTY_PERSON } })
@@ -276,6 +287,8 @@ export default function MoneyTrailPanel({ caseId, totals, analytics, nodes = [],
   // Open the person form for one existing record.
   /** @param {PersonRow} person */
   function openEditPerson(person) {
+    rememberOpener(personOpener)
+    personFallback.current = person.id ? `person-edit-${person.id}` : 'money-trail-add-person'
     setActionError('')
     setDeleteTarget(null)
     setPersonForm({ mode: 'edit', id: String(person.id || ''), values: personFormValues(person) })
@@ -283,6 +296,8 @@ export default function MoneyTrailPanel({ caseId, totals, analytics, nodes = [],
 
   // Open the hop form for a new record and clear the last action message.
   function openAddHop() {
+    rememberOpener(hopOpener)
+    hopFallback.current = 'money-trail-add-hop'
     setActionError('')
     setDeleteTarget(null)
     setHopForm({ mode: 'add', id: '', values: { ...EMPTY_HOP } })
@@ -291,10 +306,68 @@ export default function MoneyTrailPanel({ caseId, totals, analytics, nodes = [],
   // Open the hop form for one existing hop.
   /** @param {HopRow} hop */
   function openEditHop(hop) {
+    rememberOpener(hopOpener)
+    hopFallback.current = hop.id ? `hop-edit-${hop.id}` : 'money-trail-add-hop'
     setActionError('')
     setDeleteTarget(null)
     setHopForm({ mode: 'edit', id: String(hop.id || ''), values: hopFormValues(hop) })
   }
+
+  // Move focus to the first field when a form opens, so a keyboard user lands
+  // inside it instead of on the disabled button that opened it.
+  const personFormKey = personForm ? `${personForm.mode}:${personForm.id}` : ''
+  useEffect(() => {
+    if (!personFormKey) return
+    const field = typeof document !== 'undefined' ? document.getElementById('person-name') : null
+    if (field && typeof field.focus === 'function') field.focus()
+  }, [personFormKey])
+
+  // The hop form opens on its From field for the same reason.
+  const hopFormKey = hopForm ? `${hopForm.mode}:${hopForm.id}` : ''
+  useEffect(() => {
+    if (!hopFormKey) return
+    const field = typeof document !== 'undefined' ? document.getElementById('hop-from') : null
+    if (field && typeof field.focus === 'function') field.focus()
+  }, [hopFormKey])
+
+  // Escape closes the open inline form unless a save is already in flight.
+  useEffect(() => {
+    if (!personForm && !hopForm) return
+    /** @param {KeyboardEvent} event */
+    const onKey = event => {
+      if (event.key !== 'Escape' || busy) return
+      if (personForm) setPersonForm(null)
+      else setHopForm(null)
+      setActionError('')
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [personForm, hopForm, busy])
+
+  // After the person form closes, by Cancel, Escape or a save, return focus to
+  // the button that opened it.
+  useEffect(() => {
+    if (personForm) {
+      personWasOpen.current = true
+      return
+    }
+    if (!personWasOpen.current) return
+    personWasOpen.current = false
+    focusAfterClose(personOpener.current, personFallback.current)
+    personOpener.current = null
+  }, [personForm])
+
+  // After the hop form closes, return focus to the button that opened it.
+  useEffect(() => {
+    if (hopForm) {
+      hopWasOpen.current = true
+      return
+    }
+    if (!hopWasOpen.current) return
+    hopWasOpen.current = false
+    focusAfterClose(hopOpener.current, hopFallback.current)
+    hopOpener.current = null
+  }, [hopForm])
 
   // Update one person form field without rebuilding the whole form state.
   /** @param {Partial<PersonFormValues>} patch */
@@ -423,7 +496,7 @@ export default function MoneyTrailPanel({ caseId, totals, analytics, nodes = [],
     <div className="space-y-4 min-w-0">
       <Card
         title="Person records"
-        actions={<Button variant="secondary" onClick={openAddPerson} disabled={busy || hasOpenPersonForm}>Add person</Button>}
+        actions={<Button id="money-trail-add-person" variant="secondary" onClick={openAddPerson} disabled={busy || hasOpenPersonForm}>Add person</Button>}
       >
         <p className="text-xs text-slate-400 mb-2">Named suspects, mules, buyers and exchanges recorded in this case.</p>
 
@@ -498,7 +571,7 @@ export default function MoneyTrailPanel({ caseId, totals, analytics, nodes = [],
                     <div className="text-slate-400">Role: {person.role || 'not recorded'}</div>
                   </div>
                   <div className="flex shrink-0 gap-2">
-                    <button type="button" className="text-cyan underline text-xs min-h-[28px]" onClick={() => openEditPerson(person)} disabled={busy}>Edit</button>
+                    <button id={person.id ? `person-edit-${person.id}` : undefined} type="button" className="text-cyan underline text-xs min-h-[28px]" onClick={() => openEditPerson(person)} disabled={busy}>Edit</button>
                     <button type="button" className="text-red-300 underline text-xs min-h-[28px]" onClick={() => askDeletePerson(person)} disabled={busy}>Delete</button>
                   </div>
                 </div>
@@ -527,7 +600,7 @@ export default function MoneyTrailPanel({ caseId, totals, analytics, nodes = [],
                 <td className="break-words">{person.fir_reference || 'not recorded'}</td>
                 <td>{Array.isArray(person.linked_node_ids) ? person.linked_node_ids.length : 0}</td>
                 <td className="whitespace-nowrap">
-                  <button type="button" className="text-cyan underline text-xs min-h-[28px] pr-2" onClick={() => openEditPerson(person)} disabled={busy}>Edit</button>
+                  <button id={person.id ? `person-edit-${person.id}` : undefined} type="button" className="text-cyan underline text-xs min-h-[28px] pr-2" onClick={() => openEditPerson(person)} disabled={busy}>Edit</button>
                   <button type="button" className="text-red-300 underline text-xs min-h-[28px]" onClick={() => askDeletePerson(person)} disabled={busy}>Delete</button>
                 </td>
               </tr>
@@ -538,7 +611,7 @@ export default function MoneyTrailPanel({ caseId, totals, analytics, nodes = [],
 
       <Card
         title="Cash-out trail"
-        actions={<Button variant="secondary" onClick={openAddHop} disabled={busy || hasOpenHopForm}>Add hop</Button>}
+        actions={<Button id="money-trail-add-hop" variant="secondary" onClick={openAddHop} disabled={busy || hasOpenHopForm}>Add hop</Button>}
       >
         <p className="text-xs text-slate-400 mb-2">Fiat transfers in order, from the victim payment to the final cash-out.</p>
 
@@ -665,7 +738,7 @@ export default function MoneyTrailPanel({ caseId, totals, analytics, nodes = [],
                           <div className="font-mono text-slate-200">{formatAmount(hop.amount, 6)} {hop.currency || ''}</div>
                         </div>
                         <div className="flex shrink-0 gap-2">
-                          <button type="button" className="text-cyan underline text-xs min-h-[28px]" onClick={() => openEditHop(hop)} disabled={busy}>Edit</button>
+                          <button id={hop.id ? `hop-edit-${hop.id}` : undefined} type="button" className="text-cyan underline text-xs min-h-[28px]" onClick={() => openEditHop(hop)} disabled={busy}>Edit</button>
                           <button type="button" className="text-red-300 underline text-xs min-h-[28px]" onClick={() => askDeleteHop(hop)} disabled={busy}>Delete</button>
                         </div>
                       </div>
@@ -698,7 +771,7 @@ export default function MoneyTrailPanel({ caseId, totals, analytics, nodes = [],
                         <td className="break-words">{hop.source_reference || 'not recorded'}</td>
                         <td>{hop.previous_hop_id ? (breakReason ? 'break' : 'linked to previous hop') : 'starts the trail'}</td>
                         <td className="whitespace-nowrap">
-                          <button type="button" className="text-cyan underline text-xs min-h-[28px] pr-2" onClick={() => openEditHop(hop)} disabled={busy}>Edit</button>
+                          <button id={hop.id ? `hop-edit-${hop.id}` : undefined} type="button" className="text-cyan underline text-xs min-h-[28px] pr-2" onClick={() => openEditHop(hop)} disabled={busy}>Edit</button>
                           <button type="button" className="text-red-300 underline text-xs min-h-[28px]" onClick={() => askDeleteHop(hop)} disabled={busy}>Delete</button>
                         </td>
                       </tr>

@@ -12,6 +12,7 @@ import Link from 'next/link'
 import Badge from '../../../components/ui/Badge'
 import EmptyState from '../../../components/ui/EmptyState'
 import Table from '../../../components/ui/Table'
+import { useNarrowScreen } from '../../../lib/useNarrowScreen'
 
 // Ages are computed once per page load from a real timestamp, so the SLA column
 // is arithmetic on a clock rather than a printed label.
@@ -44,6 +45,7 @@ export default function OfficerDashboard() {
   const [sortByExposure, setSortByExposure] = useState(false)
   const [error, setError] = useState('')
   const [ledgerCase, setLedgerCase] = useState('')
+  const narrow = useNarrowScreen()
 
   // Same source the Dispatch screen reads, so both screens agree on who is signed in.
   useEffect(() => {
@@ -181,7 +183,7 @@ export default function OfficerDashboard() {
           <h1 className="text-2xl font-bold text-cyan">Officer Command Dashboard</h1>
           <p className="text-sm text-slate-300 mt-1">Choose a case below to investigate or dispatch a notice.</p>
         </div>
-        {demoSession === false && <button onClick={() => { if (isAuditor) { toast.error('Refused — read-only compliance auditor mode'); return } webhook() }} aria-disabled={isAuditor} className={`px-3 py-2 bg-panel border border-edge rounded flex items-center gap-2 ${isAuditor ? 'opacity-40 cursor-not-allowed' : ''}`}><Play size={14} /> Add sample transfer (₹{SAMPLE_HOP_AMOUNT.toLocaleString('en-IN')})</button>}
+        {demoSession === false && <button onClick={() => { if (isAuditor) { toast.error('Refused — read-only compliance auditor mode'); return } webhook() }} aria-disabled={isAuditor} className={`w-full sm:w-auto justify-center px-3 py-2 bg-panel border border-edge rounded flex items-center gap-2 ${isAuditor ? 'opacity-40 cursor-not-allowed' : ''}`}><Play size={14} /> Add sample transfer (₹{SAMPLE_HOP_AMOUNT.toLocaleString('en-IN')})</button>}
       </div>
       <Narrator screen="dashboard" />
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -194,11 +196,11 @@ export default function OfficerDashboard() {
       <div className="bg-panel border border-edge rounded p-4">
         <div className="flex justify-between items-center flex-wrap gap-2 mb-3">
           <h2 className="text-sm font-bold">Unified Case Queue</h2>
-          <div className="flex items-center gap-2">
-            <input value={search} onChange={e=>setSearch(e.target.value)} aria-label="Search cases" placeholder="Search case ID or title" className="bg-obsidian border border-edge rounded px-3 py-1.5 text-xs" />
+          <div className="flex items-center gap-2 flex-wrap">
+            <input value={search} onChange={e=>setSearch(e.target.value)} aria-label="Search cases" placeholder="Search case ID or title" className="flex-1 min-w-[200px] sm:min-w-0 sm:flex-none bg-obsidian border border-edge rounded px-3 py-1.5 text-xs" />
             <button
               onClick={() => setSortByExposure(v => !v)}
-              className={`px-2 py-1 rounded border text-xs ${sortByExposure ? 'border-cyan text-cyan bg-cyan/10' : 'border-edge text-slate-300'}`}
+              className={`px-2 py-1 rounded border text-xs whitespace-nowrap ${sortByExposure ? 'border-cyan text-cyan bg-cyan/10' : 'border-edge text-slate-300'}`}
             >
               Sort by ₹ Exposure {sortByExposure ? '↓' : ''}
             </button>
@@ -215,6 +217,32 @@ export default function OfficerDashboard() {
             </button>
           ))}
         </div>
+        {narrow ? (
+          rows.length === 0 ? (
+            <EmptyState title="No cases match this filter" message="Clear the search or pick All." />
+          ) : (
+            <ul className="space-y-2" aria-label="Unified case queue">
+              {rows.map(q => (
+                <li key={q.case_id} className="border border-edge rounded p-2 text-xs space-y-1.5">
+                  <div className="font-mono text-slate-200 break-all">{q.case_id}</div>
+                  <div className="text-sm text-slate-100 break-words">{q.title}</div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge tone={/CRITICAL/i.test(q.risk_tier || '') ? 'danger' : 'warn'}>{q.risk_tier}</Badge>
+                    {q.status === 'NEW_CITIZEN_REPORT' && <span className="inline-block px-2 py-0.5 rounded text-xs bg-emerald-900 text-emerald-300 break-words">NEW CITIZEN SUBMISSION • Q-SAHAYAK PRE-TRIAGED</span>}
+                  </div>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-slate-300">
+                    <span>Volume: ₹{(inrTotal(q) / 100000).toFixed(1)}L</span>
+                    <span className={`font-mono ${q._sla?.breached ? 'text-red-400' : q._sla?.warn ? 'text-amber-400' : 'text-emerald-400'}`}>{q._sla ? q._sla.text : '—'}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-3 pt-1">
+                    <button onClick={() => router.push(`/officer/investigate/${q.case_id}`)} className="text-cyan underline text-xs min-h-[32px]">Launch Investigation</button>
+                    <button onClick={() => router.push(`/officer/cases/${q.case_id}/dispatch`)} className="text-amber-300 underline text-xs min-h-[32px]">Dispatch</button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )
+        ) : (
         <Table columns={['Case', 'Title', 'Risk', 'Volume', 'SLA / Golden-Hour Age', '']} caption="Unified case queue">
             {rows.length === 0 && (
               <tr><td colSpan={6} className="py-4"><EmptyState title="No cases match this filter" message="Clear the search or pick All." /></td></tr>
@@ -235,6 +263,7 @@ export default function OfficerDashboard() {
               </tr>
             ))}
         </Table>
+        )}
       </div>
 
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-2">

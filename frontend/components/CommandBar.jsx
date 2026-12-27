@@ -95,20 +95,22 @@ export default function CommandBar() {
 
   return (
     <div className="min-h-14 bg-panel/80 backdrop-blur border-b border-edge flex flex-wrap items-center px-4 py-1.5 gap-x-4 gap-y-1 relative">
-      <div className="flex items-center gap-2">
+      <div className="flex shrink-0 items-center gap-2">
         <Activity className="text-cyan" size={20} />
         <span className="font-bold text-cyan tracking-wider">Q-NETRA</span>
         <span className="text-xs text-slate-400">Cybernautics</span>
       </div>
 
-      <form onSubmit={search} className="flex-1 max-w-md">
+      {/* Below 640 px the search field takes its own full-width row last, so
+          the placeholder and typed case id are not clipped by the status pills. */}
+      <form onSubmit={search} className="order-last w-full sm:order-none sm:w-auto sm:flex-1 sm:max-w-md">
         <div className="relative">
           <Search className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-500" size={14} />
           <input value={query} onChange={e=>setQuery(e.target.value)} aria-label="Search FIR ID, wallet or UPI" placeholder="Search FIR ID, wallet, UPI..." className="w-full bg-obsidian border border-edge rounded pl-8 pr-3 py-1.5 text-xs" />
         </div>
       </form>
 
-      <div className="flex items-center gap-2">
+      <div className="flex shrink-0 items-center gap-2">
         <Pill label="PostgreSQL" state={dbState} title={dbConnected ? 'Database connected' : 'Database not reachable'} />
         <Pill label="Neo4j" state={graphState} title={graphOn ? (graphReachable ? 'Graph queries enabled' : 'Neo4j enabled but unreachable — reads fall back to the stored case data') : 'Optional — graph reads fall back to the case data'} />
         <Pill label="RPC" state={rpcState} title={rpcState === 'up' ? `On-chain sources: ${rpcAdapter}` : 'No on-chain data source configured'} />
