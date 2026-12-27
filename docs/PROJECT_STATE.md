@@ -1018,3 +1018,32 @@ in-app verify would still pass.
   audit rows; trail break/fork/cycle handling; supportive-only scoring. Unit
   mismatch (`amount_usdt`/`total_usdt`) remains open because renaming breaks
   the API and UI; new hop records do not use those fields.
+
+## 19. Scam pattern library as supportive signals, 2026-12-27
+
+* New data file `backend/app/data/scam_patterns.json` holds seven plain-field
+  patterns (id, name, description, tactic tags, facts/thresholds, weight 2
+  each): many small inbound credits, rapid pass-through to a UPI ID, mule
+  accounts under different names, new account receiving a big amount, round
+  amounts just under a limit, failed attempts then a success, and rapid linked
+  cash-out hops. No real case, name, UPI ID, account or hash is stored.
+* New `backend/app/scam_patterns.py` loads the file, matches the case graph,
+  person records and cash-out hops, and returns only patterns with the exact
+  evidence row/field (`kind`, `id`, `field`, `value`). The total weight is
+  capped at 10 (`cap` in the data file), below the ELEVATED floor of 20; a case
+  with no match gets 0 points, and pattern matches alone can never move a case
+  out of LOW or decide HIGH/CRITICAL.
+* `score_wallet` adds the capped `Scam pattern support` rule and returns
+  `scam_patterns`; `graph_metrics`, `analyze_case`, the risk API, the analyze
+  and officer agent responses, the analytics route and the Section 63
+  `case_risk` path all pass case persons and cash-out hops, so every output
+  carries the same matches, weight and evidence. `AnalysisResult` now includes
+  `scam_patterns`. `docs/SCAM_PATTERNS.md` is new; `docs/RISK_SCORING.md` and
+  this section are updated.
+* New `backend/tests/test_scam_patterns.py` (7 tests): library fields and safe
+  cap; each of the seven patterns matches with concrete evidence; plain case
+  has no match and no points; all-patterns case is capped at 10 and stays LOW
+  below ELEVATED; analyze response stays LOW and carries matches; Section 63
+  case_risk matches the risk answer; `/api/risk/{wallet}` and
+  `/api/v1/analyze/{case_id}` show the matched pattern name, weight and
+  evidence.

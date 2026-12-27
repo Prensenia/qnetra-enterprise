@@ -1,0 +1,61 @@
+{
+  "cap": 10,
+  "patterns": [
+    {
+      "id": "many_small_inbound_credits",
+      "name": "Many small inbound credits",
+      "description": "One account receives several small same-currency credits inside one day, a layering or mule-account shape.",
+      "tactic_tags": ["structuring", "mule_account"],
+      "facts": {"min_credits": 3, "window_seconds": 86400, "max_share_of_inflow": 0.25},
+      "weight": 2
+    },
+    {
+      "id": "rapid_pass_through_upi",
+      "name": "Rapid pass-through to UPI ID",
+      "description": "Money arrives at an account and almost all of it leaves to a UPI ID within an hour.",
+      "tactic_tags": ["pass_through", "upi_mule"],
+      "facts": {"max_seconds": 3600, "min_forward_share": 0.9},
+      "weight": 2
+    },
+    {
+      "id": "mule_accounts_different_names",
+      "name": "Mule accounts under different names",
+      "description": "Two or more mule person records with different names share a phone, UPI ID or bank account.",
+      "tactic_tags": ["mule_accounts", "identity_split"],
+      "facts": {"min_distinct_names": 2, "role": "mule"},
+      "weight": 2
+    },
+    {
+      "id": "new_account_big_amount",
+      "name": "New account receiving a big amount",
+      "description": "An account with one incoming transfer and no outgoing transfer receives an amount far above the same-asset case median.",
+      "tactic_tags": ["new_account", "big_transfer"],
+      "facts": {"min_median_multiple": 3},
+      "weight": 2
+    },
+    {
+      "id": "round_amounts_under_limit",
+      "name": "Round amounts just under a limit",
+      "description": "Three or more same-currency amounts sit just below a round thousand-unit limit.",
+      "tactic_tags": ["structuring", "below_limit"],
+      "facts": {"min_count": 3, "units": [1000, 10000, 100000, 1000000], "below_share": 0.95},
+      "weight": 2
+    },
+    {
+      "id": "failed_attempts_then_success",
+      "name": "Failed attempts then a success",
+      "description": "Two or more failed transfers from one source in one currency come before a successful transfer from the same source.",
+      "tactic_tags": ["repeat_attempt", "account_takeover"],
+      "facts": {"min_failed": 2, "status_field": "status", "failed_value": "failed", "success_value": "success"},
+      "weight": 2
+    },
+    {
+      "id": "rapid_cashout_chain",
+      "name": "Rapid linked cash-out hops",
+      "description": "A linked fiat cash-out hop follows the previous hop within a day while keeping most of the amount.",
+      "tactic_tags": ["cashout", "rapid_layering"],
+      "facts": {"max_seconds": 86400, "min_amount_share": 0.8},
+      "weight": 2
+    }
+  ]
+}

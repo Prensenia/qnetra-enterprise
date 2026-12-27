@@ -80,6 +80,7 @@ class AnalysisResult(BaseModel):
     risk_tier: str
     risk_reasons: List[RiskReason]
     clusters: List[Dict[str, Any]] = Field(default_factory=list)
+    scam_patterns: List[Dict[str, Any]] = Field(default_factory=list)
 
 
 class AuditEntry(BaseModel):

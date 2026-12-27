@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field
 from ..access import assert_case_access
 from ..auth import require_staff
 from ..case_intel import PLACEHOLDER_NODE_IDS, analyze_case
-from ..db import load_case_persons, shared_node_cases
+from ..db import load_case_cashout_hops, load_case_persons, shared_node_cases
 from ..store import add_audit
 
 router = APIRouter(prefix="/api/v1/officer", tags=["officer"])
@@ -33,7 +33,7 @@ def ai_agent(case_id: str, payload: AgentRequest | None = None, user=Depends(req
         except HTTPException:
             continue
         overlaps.append({"other_case": other_id, "shared_nodes": sorted(shared)})
-    result = analyze_case(case, overlaps, persons=load_case_persons(case_id))
+    result = analyze_case(case, overlaps, persons=load_case_persons(case_id), hops=load_case_cashout_hops(case_id))
     result["case_id"] = case_id
     add_audit(
         case_id,

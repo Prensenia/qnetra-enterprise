@@ -28,7 +28,18 @@ from sqlalchemy.orm import sessionmaker
 
 from .audit import GENESIS, audit_hmac, chain_order
 from .config import APP_ENV, AUDIT_HMAC_KEY, DATABASE_URL
-from .models import ApiKeyRow, AuditLogRow, Base, CasePersonRow, CaseRow, ChainAnchor, EvidenceBlob, RuntimeSettingRow, UserRow
+from .models import (
+    ApiKeyRow,
+    AuditLogRow,
+    Base,
+    CasePersonRow,
+    CaseRow,
+    CashoutHopRow,
+    ChainAnchor,
+    EvidenceBlob,
+    RuntimeSettingRow,
+    UserRow,
+)
 from .security import hash_password
 
 BASE_DIR = Path(__file__).resolve().parents[1]  # backend/
@@ -555,9 +566,25 @@ def load_case_persons(case_id: str) -> list[dict[str, Any]]:
             "name": row.name,
             "role": row.role,
             "linked_node_ids": json.loads(row.linked_node_ids or "[]"),
+            "phones": json.loads(row.phones or "[]"),
+            "upi_ids": json.loads(row.upi_ids or "[]"),
+            "bank_account": row.bank_account,
         }
         for row in rows
     ]
+
+
+def load_case_cashout_hops(case_id: str) -> list[dict[str, Any]]:
+    """Read the cash-out hops of one case, for scoring, analysis and trail answers."""
+    if not case_id:
+        return []
+    from .cashout import hop_to_dict
+
+    with SessionLocal() as session:
+        rows = session.scalars(
+            select(CashoutHopRow).where(CashoutHopRow.case_id == case_id).order_by(CashoutHopRow.created_at, CashoutHopRow.id)
+        ).all()
+    return [hop_to_dict(row) for row in rows]
 
 
 def _audit_row(row: AuditLogRow) -> dict[str, Any]:
@@ -639,6 +666,7 @@ __all__: Iterable[str] = (
     "commit_record",
     "commit_report_event",
     "load_case_persons",
+    "load_case_cashout_hops",
     "append_audit_row",
     "load_audit_rows",
     "load_chain_anchors",

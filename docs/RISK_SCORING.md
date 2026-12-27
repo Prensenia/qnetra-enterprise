@@ -38,11 +38,20 @@ ELEVATED 20–44, HIGH 45–69, CRITICAL 70 and above.
 | Choke-point role (`choke_point_role`) | this wallet is the graph choke point (highest betweenness, degree at least 2, betweenness above 0) | +10 | it is where funds can be stopped with one notice |
 | Split-and-merge layering (`split_merge_layering`) | this wallet pays 3 or more distinct addresses and at least 2 of them send value to a common address within 2 edges | +15 | layering by splitting then merging is hard to explain as normal routing |
 | Linked to named person (`person_link`) | a `case_persons` record with role `suspect`, `mule` or `buyer` names this wallet in `linked_node_ids` | +5 | a named person link supports the graph evidence; +5 alone is below the ELEVATED band of 20 and never decides the tier. An `exchange` person adds nothing |
+| Scam pattern support (`scam_pattern_support`) | matched patterns from the case pattern library (`backend/app/data/scam_patterns.json`), with concrete evidence | pattern weights added, then capped at 10 | supportive only: the cap is below the ELEVATED floor of 20, so pattern matches alone cannot move a LOW case out of LOW or decide HIGH/CRITICAL. Detail: `docs/SCAM_PATTERNS.md` |
 
 The person-link factor comes from the case's person records (`case_persons`,
 see `docs/MONEY_TRAIL.md`), not from the graph. It is categorical and
 supportive only: the same wallet link adds +5 in every case, whatever the
 asset, amount or case name, and cannot change a tier by itself.
+
+The scam-pattern factor comes from the pattern library and matcher described in
+`docs/SCAM_PATTERNS.md`. Each matched pattern names the exact edge, node,
+person or hop and field that matched. All pattern weights together are capped
+at 10 points, below the ELEVATED band of 20, and a case with no match gets 0.
+The risk API and the case analysis response return the matches as
+`scam_patterns` with name, weight and evidence; the Section 63 PDF uses the
+same scoring path, so its Basis line carries the same rule and pattern names.
 
 A node marked as a victim (by type, label, role or the `VICTIM` placeholder) is
 not scored as a suspect. Victim funds mean value arriving from any address

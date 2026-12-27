@@ -24,6 +24,7 @@ from typing import Any
 
 from .cashout import PERSON_LINK_POINTS, person_link_rule
 from .onchain import trace_taint
+from .scam_patterns import SCAM_PATTERN_CAP, match_scam_patterns, scam_pattern_support
 
 LEGAL_DISCLAIMER = "This is an analytical lead, not a final finding of guilt."
 
@@ -616,7 +617,9 @@ def detect_patterns(case: dict[str, Any]) -> list[dict[str, Any]]:
     return patterns
 
 
-def graph_metrics(case: dict[str, Any], persons: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+def graph_metrics(
+    case: dict[str, Any], persons: list[dict[str, Any]] | None = None, hops: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
     """Clusters, centrality, choke point and the shortest path to a cash-out node."""
     nodes = case.get("nodes", [])
     edges = case.get("edges", [])
@@ -650,7 +653,7 @@ def graph_metrics(case: dict[str, Any], persons: list[dict[str, Any]] | None = N
                 "types": sorted({types.get(node, "NODE") for node in component}),
             }
         )
-    choke_risk = score_wallet(case, choke, persons=persons) if choke else None
+    choke_risk = score_wallet(case, choke, persons=persons, hops=hops) if choke else None
     return {
         "case_id": case.get("case_id"),
         "node_count": len(nodes),
@@ -669,7 +672,13 @@ def graph_metrics(case: dict[str, Any], persons: list[dict[str, Any]] | None = N
     }
 
 
-def score_wallet(case: dict[str, Any], wallet_id: str, hop_limit: int = 3, persons: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+def score_wallet(
+    case: dict[str, Any],
+    wallet_id: str,
+    hop_limit: int = 3,
+    persons: list[dict[str, Any]] | None = None,
+    hops: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     """Rule-based risk score for one wallet, from its reachable trail in this case.
 
     Role rules: mixer exposure +20, scam-cluster proximity +20 (reachable node
@@ -869,6 +878,24 @@ def score_wallet(case: dict[str, Any], wallet_id: str, hop_limit: int = 3, perso
     if linked_person is not None:
         rules.append(linked_person)
         breakdown["person_link"] = PERSON_LINK_POINTS
+    # Known scam patterns are supportive only: their total is capped below the
+    # ELEVATED floor, so pattern matches alone cannot move a case out of LOW.
+    scam_matches = match_scam_patterns(case, persons, hops)
+    pattern_support = scam_pattern_support(scam_matches)
+    if pattern_support > 0:
+        evidence_text = "; ".join(
+            f"{match['name']} (+{match['weight']}): "
+            + ", ".join(f"{item['kind']} {item['id']} {item['field']}" for item in match["evidence"][:3])
+            for match in scam_matches
+        )
+        rules.append(
+            {
+                "rule": "Scam pattern support",
+                "points": pattern_support,
+                "description": f"{len(scam_matches)} supportive pattern(s), capped at {SCAM_PATTERN_CAP}: {evidence_text}",
+            }
+        )
+        breakdown["scam_pattern_support"] = pattern_support
     layering = next((item for item in _split_merge_layering(out) if item["origin"] == wallet_id), None)
     if layering is not None:
         rules.append(
@@ -891,6 +918,7 @@ def score_wallet(case: dict[str, Any], wallet_id: str, hop_limit: int = 3, perso
         "risk_level": tier,
         "score_breakdown": breakdown,
         "rule_points": rules,
+        "scam_patterns": scam_matches,
         "score_basis": "explainable rules over the stored case graph; not a live chain balance or a finding of guilt",
         "totals": trace["totals"],
         # Depth is the number of edges from the wallet to the traced boundary.
@@ -906,7 +934,10 @@ def score_wallet(case: dict[str, Any], wallet_id: str, hop_limit: int = 3, perso
 
 
 def analyze_case(
-    case: dict[str, Any], overlaps: list[dict[str, Any]] | None = None, persons: list[dict[str, Any]] | None = None
+    case: dict[str, Any],
+    overlaps: list[dict[str, Any]] | None = None,
+    persons: list[dict[str, Any]] | None = None,
+    hops: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Pre-solve one case for the expert: risk, patterns, graph metrics and next action.
 
@@ -915,7 +946,7 @@ def analyze_case(
     records add only the supportive link rule in score_wallet.
     """
     patterns = detect_patterns(case)
-    metrics = graph_metrics(case, persons=persons)
+    metrics = graph_metrics(case, persons=persons, hops=hops)
     reason_points = {
         "mixer_exposure": 30,
         "sanctioned_cluster": 20,
@@ -945,7 +976,7 @@ def analyze_case(
         node_id = str(node.get("id") or "")
         if not node_id:
             continue
-        scored = score_wallet(case, node_id, persons=persons)
+        scored = score_wallet(case, node_id, persons=persons, hops=hops)
         if wallet_best is None or int(scored.get("overall_score") or 0) > int(wallet_best.get("overall_score") or 0):
             wallet_best = scored
     wallet_total = int((wallet_best or {}).get("overall_score") or 0)
@@ -1004,6 +1035,7 @@ def analyze_case(
         "clusters": metrics["clusters"],
         "cluster_count": metrics["cluster_count"],
         "patterns": patterns,
+        "scam_patterns": match_scam_patterns(case, persons, hops),
         "choke_point": choke.get("node"),
         "choke_point_detail": choke,
         "shortest_cashout_path": metrics["shortest_cashout_path"],

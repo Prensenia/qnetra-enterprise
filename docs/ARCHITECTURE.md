@@ -53,6 +53,11 @@ split-and-merge layering, pass-through chain, structuring, MAD amount outlier, r
 flow), `graph_metrics` (connected components, Brandes betweenness, choke point, shortest
 cash-out path), `score_wallet` (explainable role and ratio-based flow rules, documented in
 `docs/RISK_SCORING.md`) and `analyze_case` (the officer co-pilot / agent pre-analysis).
+Known scam patterns are a data file (`backend/app/data/scam_patterns.json`) matched by
+`backend/app/scam_patterns.py` against the graph, person records and cash-out hops; they
+add a capped supportive rule only (10 points, below the ELEVATED band), with the exact
+evidence listed. Detail: `docs/SCAM_PATTERNS.md`.
+
 A hop means an address in the chain; an edge means one transfer between two addresses.
 `GET /api/v1/cases/{id}/graph/analytics` exposes the metrics; `/api/risk/{wallet}`,
 `/api/v1/analyze/{id}`, `/api/v1/officer/ai-agent/{id}`, citizen triage text and the
