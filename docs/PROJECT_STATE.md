@@ -1085,3 +1085,31 @@ in-app verify would still pass.
   risk output with evidence); `test_scam_patterns.py`,
   `test_citizen_amounts.py`, `test_round4.py` and `test_router_contracts.py`
   updated for the new fields.
+
+## 21. Money trail tab on the case screen, 2026-12-27
+
+* The case detail screen (`/officer/investigate/[caseId]`) has a `Graph` tab and
+  a `Money trail` tab; Graph stays the default, so existing screen behaviour is
+  unchanged. The Money trail tab is read only.
+* `frontend/components/organs/MoneyTrailPanel.jsx` shows four blocks:
+  person records (name, role, phone, UPI ID, bank account and IFSC masked to
+  the last four characters, FIR or complaint reference, linked wallet count);
+  the ordered cash-out trail from `GET /api/v1/cases/{id}/cashout-hops` with a
+  break marker and reason where the chain is not linked; scam pattern matches
+  (name, weight, evidence) with the lead-only wording; and per-asset totals
+  with their decimals. Every read has loading, error with Retry and a plain
+  empty state.
+* The transaction list (`TimelineOrgan`) shows transfer status `success`,
+  `failed` or `pending` from the edge `status` field and stays blank for an
+  unknown or missing status.
+* Backend read routes extended for this screen: `GET /api/v1/cases/{id}/graph`
+  now returns the case per-asset `totals`; `graph_metrics` and
+  `GET /api/v1/cases/{id}/graph/analytics` now return `scam_patterns` from the
+  same staff route (no writer-only call). No new route, table or dependency.
+* New tests: `frontend/tests/organs/moneyTrailPanel.test.jsx` (loading, full
+  data with masks, break marker, patterns and totals, empty states, error with
+  Retry), `frontend/tests/organs/timelineOrgan.test.jsx` (known and unknown
+  transfer status), and one tab test in
+  `frontend/tests/pages/officer-investigate.page.test.jsx`; backend
+  `test_intel_api.py` checks `totals` on the graph route and `scam_patterns`
+  on the analytics route.

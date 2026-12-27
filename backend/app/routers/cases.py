@@ -51,7 +51,7 @@ def get_graph(case_id: str, request: Request, user=Depends(get_current_user)):
         "graph opened",
         client_ip=_client_ip(request),
     )
-    return {"case_id": case_id, "nodes": case["nodes"], "edges": case["edges"]}
+    return {"case_id": case_id, "nodes": case["nodes"], "edges": case["edges"], "totals": case.get("totals") or {}}
 
 
 @router.get("/cases/{case_id}/graph/analytics")

@@ -668,6 +668,7 @@ def graph_metrics(
         "choke_point_risk": choke_risk,
         "shortest_cashout_path": path,
         "patterns": detect_patterns(case),
+        "scam_patterns": match_scam_patterns(case, persons, hops),
         "source": "case_graph",
     }
 
@@ -1035,7 +1036,7 @@ def analyze_case(
         "clusters": metrics["clusters"],
         "cluster_count": metrics["cluster_count"],
         "patterns": patterns,
-        "scam_patterns": match_scam_patterns(case, persons, hops),
+        "scam_patterns": metrics["scam_patterns"],
         "choke_point": choke.get("node"),
         "choke_point_detail": choke,
         "shortest_cashout_path": metrics["shortest_cashout_path"],

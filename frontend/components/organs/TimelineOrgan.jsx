@@ -1,11 +1,22 @@
 'use client'
 import { useState } from 'react'
+import Badge from '../ui/Badge'
 
 /**
  * @typedef {{ id?: string, timestamp?: string, source?: string, target?: string, amount?: number | string | null, asset?: string | null, decimals?: number | null, status?: string | null, token?: string, direction?: string, evidence_id?: string, source_locator?: string, verification_status?: string, evidence_type?: string, confidence?: number, label?: string, type?: string }} GraphItem
  * @typedef {{ evidenceId: string, sourceLocator: string, status: string, confidence?: number }} Provenance
- * @typedef {{ id: string, kind: string, timestamp: string, source?: string, target?: string, amount?: number | string, asset: string, direction?: string, nodeType?: string, provenance: Provenance, selectId?: string }} TimelineEvent
+ * @typedef {{ id: string, kind: string, timestamp: string, source?: string, target?: string, amount?: number | string, asset: string, status?: string, direction?: string, nodeType?: string, provenance: Provenance, selectId?: string }} TimelineEvent
  */
+
+/** @type {Record<string, 'ok' | 'danger' | 'warn'>} */
+const STATUS_TONES = { success: 'ok', failed: 'danger', pending: 'warn' }
+
+// Show only the three known transfer status words; anything else stays blank.
+/** @param {unknown} value @returns {string} */
+function edgeStatus(value) {
+  const text = String(value || '').trim().toLowerCase()
+  return Object.prototype.hasOwnProperty.call(STATUS_TONES, text) ? text : ''
+}
 
 // Why: a hop list is not a timeline. This merges every dated graph artefact
 // (hops and entities) and keeps the exhibit provenance on each row.
@@ -39,6 +50,7 @@ function buildEvents(edges, nodes) {
     target: edge.target,
     amount: edge.amount,
     asset: edge.asset || edge.token || '',
+    status: edgeStatus(edge.status),
     direction: edge.direction || 'outbound',
     provenance: provenanceOf(edge),
     selectId: edge.source,
@@ -120,6 +132,7 @@ export default function TimelineOrgan({ edges = [], nodes = [], onNodeSelect }) 
               {event.kind === 'entity' ? 'ENTITY' : String(event.asset || '').toUpperCase() === 'INR' ? 'BANK' : 'CRYPTO'}
             </span>
             {event.kind === 'hop' && event.direction === 'inbound' && <span className="text-slate-400">inbound</span>}
+            {event.kind === 'hop' && event.status && <Badge tone={STATUS_TONES[event.status] || 'neutral'}>{event.status}</Badge>}
             <span className="text-slate-300 font-medium">{event.source} → {event.target}</span>
             {i > 0 && secondsBetween(filtered[i - 1], event) !== null && <span className="text-amber-400 text-xs">[+{secondsBetween(filtered[i - 1], event)} sec]</span>}
           </div>

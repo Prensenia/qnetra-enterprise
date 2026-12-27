@@ -11,6 +11,7 @@ import RiskInspectorDrawer from '../../../../components/organs/RiskInspectorDraw
 import DilutionCalculator from '../../../../components/organs/DilutionCalculator'
 import CorrelationPanel from '../../../../components/organs/CorrelationPanel'
 import TimelineOrgan from '../../../../components/organs/TimelineOrgan'
+import MoneyTrailPanel from '../../../../components/organs/MoneyTrailPanel'
 import GraphIntelligence from '../../../../components/organs/GraphIntelligence'
 import AuditTrailTable from '../../../../components/organs/AuditTrailTable'
 import SearchFilterBar from '../../../../components/organs/SearchFilterBar'
@@ -64,6 +65,9 @@ export default function InvestigatePage() {
   const [dossierUrl, setDossierUrl] = useState('')
   const [filter, setFilter] = useState(/** @type {GraphFilter | null} */ (null))
   const [analytics, setAnalytics] = useState(/** @type {import('react').ComponentProps<typeof GraphIntelligence>['analytics']} */ (null))
+  const [totals, setTotals] = useState(/** @type {Record<string, { amount?: number | string, decimals?: number | null }> | null} */ (null))
+  // graph | money: the graph workspace stays the default view of a case.
+  const [caseView, setCaseView] = useState('graph')
   const [demoSession, setDemoSession] = useState(/** @type {boolean | null} */ (null))
   const [ledgerTick, setLedgerTick] = useState(0)
   // What the server stored for the last upload: its digest, its evidence id and
@@ -85,6 +89,8 @@ export default function InvestigatePage() {
     setSelected(null)
     setRisk(null)
     setAnalytics(null)
+    setTotals(null)
+    setCaseView('graph')
     setAudit([])
     setEvidence([])
     setChain(null)
@@ -102,6 +108,7 @@ export default function InvestigatePage() {
       ])
       setNodes(graph.nodes || [])
       setEdges(graph.edges || [])
+      setTotals(graph.totals || null)
       setAnalytics(intel && typeof intel === 'object' ? intel : null)
       setStatus((graph.nodes || []).length ? 'ready' : 'empty')
       const auto = intel?.choke_point?.node || (graph.nodes || [])[0]?.id
@@ -314,6 +321,26 @@ export default function InvestigatePage() {
     <div className="h-full min-h-0 w-full flex flex-col overflow-x-hidden">
       <div className="p-3 border-b border-edge flex gap-2 items-center flex-wrap min-w-0">
         <h1 className="text-lg font-bold text-cyan truncate min-w-0">Investigation: {caseId}</h1>
+        <div className="flex gap-1" role="tablist" aria-label="Case view">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={caseView === 'graph'}
+            onClick={() => setCaseView('graph')}
+            className={`px-2 py-1 border rounded text-xs ${caseView === 'graph' ? 'border-cyan text-cyan bg-cyan/10' : 'border-edge text-slate-300'}`}
+          >
+            Graph
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={caseView === 'money'}
+            onClick={() => setCaseView('money')}
+            className={`px-2 py-1 border rounded text-xs ${caseView === 'money' ? 'border-cyan text-cyan bg-cyan/10' : 'border-edge text-slate-300'}`}
+          >
+            Money trail
+          </button>
+        </div>
         <button onClick={exportPdf} className="px-3 py-1 bg-panel border border-edge rounded text-sm">Sec 63(4) BSA Dossier — Issue from server</button>
         <SearchFilterBar onFilter={setFilter} />
         {filter && (
@@ -325,6 +352,11 @@ export default function InvestigatePage() {
       </div>
       {/* At 390 px these three columns must stack: the canvas needs a real height
           and the inspector needs its own, so neither collapses to a few pixels. */}
+      {caseView === 'money' ? (
+        <div className="flex-1 min-h-0 overflow-y-auto p-3">
+          <MoneyTrailPanel caseId={caseId} totals={totals} analytics={analytics} />
+        </div>
+      ) : (
       <div className="flex-1 flex flex-col lg:grid lg:grid-cols-12 min-h-0 overflow-y-auto lg:overflow-hidden">
         <aside className="lg:col-span-3 min-w-0 shrink-0 border-b lg:border-b-0 lg:border-r border-edge p-3 lg:overflow-y-auto overflow-x-hidden lg:min-h-0 space-y-4">
           <Narrator screen="investigate" />
@@ -419,6 +451,7 @@ export default function InvestigatePage() {
           <AssistiveCoPilot caseId={caseId} nodes={view.nodes} edges={view.edges} />
         </aside>
       </div>
+      )}
 
       {dossier && (
         <div className="fixed inset-0 z-50 bg-black/80 flex flex-col p-4" role="dialog" aria-modal="true" aria-label="Section 63(4) BSA dossier preview">

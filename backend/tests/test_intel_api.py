@@ -102,8 +102,18 @@ def test_analytics_route_returns_graph_metrics(client, headers):
     assert body["node_count"] >= 2
     assert body["cluster_count"] >= 1
     assert isinstance(body["patterns"], list)
+    assert isinstance(body["scam_patterns"], list)
     assert "shortest_cashout_path" in body
     assert body["source"] == "case_graph"
+
+
+def test_graph_route_includes_case_totals_per_asset(client, headers):
+    case_id = _file_case(client, f"totals.{uuid.uuid4().hex[:6]}")
+    res = client.get(f"/api/v1/cases/{case_id}/graph", headers=headers)
+    assert res.status_code == 200, res.text
+    totals = res.json()["totals"]
+    assert totals["INR"]["amount"] == 1000
+    assert totals["INR"]["decimals"] == 2
 
 
 def test_shared_placeholder_victim_does_not_link_two_complaints(client, headers):

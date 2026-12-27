@@ -29,7 +29,7 @@ BNSS 2023."
 | `/citizen/case-submitted/[caseId]` | same folder | acknowledgement receipt: case id, evidence id, server digest, next steps |
 | `/citizen/my-cases` | `app/citizen/my-cases/page.jsx` | the signed-in citizen's own complaints |
 | `/officer/dashboard` | `app/officer/dashboard/page.jsx` | KPI cards, case queue, audit ledger, ingest actions |
-| `/officer/investigate/[caseId]` | `app/officer/investigate/[caseId]/page.jsx` | 3-pane workspace: case rail, graph, inspector |
+| `/officer/investigate/[caseId]` | `app/officer/investigate/[caseId]/page.jsx` | 3-pane workspace: case rail, graph, inspector; Graph and Money trail tabs (person records, cash-out trail, scam pattern matches, per-asset totals) |
 | `/officer/cases/[caseId]/dispatch` | `app/officer/cases/[caseId]/dispatch/page.jsx` | build and send the Section 94 notice to the case addressees |
 | `/officer/tools` | `app/officer/tools/page.jsx` | multi-bank CSV normaliser and dilution calculator |
 | `/officer/vasp-directory` | `app/officer/vasp-directory/page.jsx` | VASP directory and nodal desk details |
@@ -62,8 +62,8 @@ Prefixes come from the routers in `backend/app/routers/`. All private routes nee
 | `GET /health` | `health.py` | public | Postgres state, graph state; no raw driver error |
 | `GET /api/v1/dashboard/summary` | `dashboard.py` | staff | KPIs (`traced_totals` per asset), cluster count, bridge queue with per-case `totals` |
 | `GET /api/v1/dashboard/access-report` | `dashboard.py` | staff | access and audit report |
-| `GET /api/v1/cases/{case_id}/graph` | `cases.py` | staff or case owner | nodes and edges of one case |
-| `GET /api/v1/cases/{case_id}/graph/analytics` | `cases.py` | staff or case owner | computed graph intelligence: clusters, betweenness centrality, choke point + risk, shortest cash-out path, patterns; audits `READ_GRAPH_INTEL` |
+| `GET /api/v1/cases/{case_id}/graph` | `cases.py` | staff or case owner | nodes, edges and per-asset `totals` of one case |
+| `GET /api/v1/cases/{case_id}/graph/analytics` | `cases.py` | staff or case owner | computed graph intelligence: clusters, betweenness centrality, choke point + risk, shortest cash-out path, patterns and `scam_patterns`; audits `READ_GRAPH_INTEL` |
 | `GET /api/v1/cases/{case_id}/audit` | `cases.py` | staff | audit rows, capped page |
 | `GET /api/v1/cases/{case_id}/audit-trail` | `cases.py` | staff | server chain + evidence rows |
 | `GET /api/v1/vasp/directory` | `vasp.py` | staff | VASP list; the VASP screen shows an error with Retry when this fails, no bundled copy |

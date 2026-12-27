@@ -119,6 +119,16 @@ export async function fetchWalletRisk(walletId) {
   return api(`/api/risk/${encodeURIComponent(walletId)}`)
 }
 
+/** @param {string} caseId */
+export async function fetchCasePersons(caseId) {
+  return api(`/api/v1/cases/${encodeURIComponent(caseId)}/persons`)
+}
+
+/** @param {string} caseId */
+export async function fetchCaseCashoutHops(caseId) {
+  return api(`/api/v1/cases/${encodeURIComponent(caseId)}/cashout-hops`)
+}
+
 // Server-computed graph intelligence for one case: clusters, centrality, choke
 // point, shortest cash-out path and patterns, all from the stored case graph.
 /** @param {string} caseId */

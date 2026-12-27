@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import InvestigatePage from '../../app/officer/investigate/[caseId]/page'
-import { api, fetchCaseAuditTrail, fetchGraphAnalytics, fetchWalletRisk, uploadForm } from '../mocks/api.js'
+import { api, fetchCaseAuditTrail, fetchCaseCashoutHops, fetchCasePersons, fetchGraphAnalytics, fetchWalletRisk, uploadForm } from '../mocks/api.js'
 import { routeState } from '../mocks/navigation.js'
 import { clearBrowserStorage, renderPage, signInAs } from './helpers.js'
 
@@ -119,5 +119,24 @@ describe('officer investigate page', () => {
     await waitFor(() => expect(screen.getByText('not returned by the server')).toBeTruthy())
     expect(screen.queryByText('b'.repeat(64))).toBeNull()
     expect(screen.getByText('Stored bytes could not be matched to the chain row')).toBeTruthy()
+  })
+
+  // The Money trail tab reads persons and hops and keeps the graph tab as the default view.
+  it('shows the money trail tab with person records and the cash-out trail', async () => {
+    clearBrowserStorage()
+    routeState.params = { caseId: 'CYB-1' }
+    api.mockResolvedValue({ nodes: [{ id: 'n1', label: 'Wallet One', type: 'wallet' }], edges: [], totals: { INR: { amount: 1000, decimals: 2 } } })
+    fetchGraphAnalytics.mockResolvedValue({ node_count: 1, choke_point: { node: 'n1' }, patterns: [], scam_patterns: [] })
+    fetchCaseAuditTrail.mockResolvedValue({ entries: [], evidence: [], chain: { verified: true } })
+    fetchWalletRisk.mockResolvedValue(null)
+    fetchCasePersons.mockResolvedValue({ persons: [{ id: 'p1', name: 'Made Up Accused', role: 'suspect', phones: [], upi_ids: [], linked_node_ids: [] }] })
+    fetchCaseCashoutHops.mockResolvedValue({ hops: [], chain_linked: true, breaks: [] })
+    renderPage(<InvestigatePage />)
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Investigation: CYB-1' })).toBeTruthy())
+    fireEvent.click(screen.getByRole('tab', { name: 'Money trail' }))
+    await waitFor(() => expect(screen.getByText('Made Up Accused')).toBeTruthy())
+    expect(screen.getByText('No cash-out hops')).toBeTruthy()
+    expect(fetchCasePersons).toHaveBeenCalledWith('CYB-1')
+    expect(fetchCaseCashoutHops).toHaveBeenCalledWith('CYB-1')
   })
 })
