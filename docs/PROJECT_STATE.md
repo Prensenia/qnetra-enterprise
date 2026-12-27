@@ -1175,3 +1175,36 @@ in-app verify would still pass.
 * Screens reviewed: login, officer dashboard and case queue, case detail Graph
   tab, citizen My Cases list, citizen acknowledgement receipt. Before and after
   screenshots are in `D:/Q-Netra-Live/ui-review/after/` (not in git).
+
+## 24. Mobile Graph order and audit snapshot fix, 2026-12-27
+
+* `app/officer/investigate/[caseId]/page.jsx`: below 640 px the Graph tab
+  shows the graph canvas first (`order-1`), then the left panel (Narrator,
+  Attach evidence, audit ledger) and then the right panel, using CSS order only.
+  At 1024 px and wider the three-column grid is unchanged. The audit ledger and
+  the merged timeline are folded into a summary row with a count ("Audit
+  ledger, 187 entries", "Timeline, 9 events"). One tap opens the list; a second
+  tap closes it. The page reads the audit trail on a narrow screen so the count
+  and the chain verdict show while the ledger is folded. Desktop still shows the
+  full ledger with no fold row.
+* `backend/app/db.py`: new `load_audit_ledger()` reads the audit rows and the
+  chain anchors in one session under a shared Postgres advisory lock on
+  `AUDIT_CHAIN_LOCK_KEY`. The writer already commits a row and its anchor
+  together under the exclusive lock. Reading the two tables in two sessions let
+  a concurrent write land between the reads, so the anchor count was one ahead
+  of the ledger and the verifier reported the chain as not verified even though
+  no row was altered. `cases.py` (`audit-trail`), `audit_verify.py`
+  (`/api/v1/audit/verify`) and `reporting.py` (Sec 63 check) now use the single
+  snapshot. Verification rules and stored rows are unchanged.
+* The red badge seen in round 13 was this read race: rows written around
+  18:12-18:13 UTC on 2026-12-27 (for example sequences 1759 and 1760,
+  `READ_AUDIT_TRAIL` then `READ_RISK`, 161 ms apart) landed while the page read
+  the ledger and then the anchors. All stored rows and anchors verify; no seed
+  or chain data was restored or rewritten.
+* Tests: `backend/tests/test_audit_verify.py` adds
+  `test_verify_route_survives_an_audit_append_between_the_two_reads`, which
+  fails on the old two-session read (`verified` false) and passes on the single
+  snapshot. `frontend/tests/pages/officer-investigate.page.test.jsx` adds a
+  390 px test for canvas order, fold counts, and open/close taps.
+* Screenshots at 390 px and 1366 px are in `D:/Q-Netra-Live/ui-review/after/`
+  (`round14-*`, not in git).

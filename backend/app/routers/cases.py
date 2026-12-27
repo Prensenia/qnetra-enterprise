@@ -13,10 +13,10 @@ from ..case_intel import PLACEHOLDER_NODE_IDS, graph_metrics
 from ..config import AUDIT_HMAC_KEY
 from ..db import (
     SessionLocal,
+    load_audit_ledger,
     load_audit_rows,
     load_case_cashout_hops,
     load_case_persons,
-    load_chain_anchors,
     load_evidence_blob,
     shared_node_cases,
 )
@@ -106,9 +106,8 @@ def get_audit_trail(
     # server computed for it, and the browser checks the row against that.
     # The ledger comes from the table, in chain order, so a row edited in the
     # database fails the check instead of hiding behind a cached copy.
-    ledger = load_audit_rows()
+    ledger, anchors = load_audit_ledger()
     verified, first_bad, legacy_rows = verify_chain(ledger, AUDIT_HMAC_KEY)
-    anchors = load_chain_anchors()
     anchors_ok, first_bad_anchor, anchors_checked = verify_anchors(anchors, ledger)
     expected_prev: dict[str, str] = {}
     chain_prev = GENESIS

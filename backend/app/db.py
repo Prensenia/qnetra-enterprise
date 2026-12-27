@@ -635,6 +635,25 @@ def load_chain_anchors() -> list[dict[str, Any]]:
     return [_anchor_row(row) for row in rows]
 
 
+def load_audit_ledger() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Read the ledger and its anchors from one consistent snapshot.
+
+    A writer commits the audit row and its anchor together under
+    AUDIT_CHAIN_LOCK_KEY. Reading the two tables in two sessions let a write
+    land between the reads: the ledger then had one more row than its anchor
+    snapshot, and the verifier reported a chain that was not verified even
+    though both writes succeeded. A shared lock on the same key blocks writers
+    until this transaction ends, so both reads see the same committed state.
+    """
+    with SessionLocal() as session:
+        if session.bind is not None and session.bind.dialect.name == "postgresql":
+            session.execute(text("SELECT pg_advisory_xact_lock_shared(:key)"), {"key": AUDIT_CHAIN_LOCK_KEY})
+        rows = session.scalars(select(AuditLogRow).order_by(AuditLogRow.timestamp_utc, AuditLogRow.id)).all()
+        anchors = session.scalars(select(ChainAnchor).order_by(ChainAnchor.sequence)).all()
+        loaded = [_audit_row(row) for row in rows]
+        return [dict(row) for row in chain_order(loaded)], [_anchor_row(row) for row in anchors]
+
+
 def new_id() -> str:
     return str(uuid.uuid4())
 
@@ -670,4 +689,5 @@ __all__: Iterable[str] = (
     "append_audit_row",
     "load_audit_rows",
     "load_chain_anchors",
+    "load_audit_ledger",
 )

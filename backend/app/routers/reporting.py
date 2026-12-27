@@ -22,10 +22,9 @@ from ..config import AUDIT_HMAC_KEY, HOSTING_LOCATION
 from ..db import (
     SessionLocal,
     commit_report_event,
-    load_audit_rows,
+    load_audit_ledger,
     load_case_cashout_hops,
     load_case_persons,
-    load_chain_anchors,
     load_evidence_blob,
 )
 from ..models import EvidenceFile, GeneratedReport
@@ -240,7 +239,7 @@ def sec63_pdf(req: Sec63Request, request: Request, user=Depends(require_writer))
     hash that the stored bytes do not reproduce is 409.
     """
     case = assert_case_access(req.case_id, user, write=True)
-    ledger = load_audit_rows()
+    ledger, anchors = load_audit_ledger()
     verified, first_bad, legacy_rows = verify_chain(ledger, AUDIT_HMAC_KEY)
     if not verified:
         # A dossier that certifies custody over a ledger that does not verify
@@ -249,7 +248,7 @@ def sec63_pdf(req: Sec63Request, request: Request, user=Depends(require_writer))
             status_code=409,
             detail=f"Audit chain does not verify at row {first_bad}; refusing to certify",
         )
-    anchors_ok, first_bad_anchor, anchors_checked = verify_anchors(load_chain_anchors(), ledger)
+    anchors_ok, first_bad_anchor, anchors_checked = verify_anchors(anchors, ledger)
     if not anchors_ok:
         # The anchor table is the independent witness for the chain; a mismatch
         # means the stored chain itself cannot be trusted for this export.

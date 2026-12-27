@@ -23,9 +23,10 @@ import Badge from '../../../../components/ui/Badge'
 import Table from '../../../../components/ui/Table'
 import { SAMPLE_SBI_CSV } from '../../../../lib/samples'
 import { sessionGet } from '../../../../lib/session'
+import { useNarrowScreen } from '../../../../lib/useNarrowScreen'
 
 /**
- * @typedef {{ id: string, label?: string, type?: string, risk_score?: number }} GraphNodeItem
+ * @typedef {{ id: string, label?: string, type?: string, risk_score?: number, timestamp?: string }} GraphNodeItem
  * @typedef {{ id: string, source: string, target: string, amount?: number | string }} GraphEdgeItem
  * @typedef {{ expected_prev_hash?: string, prev_hash?: string, payload_sha256?: string, action?: string, actor_id?: string, role?: string, timestamp_utc?: string }} AuditEntryLite
  * @typedef {{ id?: string, filename?: string, sha256?: string, size_bytes?: number }} EvidenceLite
@@ -33,6 +34,29 @@ import { sessionGet } from '../../../../lib/session'
  * @typedef {{ url: string, filename: string }} DossierInfo
  * @typedef {{ query: string, minAmt: string, maxAmt: string, risk: string, limit: number }} GraphFilter
  */
+
+/**
+ * Mobile-only summary row for a long list: shows the title and count, opens the
+ * list on the first tap and closes it on a second tap. Hidden on desktop.
+ * @param {{ label: string, children: import('react').ReactNode }} props
+ */
+function MobileFold({ label, children }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="border border-edge rounded">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(v => !v)}
+        className="w-full min-h-[40px] px-3 py-2 flex items-center justify-between gap-2 text-left text-xs text-cyan"
+      >
+        <span className="font-bold">{label}</span>
+        <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+      </button>
+      {open && <div className="p-3 border-t border-edge">{children}</div>}
+    </div>
+  )
+}
 
 export default function InvestigatePage() {
   const params = useParams()
@@ -79,6 +103,8 @@ export default function InvestigatePage() {
   const lastFile = useRef(/** @type {File | null} */ (null))
   const csvInputRef = useRef(/** @type {HTMLInputElement | null} */ (null))
   const { hash, mapped, ingest } = useFileIngest()
+  // On a phone the canvas comes first and long lists collapse to summary rows.
+  const narrow = useNarrowScreen()
   const activeWallet = selected
 
   async function loadCase() {
@@ -169,6 +195,13 @@ export default function InvestigatePage() {
     loadCase()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [caseId])
+
+  // The folded ledger is not mounted until it opens, so on a phone the page
+  // reads the trail itself for the entry count and the chain verdict.
+  useEffect(() => {
+    if (narrow) refreshChain()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [caseId, narrow])
 
   useEffect(() => {
     if (!selected) return
@@ -297,6 +330,8 @@ export default function InvestigatePage() {
     const edgesWithId = keptEdges.map(e => ({ ...e, id: e.id || `${e.source}-${e.target}` }))
     return { nodes: keptNodes, edges: edgesWithId, active: true }
   }, [nodes, edges, filter])
+  // Same count TimelineOrgan builds: every edge plus every node that has a time.
+  const timelineCount = view.edges.length + view.nodes.filter(n => n && n.timestamp).length
 
   if (status === 'loading') {
     return <div className="p-6 text-sm text-slate-400">Loading case {caseId}…</div>
@@ -373,7 +408,7 @@ export default function InvestigatePage() {
         </div>
       ) : (
       <div className="flex-1 flex flex-col lg:grid lg:grid-cols-12 min-h-0 overflow-y-auto lg:overflow-hidden">
-        <aside className="lg:col-span-3 min-w-0 shrink-0 border-b lg:border-b-0 lg:border-r border-edge p-3 lg:overflow-y-auto overflow-x-hidden lg:min-h-0 space-y-4">
+        <aside className="order-2 lg:order-none lg:col-span-3 min-w-0 shrink-0 border-b lg:border-b-0 lg:border-r border-edge p-3 lg:overflow-y-auto overflow-x-hidden lg:min-h-0 space-y-4">
           <Narrator screen="investigate" />
           <Card title="Attach evidence">
             <Button variant="secondary" className="w-full" disabled={sealBusy} onClick={() => csvInputRef.current?.click()}>
@@ -438,12 +473,18 @@ export default function InvestigatePage() {
           </Card>
           {/* One trail read per case view: the table renders the entries this page
               already fetched instead of asking the server a second time. */}
-          <AuditTrailTable caseId={caseId} entries={audit} evidence={evidence} loading={chainLoading} error={chainError} onRefresh={refreshChain} chain={chain} />
+          {narrow ? (
+            <MobileFold label={`Audit ledger, ${audit.length} ${audit.length === 1 ? 'entry' : 'entries'}`}>
+              <AuditTrailTable caseId={caseId} entries={audit} evidence={evidence} loading={chainLoading} error={chainError} onRefresh={refreshChain} chain={chain} />
+            </MobileFold>
+          ) : (
+            <AuditTrailTable caseId={caseId} entries={audit} evidence={evidence} loading={chainLoading} error={chainError} onRefresh={refreshChain} chain={chain} />
+          )}
         </aside>
-        <main className="lg:col-span-6 relative min-w-0 min-h-[360px] lg:min-h-0 overflow-hidden">
+        <main className="order-1 lg:order-none lg:col-span-6 relative min-w-0 min-h-[360px] lg:min-h-0 overflow-hidden">
           <GraphCanvas ref={graphRef} nodes={view.nodes} edges={view.edges} onNodeSelect={setSelected} selectedId={selected} />
         </main>
-        <aside className="lg:col-span-3 min-w-0 border-t lg:border-t-0 lg:border-l border-edge p-3 overflow-y-auto overflow-x-hidden min-h-[320px] space-y-4">
+        <aside className="order-3 lg:order-none lg:col-span-3 min-w-0 border-t lg:border-t-0 lg:border-l border-edge p-3 overflow-y-auto overflow-x-hidden min-h-[320px] space-y-4">
           <Card title="Graph Intelligence">
             <GraphIntelligence analytics={analytics} />
           </Card>
@@ -462,7 +503,13 @@ export default function InvestigatePage() {
           <Card title="P2P / Fiat-Crypto Correlation (hypothesis only)">
             <CorrelationPanel caseId={caseId} />
           </Card>
-          <TimelineOrgan edges={view.edges} nodes={view.nodes} onNodeSelect={setSelected} />
+          {narrow ? (
+            <MobileFold label={`Timeline, ${timelineCount} ${timelineCount === 1 ? 'event' : 'events'}`}>
+              <TimelineOrgan edges={view.edges} nodes={view.nodes} onNodeSelect={setSelected} />
+            </MobileFold>
+          ) : (
+            <TimelineOrgan edges={view.edges} nodes={view.nodes} onNodeSelect={setSelected} />
+          )}
           <AssistiveCoPilot caseId={caseId} nodes={view.nodes} edges={view.edges} />
         </aside>
       </div>

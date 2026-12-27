@@ -121,6 +121,56 @@ describe('officer investigate page', () => {
     expect(screen.getByText('Stored bytes could not be matched to the chain row')).toBeTruthy()
   })
 
+  // On a 390 px screen the canvas comes first and the chart and long lists fold to summary rows.
+  it('puts the canvas first on a narrow screen and folds the ledger and timeline', async () => {
+    clearBrowserStorage()
+    signInAs('Demo Officer')
+    const originalMatchMedia = window.matchMedia
+    window.matchMedia = /** @type {typeof window.matchMedia} */ (() => /** @type {MediaQueryList} */ ({
+      matches: true,
+      media: '(max-width: 639px)',
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    }))
+    try {
+      routeState.params = { caseId: 'CYB-1' }
+      api.mockResolvedValue({ nodes: [{ id: 'n1', label: 'Wallet One', type: 'wallet', timestamp: '2026-12-12T10:00:00Z' }], edges: [] })
+      fetchGraphAnalytics.mockResolvedValue({ node_count: 1, choke_point: { node: 'n1' }, patterns: [] })
+      fetchCaseAuditTrail.mockResolvedValue({
+        entries: [{ action: 'READ_CASE_GRAPH', actor_id: 'officer@test.in', prev_hash: 'a', expected_prev_hash: 'a', payload_sha256: 'a', timestamp_utc: '2026-12-12T10:00:00Z' }],
+        evidence: [],
+        chain: { verified: true },
+      })
+      fetchWalletRisk.mockResolvedValue(null)
+      renderPage(<InvestigatePage />)
+      await waitFor(() => expect(screen.getByRole('heading', { name: 'Investigation: CYB-1' })).toBeTruthy())
+      // The canvas main gets order-1 on a phone, before the two asides.
+      expect(/** @type {HTMLElement} */ (document.querySelector('main')).className).toContain('order-1')
+      const ledgerButton = await /** @type {Promise<HTMLElement>} */ (waitFor(() => screen.getByRole('button', { name: /Audit ledger, 1 entry/ })))
+      expect(ledgerButton.getAttribute('aria-expanded')).toBe('false')
+      expect(screen.queryByText('Chain-of-Custody Audit Ledger')).toBeNull()
+      const timelineButton = screen.getByRole('button', { name: /Timeline, 1 event/ })
+      expect(timelineButton.getAttribute('aria-expanded')).toBe('false')
+      // First tap opens the ledger with its entries; second tap closes it again.
+      fireEvent.click(ledgerButton)
+      expect(ledgerButton.getAttribute('aria-expanded')).toBe('true')
+      expect(screen.getByText('Chain-of-Custody Audit Ledger')).toBeTruthy()
+      expect(screen.getByText('READ_CASE_GRAPH')).toBeTruthy()
+      fireEvent.click(ledgerButton)
+      expect(ledgerButton.getAttribute('aria-expanded')).toBe('false')
+      expect(screen.queryByText('Chain-of-Custody Audit Ledger')).toBeNull()
+      // The timeline fold opens on tap too.
+      fireEvent.click(timelineButton)
+      expect(screen.getByText('Merged Artefact Timeline')).toBeTruthy()
+    } finally {
+      window.matchMedia = originalMatchMedia
+    }
+  })
+
   // The Money trail tab reads persons and hops and keeps the graph tab as the default view.
   it('shows the money trail tab with person records and the cash-out trail', async () => {
     clearBrowserStorage()

@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Request
 from ..audit import verify_anchors, verify_chain
 from ..auth import require_staff
 from ..config import AUDIT_HMAC_KEY
-from ..db import load_audit_rows, load_chain_anchors
+from ..db import load_audit_ledger
 from ..net import client_ip as resolve_client_ip
 from ..store import add_audit, utc_now
 
@@ -20,9 +20,8 @@ router = APIRouter(prefix="/api/v1/audit", tags=["audit"])
 @router.get("/verify")
 def verify_audit_chain(request: Request, user=Depends(require_staff)):
     """Recompute the keyed chain and check the anchor table against it."""
-    ledger = load_audit_rows()
+    ledger, anchors = load_audit_ledger()
     verified, first_bad, legacy_rows = verify_chain(ledger, AUDIT_HMAC_KEY)
-    anchors = load_chain_anchors()
     anchors_ok, first_bad_anchor, anchors_checked = verify_anchors(anchors, ledger)
     result = {
         "verified": bool(verified and anchors_ok),

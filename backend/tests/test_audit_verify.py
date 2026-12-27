@@ -138,6 +138,67 @@ def test_verify_route_detects_a_tampered_row_and_recovers_after_restore(client, 
     assert ok["verified"] is True
 
 
+def test_verify_route_survives_an_audit_append_between_the_two_reads(client, monkeypatch):
+    """A row committed between the ledger read and the anchor read must not fail the check.
+
+    The writer commits the row and its anchor together under the chain lock. The
+    verifier used to read the two tables in two sessions, so a write that landed
+    between them made the anchor count one ahead of the ledger and the route
+    reported the chain as not verified. The session wrapper commits a legitimate
+    row the first time any read session closes: with two sessions that row lands
+    between the reads (fails before the fix); with one snapshot session it lands
+    after both reads (passes).
+    """
+    from app import db as db_module
+    from app.auth import require_staff
+    from app.main import app
+
+    real_session_local = db_module.SessionLocal
+    injected = {"done": False}
+
+    class RacingSession:
+        """Session wrapper that appends one audit row after the first session ends."""
+
+        def __init__(self, inner):
+            self._inner = inner
+
+        def __enter__(self):
+            return self._inner.__enter__()
+
+        def __exit__(self, *exc):
+            result = self._inner.__exit__(*exc)
+            if not injected["done"]:
+                injected["done"] = True
+                with real_session_local() as writer:
+                    db_module.append_audit_row(
+                        writer,
+                        "*",
+                        "test@example.invalid",
+                        "Auditor",
+                        "TEST_SNAPSHOT_RACE",
+                        "row written between the ledger read and the anchor read",
+                    )
+                    writer.commit()
+            return result
+
+    monkeypatch.setattr(db_module, "SessionLocal", lambda: RacingSession(real_session_local()))
+    # The route's auth is not what this test checks; a fixed staff caller keeps
+    # it independent of seeded account passwords.
+    app.dependency_overrides[require_staff] = lambda: {"email": "test@example.invalid", "role": "Auditor"}
+    try:
+        res = client.get("/api/v1/audit/verify")
+    finally:
+        app.dependency_overrides.pop(require_staff, None)
+        monkeypatch.undo()
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert injected["done"] is True
+    assert body["verified"] is True
+    assert body["chain_verified"] is True
+    assert body["anchors_verified"] is True
+    assert body["unanchored_rows"] == 0
+
+
 def test_verify_route_needs_staff(client):
     assert client.get("/api/v1/audit/verify").status_code == 401
     login = client.post("/api/v1/auth/login", json={"email": "victim.demo@citizen.in", "password": "Citizen@123"})
