@@ -982,3 +982,39 @@ in-app verify would still pass.
   `amount_usdt` and totals in `total_usdt`. The risk engine reads edge `asset`
   and `amount` directly, so scoring is not affected, but the field rename and
   migration are left for a separate change.
+
+## 18. Money trail: person records and fiat cash-out hops, 2026-12-27
+
+* Migration `0019_cashout_trail` adds two first-class case tables.
+  `case_persons` holds a person/suspect record with Indian FIR fields: name,
+  aliases, phones, UPI IDs, bank account, IFSC, PAN, role (suspect, mule,
+  buyer, exchange), FIR or complaint reference, notes, and links to graph
+  wallets/accounts (`linked_node_ids`) and transactions (`linked_edge_ids`).
+  `cashout_hops` holds one fiat-side transfer from account/UPI to P2P buyer or
+  mule to exchange/wallet: from/to party, optional node and person links,
+  amount with one currency unit (default INR), date, required source reference
+  (statement row, UTR or txn id), optional exhibit link, and `previous_hop_id`
+  to keep the trail linked end to end.
+* New routes in `routers/cashout.py`, registered in `main.py`: list/create
+  persons, patch a person (including links), create a cash-out hop, and read
+  the ordered trail (`GET /api/v1/cases/{id}/cashout-hops`) with
+  `chain_linked`, `breaks` and `totals_by_currency`. Links are checked against
+  the case graph, case person rows, case exhibits and case hops; unknown ids
+  are refused with 400. Each write adds an audit row in the same transaction
+  (`PERSON_CREATED`, `PERSON_UPDATED`, `CASHOUT_HOP_CREATED`); reads audit
+  `READ_PERSONS` and `READ_CASHOUT_TRAIL`.
+* Risk scoring stays scale-free: a wallet linked to a `suspect`, `mule` or
+  `buyer` person adds only the supportive `person_link` +5 rule; an `exchange`
+  person adds nothing; +5 alone cannot reach ELEVATED (20). `score_wallet`,
+  `graph_metrics` and `analyze_case` accept optional `persons`; the risk,
+  analytics, analyze, officer agent and Section 63 PDF routes pass the case's
+  person records, so every path gives one answer.
+* New `docs/MONEY_TRAIL.md` shows the full victim bank/UPI to exchange/wallet
+  flow, the fields, the routes and the limits. SPEC, ARCHITECTURE and
+  RISK_SCORING are updated.
+* New `backend/tests/test_cashout_trail.py` (4 tests): person FIR fields and
+  links with role/link validation and auditor refusal; four-hop victim to
+  wallet trail with evidence link, person links, ordered references, totals and
+  audit rows; trail break/fork/cycle handling; supportive-only scoring. Unit
+  mismatch (`amount_usdt`/`total_usdt`) remains open because renaming breaks
+  the API and UI; new hop records do not use those fields.

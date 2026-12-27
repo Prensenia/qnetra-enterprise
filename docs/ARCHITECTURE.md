@@ -58,6 +58,17 @@ A hop means an address in the chain; an edge means one transfer between two addr
 `/api/v1/analyze/{id}`, `/api/v1/officer/ai-agent/{id}`, citizen triage text and the
 Section 63 PDF risk annexure all use this one engine, so they cannot disagree.
 
+The fiat money trail lives in two Postgres tables, `case_persons` and
+`cashout_hops`, with routes in `backend/app/routers/cashout.py`. A person
+record holds the FIR fields (name, aliases, phone, UPI IDs, bank account, IFSC,
+PAN, role, FIR reference) and links to graph wallets, accounts and transactions
+by node id and edge id. A cash-out hop records one fiat-side transfer (amount
+with one currency, date, source reference, exhibit and party links) and follows
+the previous hop through `previous_hop_id`; `GET /api/v1/cases/{id}/cashout-hops`
+returns the ordered victim-to-cash-out trail with any chain breaks. Person
+records add only the supportive `person_link` +5 rule to `score_wallet`; they
+never decide a tier. End-to-end flow and fields: `docs/MONEY_TRAIL.md`.
+
 JWT signing uses PyJWT (`backend/app/auth.py`); `python-jose` was removed on 2026-12-24.
 
 ## 3. Auth

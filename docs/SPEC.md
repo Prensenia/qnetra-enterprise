@@ -69,6 +69,11 @@ Prefixes come from the routers in `backend/app/routers/`. All private routes nee
 | `GET /api/v1/vasp/directory` | `vasp.py` | staff | VASP list; the VASP screen shows an error with Retry when this fails, no bundled copy |
 | `GET /api/v1/cases/{case_id}/evidence/{evidence_id}/download` | `cases.py` | staff (unit scope) or case owner | re-hash check; 409 on mismatch; audits `EVIDENCE_DOWNLOAD` |
 | `GET /api/v1/cases/{case_id}/correlations` | `cases.py` | staff | cross-case links |
+| `GET /api/v1/cases/{case_id}/persons` | `cashout.py` | staff | person/suspect records of one case: FIR fields, bank/UPI/PAN, wallet and transaction links |
+| `POST /api/v1/cases/{case_id}/persons` | `cashout.py` | writer | create a person record; links must exist in the case graph |
+| `PATCH /api/v1/cases/{case_id}/persons/{person_id}` | `cashout.py` | writer | update a person record or add wallet/account/transaction links |
+| `POST /api/v1/cases/{case_id}/cashout-hops` | `cashout.py` | writer | add one fiat cash-out hop with amount, currency, date, source reference and links |
+| `GET /api/v1/cases/{case_id}/cashout-hops` | `cashout.py` | staff | full fiat trail from victim to cash-out, with chain breaks and totals by currency |
 | `POST /api/v1/cases/{case_id}/generate-notice` | `cases.py` | writer | Section 94 notice text |
 | `POST /api/report/sec63-pdf` | `reporting.py` | writer | Section 63(4) dossier PDF |
 | `POST /api/v1/report/sec63-pdf` | `reporting.py` | writer | same route, hidden alias |
@@ -106,6 +111,8 @@ Schema is owned by Alembic (`backend/alembic/versions`), applied on boot under
 | `generated_reports` | `report_id` | one immutable row per Section 63 dossier export, with the PDF digest |
 | `api_keys` | `id` | name, `sha256(key)`, created, revoked. The raw key is never stored |
 | `notes` | `case_id` | analyst notes |
+| `case_persons` | `id` | person/suspect/mule/buyer/exchange records per case: name, aliases, phones, UPI IDs, bank account, IFSC, PAN, FIR reference, notes, linked graph node and edge ids |
+| `cashout_hops` | `id` | fiat-side hop per case: from/to party, amount + currency, date, source reference, evidence and person/node links, `previous_hop_id` chain |
 | sequence `qnetra_case_seq` | — | case numbers, start 102 |
 
 Case documents live in Postgres (`cases` table) and every route reads them from the

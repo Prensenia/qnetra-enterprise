@@ -1,7 +1,7 @@
 from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
-from sqlalchemy import Boolean, ForeignKey, Integer, LargeBinary, String, Text, UniqueConstraint, text
+from sqlalchemy import Boolean, Float, ForeignKey, Integer, LargeBinary, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -281,6 +281,59 @@ class RuntimeSettingRow(Base):
     value: Mapped[str] = mapped_column(String, nullable=False)
     updated_by: Mapped[str | None] = mapped_column(String)
     updated_at: Mapped[str | None] = mapped_column(String)
+
+
+class CasePersonRow(Base):
+    """One named person record in a case: suspect, mule, buyer or exchange.
+
+    Holds the Indian FIR fields and links to existing graph wallets, accounts and
+    transactions by node id and edge id. List fields are JSON text arrays.
+    """
+
+    __tablename__ = "case_persons"
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    case_id: Mapped[str] = mapped_column(String, ForeignKey("cases.case_id"), index=True, nullable=False)
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    role: Mapped[str] = mapped_column(String, nullable=False)
+    aliases: Mapped[str] = mapped_column(Text, nullable=False, default="[]", server_default="[]")
+    phones: Mapped[str] = mapped_column(Text, nullable=False, default="[]", server_default="[]")
+    upi_ids: Mapped[str] = mapped_column(Text, nullable=False, default="[]", server_default="[]")
+    bank_account: Mapped[str | None] = mapped_column(String)
+    ifsc: Mapped[str | None] = mapped_column(String)
+    pan: Mapped[str | None] = mapped_column(String)
+    fir_reference: Mapped[str | None] = mapped_column(String)
+    notes: Mapped[str | None] = mapped_column(Text)
+    linked_node_ids: Mapped[str] = mapped_column(Text, nullable=False, default="[]", server_default="[]")
+    linked_edge_ids: Mapped[str] = mapped_column(Text, nullable=False, default="[]", server_default="[]")
+    created_by: Mapped[str | None] = mapped_column(String)
+    created_at: Mapped[str] = mapped_column(String, nullable=False)
+
+
+class CashoutHopRow(Base):
+    """One fiat cash-out hop: account/UPI to P2P buyer or mule to exchange/wallet.
+
+    Amount is one number with one currency unit. source_reference names the
+    statement row, UTR or transaction id the hop came from. previous_hop_id
+    links the money trail end to end.
+    """
+
+    __tablename__ = "cashout_hops"
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    case_id: Mapped[str] = mapped_column(String, ForeignKey("cases.case_id"), index=True, nullable=False)
+    from_party: Mapped[str] = mapped_column(String, nullable=False)
+    to_party: Mapped[str] = mapped_column(String, nullable=False)
+    from_node_id: Mapped[str | None] = mapped_column(String)
+    to_node_id: Mapped[str | None] = mapped_column(String)
+    from_person_id: Mapped[str | None] = mapped_column(String, ForeignKey("case_persons.id"))
+    to_person_id: Mapped[str | None] = mapped_column(String, ForeignKey("case_persons.id"))
+    amount: Mapped[float] = mapped_column(Float, nullable=False)
+    currency: Mapped[str] = mapped_column(String, nullable=False, default="INR", server_default="INR")
+    occurred_at: Mapped[str | None] = mapped_column(String)
+    source_reference: Mapped[str] = mapped_column(String, nullable=False)
+    evidence_id: Mapped[str | None] = mapped_column(String, ForeignKey("evidence_files.id"))
+    previous_hop_id: Mapped[str | None] = mapped_column(String)
+    created_by: Mapped[str | None] = mapped_column(String)
+    created_at: Mapped[str] = mapped_column(String, nullable=False)
 
 
 class ChainAnchor(Base):

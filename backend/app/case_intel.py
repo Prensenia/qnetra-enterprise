@@ -22,6 +22,7 @@ from datetime import datetime
 from statistics import median
 from typing import Any
 
+from .cashout import PERSON_LINK_POINTS, person_link_rule
 from .onchain import trace_taint
 
 LEGAL_DISCLAIMER = "This is an analytical lead, not a final finding of guilt."
@@ -615,7 +616,7 @@ def detect_patterns(case: dict[str, Any]) -> list[dict[str, Any]]:
     return patterns
 
 
-def graph_metrics(case: dict[str, Any]) -> dict[str, Any]:
+def graph_metrics(case: dict[str, Any], persons: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """Clusters, centrality, choke point and the shortest path to a cash-out node."""
     nodes = case.get("nodes", [])
     edges = case.get("edges", [])
@@ -649,7 +650,7 @@ def graph_metrics(case: dict[str, Any]) -> dict[str, Any]:
                 "types": sorted({types.get(node, "NODE") for node in component}),
             }
         )
-    choke_risk = score_wallet(case, choke) if choke else None
+    choke_risk = score_wallet(case, choke, persons=persons) if choke else None
     return {
         "case_id": case.get("case_id"),
         "node_count": len(nodes),
@@ -668,7 +669,7 @@ def graph_metrics(case: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def score_wallet(case: dict[str, Any], wallet_id: str, hop_limit: int = 3) -> dict[str, Any]:
+def score_wallet(case: dict[str, Any], wallet_id: str, hop_limit: int = 3, persons: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """Rule-based risk score for one wallet, from its reachable trail in this case.
 
     Role rules: mixer exposure +20, scam-cluster proximity +20 (reachable node
@@ -678,7 +679,9 @@ def score_wallet(case: dict[str, Any], wallet_id: str, hop_limit: int = 3) -> di
     not change the meaning: share of the victim's traced funds moved out (10 to
     30), distance from the victim (+5 per extra address, cap 15), pass-through
     (5 or 10), speed after victim receipt (5 to 15), choke-point role +10,
-    split-and-merge layering +15. Every point names the evidence used. A victim
+    split-and-merge layering +15. A person record linked to the wallet is only
+    a supportive +5 when the role is suspect, mule or buyer; the link never
+    decides the tier by itself. Every point names the evidence used. A victim
     node is not scored as a suspect and a flow below 1% of victim funds is not
     material. Thresholds are in docs/RISK_SCORING.md.
     """
@@ -862,6 +865,10 @@ def score_wallet(case: dict[str, Any], wallet_id: str, hop_limit: int = 3) -> di
                     }
                 )
                 breakdown["choke_point_role"] = CHOKE_POINTS
+    linked_person = person_link_rule(wallet_id, persons)
+    if linked_person is not None:
+        rules.append(linked_person)
+        breakdown["person_link"] = PERSON_LINK_POINTS
     layering = next((item for item in _split_merge_layering(out) if item["origin"] == wallet_id), None)
     if layering is not None:
         rules.append(
@@ -898,14 +905,17 @@ def score_wallet(case: dict[str, Any], wallet_id: str, hop_limit: int = 3) -> di
     }
 
 
-def analyze_case(case: dict[str, Any], overlaps: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+def analyze_case(
+    case: dict[str, Any], overlaps: list[dict[str, Any]] | None = None, persons: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
     """Pre-solve one case for the expert: risk, patterns, graph metrics and next action.
 
     Deterministic only. It never calls a model and never shows a finding that the
-    graph does not contain; the same case always returns the same answer.
+    graph does not contain; the same case always returns the same answer. Person
+    records add only the supportive link rule in score_wallet.
     """
     patterns = detect_patterns(case)
-    metrics = graph_metrics(case)
+    metrics = graph_metrics(case, persons=persons)
     reason_points = {
         "mixer_exposure": 30,
         "sanctioned_cluster": 20,
@@ -935,7 +945,7 @@ def analyze_case(case: dict[str, Any], overlaps: list[dict[str, Any]] | None = N
         node_id = str(node.get("id") or "")
         if not node_id:
             continue
-        scored = score_wallet(case, node_id)
+        scored = score_wallet(case, node_id, persons=persons)
         if wallet_best is None or int(scored.get("overall_score") or 0) > int(wallet_best.get("overall_score") or 0):
             wallet_best = scored
     wallet_total = int((wallet_best or {}).get("overall_score") or 0)

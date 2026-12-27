@@ -37,6 +37,12 @@ ELEVATED 20–44, HIGH 45–69, CRITICAL 70 and above.
 | Fast transfer after victim receipt (`timing_after_victim`) | elapsed time from victim funds arriving to the first onward transfer, only when the wallet is linked to a victim | +15 within 1 hour, +10 within 24 hours, +5 within 7 days | fast movement after a theft is a layering signal; slow holding is less so |
 | Choke-point role (`choke_point_role`) | this wallet is the graph choke point (highest betweenness, degree at least 2, betweenness above 0) | +10 | it is where funds can be stopped with one notice |
 | Split-and-merge layering (`split_merge_layering`) | this wallet pays 3 or more distinct addresses and at least 2 of them send value to a common address within 2 edges | +15 | layering by splitting then merging is hard to explain as normal routing |
+| Linked to named person (`person_link`) | a `case_persons` record with role `suspect`, `mule` or `buyer` names this wallet in `linked_node_ids` | +5 | a named person link supports the graph evidence; +5 alone is below the ELEVATED band of 20 and never decides the tier. An `exchange` person adds nothing |
+
+The person-link factor comes from the case's person records (`case_persons`,
+see `docs/MONEY_TRAIL.md`), not from the graph. It is categorical and
+supportive only: the same wallet link adds +5 in every case, whatever the
+asset, amount or case name, and cannot change a tier by itself.
 
 A node marked as a victim (by type, label, role or the `VICTIM` placeholder) is
 not scored as a suspect. Victim funds mean value arriving from any address

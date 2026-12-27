@@ -17,7 +17,7 @@ grow when it mixes with clean money, only its share of the balance falls.
 import math
 
 from .case_intel import score_wallet
-from .db import list_cases
+from .db import list_cases, load_case_persons
 from .onchain import UNSCORED, trace_taint
 
 HOP_LIMIT = 3
@@ -207,7 +207,7 @@ def risk(wallet_id: str, agency: str = "") -> dict:
         }
     # Explainable rules over this case's own trail: no live chain measurement is
     # claimed, and every point names the node or edge that produced it.
-    result = score_wallet(case, node_id, hop_limit=HOP_LIMIT)
+    result = score_wallet(case, node_id, hop_limit=HOP_LIMIT, persons=load_case_persons(str(case.get("case_id") or "")))
     result["wallet_address"] = wallet_id
     result["known_good"] = case.get("known_good", [])
     return result

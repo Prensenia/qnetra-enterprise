@@ -19,7 +19,7 @@ from ..audit import verify_anchors, verify_chain
 from ..case_intel import score_wallet
 from ..auth import require_writer
 from ..config import AUDIT_HMAC_KEY, HOSTING_LOCATION
-from ..db import SessionLocal, commit_report_event, load_audit_rows, load_chain_anchors, load_evidence_blob
+from ..db import SessionLocal, commit_report_event, load_audit_rows, load_case_persons, load_chain_anchors, load_evidence_blob
 from ..models import EvidenceFile, GeneratedReport
 from ..net import client_ip as resolve_client_ip
 from ..store import utc_now
@@ -160,13 +160,14 @@ def verified_evidence(case_id: str) -> list[dict]:
         return verified
 
 
-def case_risk(case: dict, target_wallet: str | None) -> dict:
+def case_risk(case: dict, target_wallet: str | None, persons: list[dict] | None = None) -> dict:
     """The score recorded on the case graph, or computed from the graph rules.
 
     A stored score is printed as recorded. When none is stored, the explainable
     case-graph rules run at export time; they are printed only when at least one
     rule fires, with the rule names as the basis. A wallet that fires no rule
-    stays UNSCORED, because a missing number must not become a low score.
+    stays UNSCORED, because a missing number must not become a low score. Person
+    records add only the supportive link rule, same as /api/risk.
     """
     if not target_wallet:
         return {}
@@ -199,7 +200,7 @@ def case_risk(case: dict, target_wallet: str | None) -> dict:
         }
     score = node.get("risk_score")
     if score is None or isinstance(score, str) or score == 0:
-        scored = score_wallet(case, node_id)
+        scored = score_wallet(case, node_id, persons=persons)
         rules = scored.get("rule_points") or []
         if rules and int(scored.get("overall_score") or 0) > 0:
             basis = "; ".join(f"{item['rule']} +{item['points']} ({item['description']})" for item in rules)
@@ -361,7 +362,7 @@ def sec63_pdf(req: Sec63Request, request: Request, user=Depends(require_writer))
 
     # Risk
     line("ANNEXURE III - RISK ASSESSMENT AND STATUTORY BASIS", size=11, bold=True, gap=15)
-    risk = case_risk(case, req.target_wallet)
+    risk = case_risk(case, req.target_wallet, load_case_persons(req.case_id))
     if risk:
         for key, value in risk.items():
             line(f"{key}: {value}", size=8.5, gap=12)

@@ -24,6 +24,7 @@ from .routers import (
     officer,
     forensics,
     reporting,
+    cashout,
 )
 from .store import bootstrap
 
@@ -84,6 +85,7 @@ app.include_router(citizen.router)
 app.include_router(officer.router)
 app.include_router(forensics.router)
 app.include_router(reporting.router)
+app.include_router(cashout.router)
 app.include_router(correlate.router)
 
 

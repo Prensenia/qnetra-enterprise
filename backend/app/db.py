@@ -28,7 +28,7 @@ from sqlalchemy.orm import sessionmaker
 
 from .audit import GENESIS, audit_hmac, chain_order
 from .config import APP_ENV, AUDIT_HMAC_KEY, DATABASE_URL
-from .models import ApiKeyRow, AuditLogRow, Base, CaseRow, ChainAnchor, EvidenceBlob, RuntimeSettingRow, UserRow
+from .models import ApiKeyRow, AuditLogRow, Base, CasePersonRow, CaseRow, ChainAnchor, EvidenceBlob, RuntimeSettingRow, UserRow
 from .security import hash_password
 
 BASE_DIR = Path(__file__).resolve().parents[1]  # backend/
@@ -511,16 +511,17 @@ def commit_case_event(
     return entry
 
 
-def commit_report_event(report: Any, audit: dict[str, Any] | None = None) -> dict[str, Any] | None:
-    """Write a generated report row and its audit row in one transaction.
+def commit_record(row: Any, audit: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    """Insert one ORM row and its audit row in one transaction.
 
-    Mirrors ``commit_case_event``: a report that exists without its ledger entry,
-    or an entry that names a report that never landed, is not allowed.
+    A record that exists without its ledger entry, or an entry that names a
+    record that never landed, is not allowed. Used by report, person and
+    cash-out hop writes.
     """
     entry: dict[str, Any] | None = None
     with SessionLocal() as session:
         try:
-            session.add(report)
+            session.add(row)
             if audit is not None:
                 entry = append_audit_row(session, **audit)
             session.commit()
@@ -533,6 +534,30 @@ def commit_report_event(report: Any, audit: dict[str, Any] | None = None) -> dic
 
         AUDIT_LOGS.append(entry)
     return entry
+
+
+def commit_report_event(report: Any, audit: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    """Write a generated report row and its audit row in one transaction."""
+    return commit_record(report, audit)
+
+
+def load_case_persons(case_id: str) -> list[dict[str, Any]]:
+    """Read the person records of one case, for scoring and trail answers."""
+    if not case_id:
+        return []
+    with SessionLocal() as session:
+        rows = session.scalars(
+            select(CasePersonRow).where(CasePersonRow.case_id == case_id).order_by(CasePersonRow.created_at, CasePersonRow.id)
+        ).all()
+    return [
+        {
+            "id": row.id,
+            "name": row.name,
+            "role": row.role,
+            "linked_node_ids": json.loads(row.linked_node_ids or "[]"),
+        }
+        for row in rows
+    ]
 
 
 def _audit_row(row: AuditLogRow) -> dict[str, Any]:
@@ -611,7 +636,9 @@ __all__: Iterable[str] = (
     "load_evidence_blob",
     "Base",
     "commit_case_event",
+    "commit_record",
     "commit_report_event",
+    "load_case_persons",
     "append_audit_row",
     "load_audit_rows",
     "load_chain_anchors",
