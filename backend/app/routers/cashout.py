@@ -315,16 +315,13 @@ def create_cashout_hop(case_id: str, payload: HopCreate, request: Request, user=
 
 def _delete_row(case_id: str, row_id: str, model: Any, not_found: str, audit: dict[str, Any]) -> None:
     """Delete one record and write its audit row in the same transaction."""
-    from ..store import AUDIT_LOGS
-
     with SessionLocal() as session:
         row = session.get(model, row_id)
         if row is None or row.case_id != case_id:
             raise HTTPException(status_code=404, detail=not_found)
         session.delete(row)
-        entry = append_audit_row(session, **audit)
+        append_audit_row(session, **audit)
         session.commit()
-    AUDIT_LOGS.append(entry)
 
 
 @router.delete("/{case_id}/persons/{person_id}")
