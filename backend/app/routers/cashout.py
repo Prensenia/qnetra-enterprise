@@ -106,6 +106,14 @@ def _clean_list(values: list[str]) -> list[str]:
     return [str(value).strip() for value in values if str(value).strip()]
 
 
+def _required_text(value: str | None, label: str) -> str:
+    """Trim a required text field and refuse a value that is empty after trimming."""
+    text = (value or "").strip()
+    if not text:
+        raise HTTPException(status_code=400, detail=f"{label} cannot be empty")
+    return text
+
+
 def _check_graph_links(case: dict[str, Any], node_ids: list[str], edge_ids: list[str]) -> None:
     """Refuse a link to a node or edge that is not in this case graph."""
     known_nodes = {str(node.get("id")) for node in case.get("nodes", []) if node.get("id")}
@@ -175,7 +183,7 @@ def create_person(case_id: str, payload: PersonCreate, request: Request, user=De
     row = CasePersonRow(
         id=str(uuid.uuid4()),
         case_id=case_id,
-        name=payload.name.strip(),
+        name=_required_text(payload.name, "name"),
         role=payload.role,
         aliases=json.dumps(_clean_list(payload.aliases)),
         phones=json.dumps(_clean_list(payload.phones)),
@@ -276,16 +284,16 @@ def create_cashout_hop(case_id: str, payload: HopCreate, request: Request, user=
     row = CashoutHopRow(
         id=hop_id,
         case_id=case_id,
-        from_party=payload.from_party.strip(),
-        to_party=payload.to_party.strip(),
+        from_party=_required_text(payload.from_party, "from_party"),
+        to_party=_required_text(payload.to_party, "to_party"),
         from_node_id=(payload.from_node_id or "").strip() or None,
         to_node_id=(payload.to_node_id or "").strip() or None,
         from_person_id=payload.from_person_id,
         to_person_id=payload.to_person_id,
         amount=float(payload.amount),
-        currency=payload.currency.strip().upper(),
+        currency=_required_text(payload.currency, "currency").upper(),
         occurred_at=(payload.occurred_at or "").strip() or None,
-        source_reference=payload.source_reference.strip(),
+        source_reference=_required_text(payload.source_reference, "source_reference"),
         evidence_id=payload.evidence_id,
         previous_hop_id=payload.previous_hop_id,
         created_by=user["email"],
@@ -379,9 +387,9 @@ def update_cashout_hop(case_id: str, hop_id: str, payload: HopUpdate, request: R
         _check_previous_hop(case_id, hop_id, changes["previous_hop_id"])
     for field in ("from_party", "to_party", "source_reference"):
         if field in changes and changes[field] is not None:
-            setattr(row, field, str(changes[field]).strip())
+            setattr(row, field, _required_text(changes[field], field))
     if "currency" in changes and changes["currency"] is not None:
-        row.currency = str(changes["currency"]).strip().upper()
+        row.currency = _required_text(changes["currency"], "currency").upper()
     if "amount" in changes and changes["amount"] is not None:
         row.amount = float(changes["amount"])
     for field in (

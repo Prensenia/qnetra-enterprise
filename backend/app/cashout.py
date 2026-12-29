@@ -108,8 +108,10 @@ def trace_cashout_hops(hops: list[dict[str, Any]]) -> dict[str, Any]:
     starts.sort(key=lambda hop: (str(hop.get("occurred_at") or ""), str(hop.get("id"))))
     ordered: list[dict[str, Any]] = []
     seen: set[str] = set()
-    for start in starts:
-        current: dict[str, Any] | None = start
+    pending: list[dict[str, Any]] = list(starts)
+    while pending:
+        pending.sort(key=lambda hop: (str(hop.get("occurred_at") or ""), str(hop.get("id") or "")))
+        current: dict[str, Any] | None = pending.pop(0)
         while current is not None:
             current_id = str(current.get("id"))
             if current_id in seen:
@@ -118,7 +120,16 @@ def trace_cashout_hops(hops: list[dict[str, Any]]) -> dict[str, Any]:
             seen.add(current_id)
             ordered.append(current)
             next_ids = children.get(current_id, [])
-            current = by_id[next_ids[0]] if next_ids else None
+            if not next_ids:
+                break
+            # A fork was already reported above. Walk each extra branch from
+            # here so its hops are listed, not mistaken for a cycle.
+            pending.extend(by_id[child_id] for child_id in next_ids[1:] if child_id not in seen)
+            next_id = next_ids[0]
+            if next_id in seen:
+                breaks.append({"hop_id": next_id, "reason": "cycle in previous hop links"})
+                break
+            current = by_id[next_id]
     # Any hop left out sits on a cycle; report it and list it, sorted, so no record is hidden.
     for hop_id in sorted(set(by_id) - seen):
         breaks.append({"hop_id": hop_id, "reason": "cycle in previous hop links"})

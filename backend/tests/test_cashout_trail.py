@@ -510,3 +510,49 @@ def test_person_record_is_only_a_supportive_signal():
     assert analyzed["risk_tier"] == "LOW"
     assert analyzed["risk_score"] == 5
     assert any(reason["rule"] == "Worst-wallet rule score" for reason in analyzed["risk_reasons"])
+
+
+def test_fork_branches_are_ordered_and_never_called_a_cycle():
+    """A second branch after a fork is a fork, not a cycle in the trail."""
+    hops = [
+        {"id": "a", "amount": 1, "currency": "INR", "previous_hop_id": None},
+        {"id": "b", "amount": 1, "currency": "INR", "previous_hop_id": "a"},
+        {"id": "c", "amount": 1, "currency": "INR", "previous_hop_id": "a"},
+        {"id": "d", "amount": 1, "currency": "INR", "previous_hop_id": "c"},
+    ]
+    trail = trace_cashout_hops(hops)
+    assert [hop["id"] for hop in trail["hops"]] == ["a", "b", "c", "d"]
+    assert trail["chain_linked"] is False
+    assert trail["hop_count"] == 4
+    assert any(item["hop_id"] == "a" and "more than one next hop" in item["reason"] for item in trail["breaks"])
+    assert all("cycle" not in item["reason"] for item in trail["breaks"]), trail["breaks"]
+
+
+def test_blank_required_person_and_hop_fields_are_refused(client, admin_headers):
+    """Whitespace-only required fields are refused instead of stored blank."""
+    case_id = _file_case(client)
+    try:
+        blank_person = client.post(f"/api/v1/cases/{case_id}/persons", json={"name": "   ", "role": "suspect"}, headers=admin_headers)
+        assert blank_person.status_code == 400, blank_person.text
+
+        for bad in (
+            {"from_party": "  ", "to_party": "B", "amount": 10, "source_reference": "x"},
+            {"from_party": "A", "to_party": "  ", "amount": 10, "source_reference": "x"},
+            {"from_party": "A", "to_party": "B", "amount": 10, "source_reference": "  "},
+            {"from_party": "A", "to_party": "B", "amount": 10, "source_reference": "x", "currency": "  "},
+        ):
+            hop = client.post(f"/api/v1/cases/{case_id}/cashout-hops", json=bad, headers=admin_headers)
+            assert hop.status_code == 400, (bad, hop.text)
+
+        created = client.post(
+            f"/api/v1/cases/{case_id}/cashout-hops",
+            json={"from_party": "A", "to_party": "B", "amount": 10, "source_reference": "ref-1"},
+            headers=admin_headers,
+        )
+        assert created.status_code == 200, created.text
+        hop_id = created.json()["id"]
+        for patch in ({"from_party": " "}, {"to_party": " "}, {"source_reference": " "}, {"currency": " "}):
+            patched = client.patch(f"/api/v1/cases/{case_id}/cashout-hops/{hop_id}", json=patch, headers=admin_headers)
+            assert patched.status_code == 400, (patch, patched.text)
+    finally:
+        _cleanup(case_id)
