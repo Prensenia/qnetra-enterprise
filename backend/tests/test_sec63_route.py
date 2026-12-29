@@ -332,6 +332,9 @@ def test_certificate_states_what_was_not_verified(client, officer_token):
     assert b"VERIFIED: " in res.content
     assert b"NOT VERIFIED: the identity, authority or signature of the IO and examiner" in res.content
     assert b"caller-supplied" in res.content
+    # On-device hashing proves integrity after upload, not that the victim's claim is true.
+    assert b"claimed by victim" in res.content
+    assert b"Hashing proves the file did not change after upload" in res.content
     # P17-F01: no caller image and no Annexure II snapshot section.
     assert b"Annexure II" not in res.content
     assert b"fund-flow graph snapshot" not in res.content

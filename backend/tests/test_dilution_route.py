@@ -49,6 +49,8 @@ def test_valid_dilution_returns_formula_and_tainted_amount(client, token):
     assert body["steps"][0]["new_ratio"] == pytest.approx(0.36)
     assert body["steps"][0]["tainted_amount"] == pytest.approx(360)
     assert "formula" in body
+    assert body["method"] == "proportional_dilution_v1"
+    assert "pre-balance is treated as clean" in body["method_reason"].lower()
 
 
 def _filed_case(client) -> tuple[str, str]:
@@ -83,6 +85,7 @@ def test_case_dilution_is_stored_with_inputs_and_author(client, token):
     res = client.post("/api/dilution/calculate", json=payload, headers=headers)
     assert res.status_code == 200, res.text
     assert res.json()["method"] == "proportional_dilution_v1"
+    assert res.json()["method_reason"]
     assert res.json()["author"] == "admin@cybernautics.in"
 
     document = client.get(f"/api/v1/citizen/cases/{case_id}", headers=headers).json()
@@ -121,6 +124,8 @@ def test_sec63_dossier_prints_the_recorded_case_dilution(client, token):
     )
     assert res.status_code == 200, res.text
     assert b"ANNEXURE IV - PROPORTIONAL DILUTION MATH" in res.content
+    assert b"Method: proportional dilution - proportional_dilution_v1" in res.content
+    assert b"pre-balance is treated as clean" in res.content.lower()
     assert b"Initial taint ratio: 60.0%" in res.content
     assert b"Final traceable taint: 36.0%" in res.content
     assert b"No dilution calculation is recorded" not in res.content

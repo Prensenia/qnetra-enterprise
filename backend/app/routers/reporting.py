@@ -28,6 +28,7 @@ from ..db import (
     load_evidence_blob,
 )
 from ..models import EvidenceFile, GeneratedReport
+from ..graph_store import DILUTION_METHOD, DILUTION_METHOD_REASON
 from ..net import client_ip as resolve_client_ip
 from ..store import utc_now
 
@@ -365,7 +366,11 @@ def sec63_pdf(req: Sec63Request, request: Request, user=Depends(require_writer))
         digest = str(f["sha256"])
         fmt = "valid 64-hex" if re.fullmatch(r"[0-9a-fA-F]{64}", digest) else "INVALID"
         line(f"{f['name']} — {f['size']} bytes — {digest} — {fmt}", size=7, gap=11)
-    line(f"Evidence objects certified: {len(files)}", size=8, gap=16)
+    line(f"Evidence objects certified: {len(files)}", size=8, gap=12)
+    # Hashing proves integrity after upload, not that the source statement is genuine.
+    line("Source status: uploaded victim statements and victim-declared amounts are claimed by victim", size=8, gap=12)
+    line("until verified against a bank-signed document or the bank's Section 94 reply.", size=8, gap=12)
+    line("Hashing proves the file did not change after upload, not that its contents are true.", size=8, gap=16)
 
     # P17-F01: there is no Annexure II image. A caller-supplied PNG is never
     # embedded; the certificate carries only server-generated text.
@@ -395,6 +400,8 @@ def sec63_pdf(req: Sec63Request, request: Request, user=Depends(require_writer))
     line("ANNEXURE IV - PROPORTIONAL DILUTION MATH", size=11, bold=True, gap=15)
     dilution = case.get("dilution") or {}
     steps = dilution.get("steps") or []
+    # The method name and its one-line reason are printed on every dossier.
+    line(f"Method: proportional dilution - {dilution.get('method') or DILUTION_METHOD}. Reason: {DILUTION_METHOD_REASON}", size=8, gap=12)
     if steps:
         initial = float(dilution.get("initial_taint_ratio", 0))
         line(f"Initial taint ratio: {initial * 100:.1f}%", size=8.5, gap=13)
@@ -438,6 +445,11 @@ def sec63_pdf(req: Sec63Request, request: Request, user=Depends(require_writer))
     )
     line(
         "NOT VERIFIED: the underlying bank or exchange records were not independently confirmed with that institution by this export; check each row's provenance status (alleged or confirmed).",
+        size=8,
+        gap=12,
+    )
+    line(
+        "NOT VERIFIED: an uploaded victim statement and any victim-declared amount are claimed by victim; verify against a bank-signed document or the bank's Section 94 reply.",
         size=8,
         gap=12,
     )
