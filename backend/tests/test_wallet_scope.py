@@ -275,7 +275,9 @@ def test_known_good_exclusion_matches_the_wallet_in_any_letter_case(client, admi
         risk = client.get(f"/api/risk/{upper}", headers=headers)
         assert risk.status_code == 200, risk.text
         assert risk.json()["risk_level"] == "CLEARED", risk.text
-        assert case_risk(get_case(case_id), upper).get("Composite risk score") == "CLEARED — KNOWN-GOOD EXCLUSION"
+        stored = get_case(case_id)
+        assert stored is not None
+        assert case_risk(stored, upper).get("Composite risk score") == "CLEARED — KNOWN-GOOD EXCLUSION"
 
         # Clearing the same wallet again in another case replaces the old reason.
         again = client.post(
