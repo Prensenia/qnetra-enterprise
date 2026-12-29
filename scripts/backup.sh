@@ -23,7 +23,11 @@ echo "[backup] writing $BACKUP_DIR"
 
 # One path for both hosts: a local pg_dump, or the Compose service.
 dump_postgres() {
-  if command -v pg_dump >/dev/null 2>&1; then
+  # An explicit POSTGRES_CONTAINER asks for the server's own pg_dump, so a newer
+  # host client cannot write settings that the server refuses on restore.
+  if [ -n "${POSTGRES_CONTAINER:-}" ] && command -v docker >/dev/null 2>&1; then
+    docker exec "$CONTAINER" pg_dump -U "$DB_USER" -d "$DB_NAME" --format=custom --no-owner
+  elif command -v pg_dump >/dev/null 2>&1; then
     PGPASSWORD="${POSTGRES_PASSWORD:-}" pg_dump \
       -h "${POSTGRES_HOST:-localhost}" -p "${POSTGRES_PORT:-5432}" \
       -U "$DB_USER" -d "$DB_NAME" --format=custom --no-owner

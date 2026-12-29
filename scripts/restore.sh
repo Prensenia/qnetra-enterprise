@@ -45,7 +45,11 @@ echo "[restore] checking archive"
 ( cd "$BACKUP_DIR" && sha256sum -c SHA256SUMS --quiet )
 
 restore_postgres() {
-  if command -v pg_restore >/dev/null 2>&1; then
+  # An explicit POSTGRES_CONTAINER asks for the server's own pg_restore, so it
+  # matches the server version instead of a newer or older host client.
+  if [ -n "${POSTGRES_CONTAINER:-}" ] && command -v docker >/dev/null 2>&1; then
+    docker exec -i "$CONTAINER" pg_restore -U "$DB_USER" -d "$DB_NAME" --clean --if-exists --no-owner --no-privileges
+  elif command -v pg_restore >/dev/null 2>&1; then
     PGPASSWORD="${POSTGRES_PASSWORD:-}" pg_restore \
       -h "${POSTGRES_HOST:-localhost}" -p "${POSTGRES_PORT:-5432}" \
       -U "$DB_USER" -d "$DB_NAME" --clean --if-exists --no-owner --no-privileges
