@@ -243,3 +243,53 @@ def test_checksummed_wallet_address_resolves_a_lowercase_node_id(client, admin_t
             db.query(CaseRow).filter(CaseRow.case_id == case_id).delete(synchronize_session=False)
             db.commit()
         CASES.pop(case_id, None)
+
+
+def test_known_good_exclusion_matches_the_wallet_in_any_letter_case(client, admin_token):
+    """A cleared wallet stays cleared when the address is typed in another case."""
+    from app.db import get_case, SessionLocal
+    from app.models import CaseRow
+    from app.routers.reporting import case_risk
+    from app.store import CASES, save_case
+
+    lower = "0x" + uuid.uuid4().hex[:40]
+    upper = "0x" + lower[2:].upper()
+    other = "0x" + uuid.uuid4().hex[:40]
+    case_id = f"WI-KNOWNGOOD-{uuid.uuid4().hex[:8]}"
+    save_case(
+        {
+            "case_id": case_id,
+            "owner_agency": "Cyber Cell Chandigarh",
+            "nodes": [{"id": lower, "type": "CryptoWallet", "label": lower}, {"id": other, "type": "CryptoWallet", "label": other}],
+            "edges": [{"id": "e1", "source": lower, "target": other, "amount": 1, "asset": "ETH", "timestamp": "2026-12-10T10:00:00Z"}],
+        }
+    )
+    try:
+        headers = {"Authorization": f"Bearer {admin_token}"}
+        marked = client.post(
+            f"/api/v1/cases/{case_id}/known-good",
+            json={"wallet_id": lower, "reason": "cleared by the investigating officer"},
+            headers=headers,
+        )
+        assert marked.status_code == 200, marked.text
+        risk = client.get(f"/api/risk/{upper}", headers=headers)
+        assert risk.status_code == 200, risk.text
+        assert risk.json()["risk_level"] == "CLEARED", risk.text
+        assert case_risk(get_case(case_id), upper).get("Composite risk score") == "CLEARED — KNOWN-GOOD EXCLUSION"
+
+        # Clearing the same wallet again in another case replaces the old reason.
+        again = client.post(
+            f"/api/v1/cases/{case_id}/known-good",
+            json={"wallet_id": upper, "reason": "second reason after review"},
+            headers=headers,
+        )
+        assert again.status_code == 200, again.text
+        case = get_case(case_id)
+        assert case is not None
+        assert len(case["known_good"]) == 1
+        assert case["known_good"][0]["reason"] == "second reason after review"
+    finally:
+        with SessionLocal() as db:
+            db.query(CaseRow).filter(CaseRow.case_id == case_id).delete(synchronize_session=False)
+            db.commit()
+        CASES.pop(case_id, None)

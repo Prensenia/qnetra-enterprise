@@ -190,8 +190,11 @@ def case_risk(case: dict, target_wallet: str | None, persons: list[dict] | None 
     if node is None:
         return {}
     node_id = str(node.get("id") or "")
+    # Match a known-good record case-insensitively, the same rule the wallet
+    # lookup uses, so the certificate prints the same verdict as /api/risk.
+    excluded_ids = {wanted, node_id.strip().lower()}
     exclusion = next(
-        (item for item in case.get("known_good", []) if item.get("wallet_address") in {target_wallet, node_id}),
+        (item for item in case.get("known_good", []) if str(item.get("wallet_address") or "").strip().lower() in excluded_ids),
         None,
     )
     if exclusion is not None:

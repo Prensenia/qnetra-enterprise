@@ -185,8 +185,11 @@ def risk(wallet_id: str, agency: str = "") -> dict:
             "legal_disclaimer": LEGAL_DISCLAIMER,
         }
     node_id = _resolve_wallet_node(case, wallet_id) or wallet_id
+    # Wallet addresses resolve case-insensitively, so a known-good record matches
+    # in any letter case instead of depending on how the officer typed it.
+    excluded_ids = {str(wallet_id).strip().lower(), str(node_id).strip().lower()}
     exclusion = next(
-        (item for item in case.get("known_good", []) if item.get("wallet_address") in {wallet_id, node_id}),
+        (item for item in case.get("known_good", []) if str(item.get("wallet_address") or "").strip().lower() in excluded_ids),
         None,
     )
     if exclusion is not None:

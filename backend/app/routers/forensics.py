@@ -234,7 +234,13 @@ def mark_known_good(case_id: str, req: KnownGoodRequest, user=Depends(require_wr
         "recorded_at_utc": utc_now(),
     }
     with locked_case(case_id) as case:
-        entries = [item for item in case.get("known_good", []) if item.get("wallet_address") != wallet_id]
+        # One clearing record per wallet in any letter case; a new reason
+        # replaces the old one instead of leaving a stale duplicate behind.
+        entries = [
+            item
+            for item in case.get("known_good", [])
+            if str(item.get("wallet_address") or "").strip().lower() != wallet_id.lower()
+        ]
         entries.append(record)
         case["known_good"] = entries
         commit_case_event(
