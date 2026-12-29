@@ -64,7 +64,9 @@ One row is one fiat-side transfer:
 
 No statement row, UTR or transaction id means no hop: `source_reference` is
 required. The hop does not write to the case graph totals; its own amount
-keeps its own currency label.
+keeps its own currency label. Hop amounts and any victim-declared total are
+**claimed by victim** (or by the uploading source) until verified against a
+bank-signed document or the bank's Section 94 reply; the UI and the dossier say so.
 
 ## 4. API routes
 

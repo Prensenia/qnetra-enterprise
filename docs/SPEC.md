@@ -6,13 +6,24 @@ together with `docs/ARCHITECTURE.md`. Anything not confirmed in the code is mark
 
 ## 1. Purpose
 
-Q-Netra is an assistive cyber-fraud triage and fiat-to-crypto tracing suite for Indian
+Q-Netra is an assistive cyber-fraud triage and court-stage evidence suite for Indian
 police cyber cells and bank fraud desks. It has two halves:
 
 - **Citizen side (Q-Sahayak):** a victim files a complaint in minutes, gets a case id and a
-  hashed receipt, and attaches evidence.
+  hashed receipt, and attaches evidence. In the first hour Q-Netra locks evidence, routes to
+  1930/NCRP and drafts the bank notice. Fund-flow beyond the first hop, mule risk scoring and
+  dilution depend on the bank's Section 94 reply and its timeline.
 - **Officer side:** a triage queue, a fund-flow graph, a risk panel, a proportional
-  dilution calculator, a Section 94 BNSS freeze notice and a Section 63(4) BSA dossier.
+  dilution calculator (method `proportional_dilution_v1`, named on every output and the
+  dossier), a Section 94 BNSS notice and a Section 63(4) BSA dossier.
+
+1930/CFCFRMS already routes a first-hop hold to bank nodal officers; the Golden-Hour timer
+is a reminder to call, not a new freeze mechanism. The lead value is the court-stage pack:
+Section 63(4) dossier, chain of custody and defensible taint math; speed is secondary.
+Uploaded victim statements and claimed amounts are marked **claimed by victim** until
+verified against a bank-signed document or the bank reply; hashing proves the file did not
+change after upload, not that its contents are true. Crypto tracing is live, not yet proven
+on a real case.
 
 Every officer output carries the disclaimer: "This is an analytical lead, not a final
 finding of guilt. Output generated requires independent verification under Section 94
@@ -91,7 +102,7 @@ Prefixes come from the routers in `backend/app/routers/`. All private routes nee
 | `GET /api/risk/{wallet_id}` | `forensics.py` | staff | explainable rule score from the stored case graph (`case_graph_rules`): mixer +20, critical/sanctioned cluster +20, bridge +15, rapid fan-out +15, with rule points |
 | `POST /api/dilution/calculate` | `forensics.py` | staff | proportional dilution over hops |
 | `GET /api/v1/onchain/enrich/{address}` | `onchain.py` | staff | on-chain lookup; "unavailable" without a key |
-| `GET /api/v1/onchain/address/{address}/transfers` | `onchain.py` | staff | normalized transfers; Ethplorer public (ETH) and TronGrid public with Tronscan backup (TRON) work without a key; Bitquery needs a key |
+| `GET /api/v1/onchain/address/{address}/transfers` | `onchain.py` | staff | normalized transfers; Ethplorer public (ETH) and TronGrid public with Tronscan backup (TRON) work without a key; Bitquery needs a key. Crypto tracing is live, not yet proven on a real case |
 | `POST /api/v1/analyze/{case_id}` | `analyze.py` | staff | deterministic case analysis (`case_intel.analyze_case`) |
 | `POST /api/v1/officer/ai-agent/{case_id}` | `officer.py` | staff | deterministic pre-solve for the expert: patterns, risk, choke point, readable cross-case overlaps, suggested action; returns `engine` and `ai_used=false`; audits `AGENT_ANALYSIS` |
 | `GET /api/v1/vasp/directory` | `vasp.py` | staff | VASP list |
@@ -158,7 +169,9 @@ off in the deployed pilot. `backend/seed_neo4j.py` loads the demo graph when
 
 Blobs go to `EVIDENCE_DIR` (default `backend/evidence_store`, `/data/evidence` on Fly),
 named by the SHA-256 of the bytes. The row keeps both the client hash and the server hash.
-The blob is re-hashed at export.
+The blob is re-hashed at export. Hashing proves integrity after upload, not that a victim
+statement or claimed amount is genuine; those stay **claimed by victim** until verified
+against a bank-signed document or the bank reply.
 
 ## 5. Seeded screens and demo data
 

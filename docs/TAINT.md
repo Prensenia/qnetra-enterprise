@@ -4,6 +4,13 @@ This note describes the arithmetic used by `backend/app/onchain.py` and
 `backend/app/graph_store.py`. It is cited from `docs/india/01-money-flow.md`
 (item 6) and `docs/india/04-evidence-court.md` (item 49).
 
+Method name: `proportional_dilution_v1` (proportional dilution). Reason: the
+pre-balance is treated as clean, so each receipt splits the tainted amount by
+the balance it joins. The method name and this reason are returned on every
+dilution output and printed in dossier Annexure IV; FIFO or LIFO would give a
+different ratio. Uploaded victim statements and claimed amounts are **claimed by
+victim** until verified against a bank-signed document or the bank reply.
+
 ## 1. The formula
 
 When a tainted amount arrives in an account that already holds a clean balance:
@@ -57,7 +64,9 @@ separate: INR taint is never added to USDT taint.
    support an application, not proof of ownership or guilt.
 3. **It depends on the input records.** If a hop's bank or chain record has no
    stored exhibit, the hop is alleged, and the tainted figure inherits that
-   weakness.
+   weakness. A hash proves a file did not change after upload, not that a
+   victim's statement or claimed amount is true; verify those against a
+   bank-signed document or the bank's Section 94 reply.
 4. **It does not convert assets.** INR and USDT totals stay separate; a
    conversion needs a declared rate with source and date.
 5. **It does not handle mixing services.** Past a mixer, bridge or privacy coin

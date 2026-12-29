@@ -13,7 +13,7 @@
 | **Sample statement CSV** | [`docs/Demo_SBI_CyberFraud_Statement.csv`](docs/Demo_SBI_CyberFraud_Statement.csv) |
 | **Founder** | Pranshu Joshi, Cybernautics |
 
-Q-Netra bridges the "fiat-to-crypto cliff" — the point where CFCFRMS INR tracing stops and USDT/TRON/ETH laundering begins — and turns a panicked victim's first five minutes into a court-admissible forensic packet.
+Q-Netra bridges the "fiat-to-crypto cliff" — the point where CFCFRMS INR tracing stops and USDT/TRON/ETH laundering begins. In the first hour it locks the evidence, routes the complaint to 1930/NCRP and drafts the bank notice. Fund-flow beyond the first hop, mule risk scoring and dilution depend on the bank's Section 94 reply and its timeline.
 
 ---
 
@@ -33,6 +33,17 @@ Q-Netra bridges the "fiat-to-crypto cliff" — the point where CFCFRMS INR traci
 
 ---
 
+## What the first hour does — and why it is different from 1930/CFCFRMS
+
+- **First hour:** Q-Netra locks the evidence (SHA-256 hashes, hash-chained custody), routes the victim to 1930/NCRP and drafts the bank notice. Fund-flow beyond the first hop, mule risk scoring and dilution depend on the bank's Section 94 reply and its timeline. The Golden-Hour timer is a reminder to call; it is not a new freeze mechanism.
+- **What 1930 already does:** a 1930 complaint already routes a first-hop hold through CFCFRMS to bank nodal officers. Do not present that routing as new.
+- **Lead value — the court-stage evidence pack:** Section 63(4) BSA 2023 dossier (Part A and Part B), chain of custody, and a defensible taint calculation with the method named. Speed is secondary.
+- **Evidence authenticity:** a digest proves a file did not change after upload, not that the source statement was genuine. Uploaded victim statements and claimed amounts are marked **claimed by victim** until verified against a bank-signed document or the bank's Section 94 reply.
+- **Dilution method:** proportional dilution (`proportional_dilution_v1`). Reason: the pre-balance is treated as clean, so each receipt splits the tainted amount by the balance it joins. FIFO or LIFO would give a different ratio; the method is printed on every output and the dossier.
+- **Crypto tracing:** crypto tracing is live, not yet proven on a real case.
+
+---
+
 ## What is real vs. synthetic pilot data
 
 The pilot runs on a seeded 2026 dataset because real FIRs are not ours to publish. The distinction below is the one we would want a judge to hold us to: anything marked **real** is computed at runtime, in the browser or in the FastAPI service, and you can re-run it yourself in under a minute.
@@ -43,7 +54,8 @@ The pilot runs on a seeded 2026 dataset because real FIRs are not ours to publis
 | **Real & live** | Hash-chained custody ledger verified on the server (HMAC chain + anchors) and shown by the badge | `backend/app/audit.py`, `GET /api/v1/cases/{id}/audit-trail`, `frontend/components/organs/AuditTrailTable.jsx` |
 | **Real & live** | `0.03 ms` per on-device Q-Sahayak extract + reply with `0` network egress (Node, 200 runs, 2026-12-24) | `frontend/lib/qsahayakEngine.js` (`extractFields`, `buildLocalReply`); DevTools Network shows no `q-sahayak` request |
 | **Real & live** | SBI / HDFC / ICICI / Axis / PNB CSV parser with header auto-map, preamble skip, per-row validation | `frontend/app/officer/tools/page.jsx` and `backend/app/routers/ingest.py` (`_detect_bank`); feed it a bad UTR, amount or timestamp and read the rejection table |
-| **Real & live** | Proportional dilution math engine | `backend/app/routers/forensics.py` (`/api/dilution/calculate`), `frontend/components/organs/DilutionCalculator.jsx` |
+| **Real & live** | Proportional dilution math engine (`proportional_dilution_v1`, method and reason printed on every output and the dossier) | `backend/app/routers/forensics.py` (`/api/dilution/calculate`), `frontend/components/organs/DilutionCalculator.jsx` |
+| **Real & live** | Admissibility / provenance label: uploaded victim statements and claimed amounts show `claimed by victim` until a bank-signed document or bank reply confirms them | victim receipt, money trail, Section 63(4) dossier Annexure I and V |
 | **Real & live** | Section 168 / 94 / 106 BNSS notice generator | `frontend/components/organs/AssistiveCoPilot.jsx`, `backend/app/routers/reporting.py` |
 | **Real & live** | Section 63(4) BSA Part A / Part B dossier renderer | `exportBsaPdf` in `frontend/lib/api.js` (authenticated server call; errors shown, no stand-in) and `backend/app/routers/reporting.py` (server PDF, measured 371 ms) |
 | **Real & live** | Per-tab RBAC (`sessionStorage`, auditor read-only) | `frontend/lib/session.js` — sign in as two roles in two tabs and watch them stay separate |
@@ -90,7 +102,7 @@ Measured on 2026-12-24 on a fresh local audit database (warm server, Windows lap
 | Section 63(4) server PDF dossier | **371 ms** (55,933 bytes) |
 | Audit chain verify (260 rows) | **62 ms** |
 | Q-Sahayak on-device triage (extract + reply) | **0.03 ms** per call, **0** requests to any model endpoint |
-| Keyless on-chain lookup (ETH / TRON) | **1818 ms / 983 ms** (public internet providers) |
+| Keyless on-chain lookup (ETH / TRON) — crypto tracing is live, not yet proven on a real case | **1818 ms / 983 ms** (public internet providers) |
 | Citizen message egress | **0** — the engine runs in the tab |
 
 ## Statutory & regulatory compliance
@@ -113,7 +125,7 @@ New taint ratio = Dirty received  /  Total balance post-receipt
                 = (received x prior ratio) / (pre-balance + received)
 ```
 
-Each hop decays the tainted share; the final figure bounds how much of a balance may lawfully be frozen, so innocent customer funds and commingled exchange liquidity pools are never swept up.
+Method: **proportional dilution (`proportional_dilution_v1`)**. Reason: the pre-balance is treated as clean, so each receipt splits the tainted amount by the balance it joins. FIFO or LIFO would give a different ratio; the method name and reason are printed on every dilution output and in the dossier Annexure IV. Each hop decays the tainted share; the final figure bounds how much of a balance may lawfully be frozen, so innocent customer funds and commingled exchange liquidity pools are never swept up.
 
 Deterministic rule-based risk (0-100) from the stored case graph: **+20** mixer exposure, **+20** scam-cluster proximity (reachable CRITICAL tier or sanctioned cluster), **+15** cross-chain bridge traversal, **+15** rapid fan-out (two or more same-asset outgoing transfers inside 120 seconds). Every point names the node or edge that produced it. A wallet that fires no rule scores 0 LOW; a court PDF prints UNSCORED when nothing fired (see [`docs/CLAIM_AUDIT.md`](docs/CLAIM_AUDIT.md)).
 
@@ -125,7 +137,7 @@ Every officer and citizen screen has a **Voice guide → Explain this screen** b
 
 | Time | Screen | Click | Say |
 |---|---|---|---|
-| 0:00 | `/login` | — | "A cyber fraud victim in India has about thirty minutes before the money leaves the country. The system takes forty-eight hours. I'm Pranshu, this is Q-Netra." |
+| 0:00 | `/login` | — | "A cyber fraud victim in India calls 1930 in the first hour; 1930 already routes a first-hop hold. What that first hour does not produce is a court-ready evidence pack. I'm Pranshu, this is Q-Netra." |
 | 0:20 | `/login` | **Demo: Citizen (Victim)** → **Sign In** | "Three roles in one product: victim, investigating officer, compliance auditor. Start where the clock starts." |
 | 0:35 | `/citizen/helpdesk` | Point at the countdown; **Voice guide → Explain this screen** | "The golden hour, running live. No lawyer, no hash, no statute — three steps." |
 | 1:00 | Q-Sahayak | *"I transferred ₹2,85,000 from HDFC to wallet TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE 25 minutes ago"* | "She describes it in her own words. Q-Sahayak extracts the amount, the bank and the wallet, and answers in her language — six languages, no API key required." |
@@ -137,7 +149,7 @@ Every officer and citizen screen has a **Voice guide → Explain this screen** b
 | 2:55 | Dilution panel | Then **Sec 63(4) BSA Dossier — Open / Print** | "Courts don't ask whether the money is dirty, they ask how much of the account is. The tainted share falls on each hop, so we freeze only that share, not the account. One click, and the dossier is out in under half a second." |
 | 3:20 | Dossier modal | Stop on the Section 94 line | "And it says what it is: an analytical lead, not a finding of guilt, requiring independent verification under Section 94 BNSS. We don't accuse anyone; we make the first hour defensible." |
 | 3:40 | Dispatch (Auditor) | On `/officer/dashboard`, sign in as **Demo: Compliance Auditor**, then press **Dispatch** on case `CYB-2026-089` and show the read-only banner | "The auditor verifies everything and dispatches nothing. Separation of duty is in the product." |
-| 3:55 | — | Hands off the laptop | "Q-Netra doesn't investigate faster. It makes the first hour count." |
+| 3:55 | — | Hands off the laptop | "In the first hour Q-Netra locks the evidence, routes to 1930 and drafts the bank notice. The full trail and the taint figure wait for the bank's Section 94 reply." |
 
 **If it breaks:** pre-signed-in tab for a slow login · refresh once for a blank graph · captions carry the voice if audio is blocked · the amber chip is deliberate — "every screen runs the same contracts the FastAPI service exposes; `docker compose up` swaps seeded data for live ingestion with no UI change."
 

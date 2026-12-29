@@ -25,10 +25,10 @@ in this wave; page behaviour is covered by the component tests only.
 | Graph drives real work (clusters, centrality, shortest cash-out path, choke point, patterns) | New in this wave; docs/SPEC, GraphIntelligence card | Analytics card tied to the loaded case and choke-point risk | **WORKING** | `GET /api/v1/cases/{id}/graph/analytics` 200: 089 41.9 ms — 1 cluster, path `VICTIM_001 -> UPI_MULE_1 -> CONSOL_BANK -> VASP_ONRAMP -> WALLET_TRON_1 -> MIXER_1`, choke `VASP_ONRAMP` (risk 55), patterns `mixer_exposure, sanctioned_cluster, fan_out_burst, structuring, amount_outlier`; CP-001 49.5 ms — path to `0xMixer_Tornado_Pool`, choke `0xCEX_WazirX_Hot`, patterns `mixer_exposure, bridge_traversal, peel_chain`. |
 | Trace / hops | README, `/api/hops` | Hop graph for a wallet out of stored exhibits | **WORKING** | `GET /api/hops/0xA7F367e92d11b890` 200, 58.8 ms, 6 nodes / 5 edges; 089 `VASP_ONRAMP` 46.5 ms, 14 nodes / 18 edges. Tests `test_forensics_paths.py` 16 passed. |
 | Risk scoring 70/100 CRITICAL with four reasons | README, narration, dossier | Score, tier and rule points that sum to the score | **WORKING** | New engine `case_graph_rules` (`backend/app/case_intel.py`): `GET /api/risk/0xA7F367e92d11b890` 200, 150.3 ms — 70 CRITICAL, `Mixer exposure 20, Scam-cluster proximity 20, Cross-chain bridge 15, Rapid fan-out 15`. 089 `VASP_ONRAMP` 55 HIGH. Old `UNSCORED` when no live feed is gone; clean wallet with no rule gives 0 LOW (or UNSCORED in the PDF when nothing fired). `test_intel.py` and updated `test_forensics_paths.py` pass. |
-| Dilution / taint calculator | README, `/api/dilution/calculate` | Per-hop taint ratio and final ratio | **WORKING** | `POST /api/dilution/calculate` 200, 43.8 ms. pytest `test_dilution_route.py` asserts 60% → 36% for one hop and the Annexure IV lines "Initial taint ratio: 60.0%", "Final traceable taint: 36.0%". |
+| Dilution / taint calculator | README, `/api/dilution/calculate` | Per-hop taint ratio and final ratio; method `proportional_dilution_v1` and one-line reason printed on every output and dossier Annexure IV | **WORKING** | `POST /api/dilution/calculate` 200, 43.8 ms. pytest `test_dilution_route.py` asserts 60% → 36% for one hop and the Annexure IV lines "Initial taint ratio: 60.0%", "Final traceable taint: 36.0%", "Method: proportional dilution - proportional_dilution_v1". |
 | P2P / fiat-to-crypto correlation | SPEC `/api/v1/correlate/p2p`, tools page | Candidate pairs with score and limit notes | **WORKING** | `POST /api/v1/correlate/p2p` real body 200, 34.4 ms, `candidate_count=1`, `source=deterministic_engine`. |
 | Known-good exclusion | SPEC, known-good route | CLEARED with reason and audit row | **WORKING** (tests only) | pytest `test_known_good_exclusion_clears_risk_with_reason_and_audit` passed: before 0 LOW, after CLEARED with "excluded: verified salary account..." and `MARK_KNOWN_GOOD` audit entry. |
-| Keyless on-chain adapters (ETH + TRON) | README, SPEC onchain route | Transfers with provider and key source, or a real unavailable reason | **WORKING** | `GET /api/v1/onchain/address/0xd8dA...6045/transfers?chain=ethereum` 200, 1818.3 ms, `available=true, provider=ethplorer, key_source=public, count=9`; TRON `TQn9...bLSE` 200, 983.3 ms, `provider=trongrid, count=0`. Latency is public internet to those providers. |
+| Keyless on-chain adapters (ETH + TRON) — crypto tracing is live, not yet proven on a real case | README, SPEC onchain route, tools page | Transfers with provider and key source, or a real unavailable reason | **WORKING** | `GET /api/v1/onchain/address/0xd8dA...6045/transfers?chain=ethereum` 200, 1818.3 ms, `available=true, provider=ethplorer, key_source=public, count=9`; TRON `TQn9...bLSE` 200, 983.3 ms, `provider=trongrid, count=0`. Latency is public internet to those providers. |
 | Q-Sahayak on-device triage | README pillar 1, helpdesk | Field extraction + deterministic reply with no network egress | **WORKING** | `extractFields` + `buildLocalReply` on "I transferred Rs 2,85,000 from HDFC to wallet TQn9..." averaged **0.03 ms per call** over 200 runs in Node on this laptop (old README claim "178 ms" was not reproduced and is corrected). |
 | VASP directory | README, SPEC | VASP list from the server, error with Retry on failure | **WORKING** | `GET /api/v1/vasp/directory` 200, 21.3 ms, 9 entries. |
 | Section 94 BNSS legal notice | README, notice route | Notice text generated for the case | **WORKING** | `POST /api/v1/cases/CYB-2026-089/generate-notice` 200, 53.7 ms, 311 chars; CP-CYBER-2026-001 same 200. |
@@ -78,6 +78,24 @@ Not verified: hosted Render/Neon latency and the live deploy (not deployed from 
 2. Re-run VibeBreaker/Trivy on the deployed image to confirm the python-jose CVE finding is gone in the published artifact.
 3. Visual check of the new GraphIntelligence card and On-chain Lookup panel in a browser (dev server was not visually reviewed; `next build` and component tests pass).
 4. Neo4j is optional and verified locally on 2026-12-25; it stays off on the deployed pilot and is not claimed as live there.
+
+## Wording review — 2026-12-29
+
+- **Hour one:** docs and pitch now state that the first hour locks evidence, routes to
+  1930/NCRP and drafts the bank notice; fund-flow beyond the first hop, mule risk scoring and
+  dilution depend on the bank's Section 94 reply and its timeline. Full-trail-in-hour-one
+  wording was removed from README, SPEC and the pitch deck.
+- **1930/CFCFRMS:** docs and pitch state 1930 already routes a first-hop hold to bank nodal
+  officers through CFCFRMS; the Golden-Hour timer is a reminder to call, not a new freeze
+  mechanism. The court-stage evidence pack (Section 63(4) dossier, chain of custody,
+  defensible taint math) is the lead value; speed is secondary.
+- **Evidence authenticity:** uploaded victim statements and claimed amounts are marked
+  **claimed by victim** in the victim receipt, helpdesk, money trail and dossier Annexure I
+  and V until verified against a bank-signed document or the bank reply.
+- **Dilution method:** the method `proportional_dilution_v1` and its one-line reason appear
+  on every dilution output (API, calculator) and on dossier Annexure IV.
+- **Crypto wording:** docs, pitch deck and the on-chain lookup panel say "crypto tracing is
+  live, not yet proven on a real case". No API key is hardcoded or added.
 
 ## Wave 4 update — 2026-12-25
 
