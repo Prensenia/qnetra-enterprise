@@ -168,11 +168,32 @@ def test_a_citizen_cannot_read_the_audit_trail(client, citizen_token, admin_toke
     assert res.status_code == 403, res.text
 
 
-def _docker_ready() -> bool:
+def _postgres_container() -> str | None:
+    """Running Docker container that serves Postgres, or None.
+
+    POSTGRES_CONTAINER picks one explicitly (the same variable the backup and
+    restore scripts read). Otherwise the Compose default name is used when it is
+    running, and any running container whose name mentions postgres.
+    """
     if shutil.which("docker") is None:
-        return False
+        return None
     probe = subprocess.run(["docker", "ps", "--format", "{{.Names}}"], capture_output=True, text=True)
-    return probe.returncode == 0 and "q-netra-postgres-1" in probe.stdout
+    if probe.returncode != 0:
+        return None
+    names = [line.strip() for line in probe.stdout.splitlines() if line.strip()]
+    override = os.environ.get("POSTGRES_CONTAINER", "").strip()
+    if override:
+        return override if override in names else None
+    if "q-netra-postgres-1" in names:
+        return "q-netra-postgres-1"
+    for name in names:
+        if "postgres" in name.lower():
+            return name
+    return None
+
+
+def _docker_ready() -> bool:
+    return _postgres_container() is not None
 
 
 @pytest.mark.skipif(not _docker_ready(), reason="Docker Postgres is not running")
@@ -181,11 +202,13 @@ def test_backup_then_restore_into_a_scratch_database(tmp_path, client):
 
     from app.config import DATABASE_URL, POSTGRES_DB, POSTGRES_USER
 
+    container = _postgres_container()
+    assert container, "Docker Postgres container not found"
     bash = _bash()
     if not bash:
         pytest.skip("no bash available for the backup scripts")
     backup_root = tmp_path / "backups"
-    env = {**os.environ, "BACKUP_ROOT": str(backup_root)}
+    env = {**os.environ, "BACKUP_ROOT": str(backup_root), "POSTGRES_CONTAINER": container}
     backup = subprocess.run([bash, str(REPO_ROOT / "scripts" / "backup.sh")], env=env, capture_output=True, text=True)
     assert backup.returncode == 0, backup.stdout + backup.stderr
     dumps = list(backup_root.glob("*/postgres.dump"))
@@ -203,7 +226,7 @@ def test_backup_then_restore_into_a_scratch_database(tmp_path, client):
 
     scratch = f"{POSTGRES_DB}_restore_{uuid.uuid4().hex[:6]}"
     created = subprocess.run(
-        ["docker", "exec", "q-netra-postgres-1", "createdb", "-U", POSTGRES_USER, scratch],
+        ["docker", "exec", container, "createdb", "-U", POSTGRES_USER, scratch],
         capture_output=True,
         text=True,
     )
@@ -229,7 +252,7 @@ def test_backup_then_restore_into_a_scratch_database(tmp_path, client):
         assert restored == source
     finally:
         subprocess.run(
-            ["docker", "exec", "q-netra-postgres-1", "dropdb", "-U", POSTGRES_USER, "--if-exists", scratch],
+            ["docker", "exec", container, "dropdb", "-U", POSTGRES_USER, "--if-exists", scratch],
             capture_output=True,
             text=True,
         )
