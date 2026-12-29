@@ -174,7 +174,7 @@ function OnchainLookup() {
   const transfers = Array.isArray(result?.transfers) ? result.transfers : []
   return (
     <div className="space-y-2 text-xs">
-      <p className="text-slate-400">Keyless public on-chain lookup (Ethplorer for Ethereum, TronGrid with Tronscan backup for TRON). The server reports the provider and key source; no balance or score is invented.</p>
+      <p className="text-slate-400">Keyless public on-chain lookup (Ethplorer for Ethereum, TronGrid with Tronscan backup for TRON). The server reports the provider and key source; no balance or score is invented. Crypto tracing is live, not yet proven on a real case.</p>
       <div className="flex gap-2 flex-wrap">
         <input value={address} onChange={e => setAddress(e.target.value)} placeholder="Address" aria-label="On-chain address" className="flex-1 min-w-[12rem] bg-obsidian border border-edge rounded px-3 py-2 font-mono text-xs" />
         <select value={chain} onChange={e => setChain(e.target.value)} aria-label="Chain" className="bg-obsidian border border-edge rounded px-3 py-2 text-xs">

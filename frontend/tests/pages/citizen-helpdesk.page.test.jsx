@@ -134,6 +134,18 @@ describe('citizen helpdesk page', () => {
     expect(createCitizenCase).toHaveBeenCalledWith(expect.objectContaining({ evidence_hashes: ['b'.repeat(64)] }))
   })
 
+  // The amount and attachments are marked as claimed by victim, and the banner
+  // states that 1930/CFCFRMS already routes the first-hop hold.
+  it('marks the amount as claimed by victim and credits 1930 routing', async () => {
+    sessionStorage.setItem(
+      'qnetra_citizen_draft_',
+      JSON.stringify({ step: 2, form: { narrative: 'Lost money', victim_bank: 'HDFC Bank', amount_inr: '5000', utrs: ['432918475612'] }, messages: [], files: [], lang: 'en', ncrpId: '' }),
+    )
+    renderPage(<CitizenHelpdesk />)
+    expect(screen.getByText(/already routes a first-hop hold to bank nodal officers/)).toBeTruthy()
+    await waitFor(() => expect(screen.getByText(/Claimed by victim\./)).toBeTruthy())
+  })
+
   // A failed filing shows the complaint error banner on the review step.
   it('shows the submit error when the server rejects the complaint', async () => {
     signInAs('Citizen', 'victim@test.in')

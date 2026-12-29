@@ -613,7 +613,7 @@ export default function MoneyTrailPanel({ caseId, totals, analytics, nodes = [],
         title="Cash-out trail"
         actions={<Button id="money-trail-add-hop" variant="secondary" onClick={openAddHop} disabled={busy || hasOpenHopForm}>Add hop</Button>}
       >
-        <p className="text-xs text-slate-400 mb-2">Fiat transfers in order, from the victim payment to the final cash-out.</p>
+        <p className="text-xs text-slate-400 mb-2">Fiat transfers in order, from the victim payment to the final cash-out. Hop amounts are claimed by the source until verified against a bank-signed document or the bank reply.</p>
 
         {deleteTarget?.kind === 'hop' && (
           <div className="mb-3 border border-amber-700 bg-amber-900/30 rounded p-2 flex flex-wrap items-center gap-2 text-xs">
@@ -811,7 +811,7 @@ export default function MoneyTrailPanel({ caseId, totals, analytics, nodes = [],
       </Card>
 
       <Card title="Asset totals">
-        <p className="text-xs text-slate-400 mb-2">Per-asset totals stored on the case. Amounts are not merged across assets.</p>
+        <p className="text-xs text-slate-400 mb-2">Per-asset totals stored on the case. Amounts are not merged across assets. Totals include amounts claimed by victim until verified against a bank-signed document or the bank reply.</p>
         {assetRows.length === 0 ? (
           <EmptyState title="No asset totals" message="This case has no stored asset totals yet." />
         ) : (

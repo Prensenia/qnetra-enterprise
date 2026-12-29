@@ -14,6 +14,7 @@ describe('officer tools page', () => {
     api.mockResolvedValue([{ case_id: 'CYB-1', title: 'Test case' }])
     renderPage(<OfficerTools />)
     expect(screen.getByRole('heading', { name: 'Forensic Tools & Batch Ingest' })).toBeTruthy()
+    expect(screen.getByText(/Crypto tracing is live, not yet proven on a real case\./)).toBeTruthy()
     expect(screen.getByText('none')).toBeTruthy()
     const select = screen.getByLabelText('Select a case')
     await waitFor(() => expect(screen.getByRole('option', { name: /CYB-1/ })).toBeTruthy())

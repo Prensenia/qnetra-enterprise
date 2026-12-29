@@ -62,7 +62,7 @@ export default function CaseSubmitted() {
     const evidenceLines = receipts.length
       ? receipts.map(r => `Evidence ID: ${r.id || 'not recorded'}\nUploaded file SHA-256: ${r.sha256 || 'not recorded'}${r.filename ? `\nAttached file: ${r.filename}` : ''}`).join('\n')
       : 'Uploaded file SHA-256: no file attached'
-    const text = `Q-Netra Victim Acknowledgement Receipt\nCase ID: ${caseId}\n${evidenceLines}\nIST Timestamp: ${ts}\n${bankInfo ? `Bank Fraud Desk: ${bankInfo.name} ${bankInfo.numbers.join(' / ')}\n` : ''}National Helpline: 1930\nStatutory Reference: Section 94 BNSS 2023\n`
+    const text = `Q-Netra Victim Acknowledgement Receipt\nCase ID: ${caseId}\n${evidenceLines}\nSource status: victim-declared amount and uploaded files are claimed by victim until verified against a bank-signed document or the bank reply. The SHA-256 digest proves the file did not change after upload, not that its contents are true.\nIST Timestamp: ${ts}\n${bankInfo ? `Bank Fraud Desk: ${bankInfo.name} ${bankInfo.numbers.join(' / ')}\n` : ''}National Helpline: 1930\nStatutory Reference: Section 94 BNSS 2023\n`
     const blob = new Blob([text], { type: 'text/plain' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
@@ -93,6 +93,9 @@ export default function CaseSubmitted() {
             {fileReceipt.filename && <div className="text-sm">Attached file: <span className="font-mono break-all">{fileReceipt.filename}</span></div>}
           </div>
         ))}
+        <div className="text-xs text-amber-300 mt-2">
+          Source status: victim-declared amount and uploaded files are claimed by victim until verified against a bank-signed document or the bank reply. The SHA-256 digest proves the file did not change after upload, not that its contents are true.
+        </div>
         <div className="text-sm mt-1">{t(lang, 'istTs')}: {ts || '—'}</div>
         <div className="text-sm mt-1">{t(lang, 'unit')}: {t(lang, 'unitName')}</div>
       </div>

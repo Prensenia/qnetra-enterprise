@@ -41,6 +41,8 @@ describe('citizen case-submitted page', () => {
     renderPage(<CaseSubmitted />)
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Case Registered Successfully' })).toBeTruthy())
     expect(screen.getByText('CYB-1')).toBeTruthy()
+    expect(screen.getByText(/claimed by victim/)).toBeTruthy()
+    expect(screen.getByText(/did not change after upload, not that its contents are true/)).toBeTruthy()
   })
 
   // The victim's bank is stored on the complaint's victim node; the receipt

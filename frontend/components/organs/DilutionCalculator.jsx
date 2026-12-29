@@ -11,7 +11,7 @@ import Field from '../ui/Field'
  */
 /**
  * @typedef {{ wallet_address: string, pre_balance: number, received_amount: number }} DilutionHop
- * @typedef {{ steps?: Array<DilutionHop & { new_ratio: number }>, legal_disclaimer?: string }} DilutionResult
+ * @typedef {{ steps?: Array<DilutionHop & { new_ratio: number }>, method?: string, method_reason?: string, legal_disclaimer?: string }} DilutionResult
  */
 
 /** @param {{ caseId?: string | null }} props */
@@ -83,11 +83,17 @@ export default function DilutionCalculator({ caseId = null }) {
         <Button onClick={calc} disabled={pending}>{pending ? 'Calculating…' : 'Calculate'}</Button>
       </div>
       <div className="text-xs text-slate-400">New Ratio = Dirty Received ÷ Total Balance Post-Receipt</div>
+      <div className="text-xs text-slate-400">Method: proportional dilution (proportional_dilution_v1). Pre-balance is treated as clean, so each receipt splits the tainted amount by the balance it joins.</div>
       <label htmlFor="dilution-show-steps" className="flex items-center gap-1">
         <input id="dilution-show-steps" type="checkbox" checked={show} onChange={e => setShow(e.target.checked)} />
         Show Step-by-Step Calculation
       </label>
       {error && <div role="alert" className="text-xs text-red-400">{error}</div>}
+      {result && (
+        <div className="text-xs text-slate-300">
+          Method: {result.method || 'proportional_dilution_v1'}{result.method_reason ? ` — ${result.method_reason}` : ''}
+        </div>
+      )}
       {result && show && (
         <div className="space-y-1">
           {(result.steps || []).map((s, i) => <div key={i} className="break-words font-mono text-xs">{s.wallet_address}: New Ratio = ({s.received_amount} * ratio) / ({s.pre_balance} + {s.received_amount}) = {Number(s.new_ratio).toFixed(4)}</div>)}

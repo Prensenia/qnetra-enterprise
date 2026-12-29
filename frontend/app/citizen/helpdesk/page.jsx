@@ -561,6 +561,7 @@ export default function CitizenHelpdesk() {
 
               <Field id="amount-inr" label={t(lang,'amount')} error={errors.amount_inr}>
               <input id="amount-inr" type="number" value={form.amount_inr} onChange={e=>setForm({...form, amount_inr: e.target.value})} placeholder="e.g., 45000" aria-invalid={Boolean(errors.amount_inr)} aria-describedby={errors.amount_inr ? 'amount-inr-error' : undefined} className={`w-full bg-slate-900 border rounded px-3 py-2 ${errors.amount_inr ? 'border-red-500' : 'border-slate-700'}`} />
+              <div className="text-xs text-amber-300 mt-1">Claimed by victim. Not yet verified against a bank-signed document or the bank reply.</div>
               </Field>
 
               <Field id="utr" label={t(lang,'utr')} error={errors.utr}>
@@ -604,7 +605,7 @@ export default function CitizenHelpdesk() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 text-xs">
                   {[
                     [t(lang,'scamType'), form.scam_type],
-                    [t(lang,'amount'), form.amount_inr ? `₹${Number(form.amount_inr).toLocaleString('en-IN')}` : '—'],
+                    [t(lang,'amount'), form.amount_inr ? `₹${Number(form.amount_inr).toLocaleString('en-IN')} (claimed by victim)` : '—'],
                     [t(lang,'bank'), form.victim_bank || '—'],
                     [t(lang,'utr'), (form.utrs || []).filter(Boolean).join(', ') || '—'],
                     [t(lang,'suspectUpi'), form.suspect_upi || form.suspect_wallet || '—'],
@@ -622,6 +623,7 @@ export default function CitizenHelpdesk() {
                 </div>
               </div>
               <Field id="evidence-upload" label={t(lang,'upload')}>
+              <div className="text-xs text-amber-300 mb-1">Attached files and the amount above are claimed by victim until verified against a bank-signed document or the bank reply. Hashing proves a file did not change after upload, not that it is true.</div>
               <div
                 onDragOver={e=>{e.preventDefault();setDragOver(true)}}
                 onDragLeave={()=>setDragOver(false)}

@@ -17,11 +17,11 @@ function format(total) {
 }
 
 /**
- * Golden-Hour Freeze Window: the first two hours after a cyber-fraud debit are
- * when a 1930 / CFCFRMS lien hold has the highest chance of recovering funds.
- * The clock ticks every second, but the polite live region speaks only when the
- * urgency band changes, so a screen reader is not interrupted sixty times a
- * minute.
+ * Golden-Hour reminder: the first two hours after a cyber-fraud debit are when
+ * calling 1930 / CFCFRMS matters most. 1930 / CFCFRMS already routes a first-hop
+ * hold to bank nodal officers; this banner only reminds the user to call. The
+ * clock ticks every second, but the polite live region speaks only when the
+ * urgency band changes, so a screen reader is not interrupted sixty times a minute.
  */
 /** @param {{ compact?: boolean, incidentTime?: string, lang?: string }} props */
 export default function GoldenHourBanner({ compact = false, incidentTime = '', lang = 'en' }) {
@@ -90,6 +90,9 @@ export default function GoldenHourBanner({ compact = false, incidentTime = '', l
           cybercrime.gov.in
         </a>
       </div>
+      <p className="text-xs opacity-90 w-full">
+        1930 / CFCFRMS already routes a first-hop hold to bank nodal officers. Q-Netra locks the evidence and drafts the bank notice in this hour.
+      </p>
     </div>
   )
 }
