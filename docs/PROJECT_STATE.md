@@ -1228,3 +1228,41 @@ in-app verify would still pass.
 * Commits after `d48ebe1`: `e1e352a`, `a2ba252`, `e85da67`, `bd7efe6`, `bd61528`, `bcfb412`, then the CI fix and this docs record. Pushed to `origin overhaul` and `main` after every check passed.
 * CI follow-up `45d1e37`: the first GitHub run on `bcfb412` failed the backend job only at the backup/restore test. The GitHub runner has a newer host `pg_dump` that writes `SET transaction_timeout = 0`, and Postgres 16 rejects that setting on restore; locally the script used the container's own `pg_dump` 16, so it passed. `scripts/backup.sh` and `scripts/restore.sh` now use `docker exec` into the server container first when `POSTGRES_CONTAINER` is set explicitly; without that variable the host client preference is unchanged. The integration test passed again locally (`tests/test_wave3_integration.py`: 5 passed) and the CI rerun result is in the final report of this round.
 * Open items for Pranshu: Render/Vercel deploy of this HEAD is not run; `pillow` CVE-2026-137940 needs an upgrade when a fixed release is published; live deployment state (UV-01: `HOSTING_LOCATION`, `runtime_settings.demo_login_enabled`) stays operator-owned.
+
+## 26. Wording review verification and browser check, 2026-12-30
+
+* Starting state: `overhaul` carried the three local wording commits from
+  2026-12-29 (`a64ff0e` docs, `8ed7bd9` backend, `d74946a` frontend) ahead of
+  `origin/overhaul` and `origin/main`; tree was clean.
+* Full verification on a fresh database (`qnetra_verify_r5`): backend ruff
+  check clean and ruff format --check clean (110 files); pyright strict 0
+  errors; full pytest 342 passed, 0 skipped. Frontend `tsc --noEmit` clean,
+  `next lint` 0 errors (2 pre-existing hook warnings), vitest 144 passed in 29
+  files, `next build` passed. The earlier single pytest failure was local env
+  only: `POSTGRES_DB` from `.env` named `qnetra_dev` while `DATABASE_URL` named
+  the fresh DB, so the backup test compared two different databases; with both
+  set to the fresh DB the suite passed.
+* Local browser review (Playwright + Edge headless against local frontend on
+  `127.0.0.1:3000` and backend on fresh DB `qnetra_ui_r5`, not the live site):
+  helpdesk step 2 and review, victim receipt, officer tools on-chain panel and
+  dilution calculator, case Money trail tab and the dossier preview dialog all
+  loaded with zero console errors. Visible text confirmed: "claimed by victim"
+  beside the claimed amount and receipt source status, dilution method
+  `proportional_dilution_v1` with its reason on the calculator and the server
+  result, and "Crypto tracing is live, not yet proven on a real case". Issued
+  Section 63(4) dossier PDF confirmed via `pdftotext`: Annexure I claimed-by-
+  victim source status, Annexure IV method and reason, Annexure V NOT VERIFIED
+  lines. Screenshots are in `D:/Q-Netra-Live/ui-review/r5/` (not in git).
+* Pitch deck check: regenerated PDF (6 pages) and PPTX (6 slides, exported
+  through PowerPoint and rendered) show the first-hour claim (locks evidence,
+  routes to 1930/NCRP, drafts the bank notice), 1930/CFCFRMS already routes a
+  first-hop hold, court-stage evidence pack as lead value, no "trail in hour
+  one" overclaim, and the crypto limit wording. Text checks also passed on the
+  PPTX shapes/tables.
+* Whole-repo wording search for the old overclaims found none left in README,
+  docs, UI or pitch; no code fix was needed this round. The only change is
+  this record. Commits after `bc7de1b`: `a64ff0e`, `8ed7bd9`, `d74946a`, then
+  this docs commit.
+* Open items for Pranshu: Render/Vercel deploy of this HEAD is not run and
+  waits for his typed ok; `pillow` CVE-2026-137940 stays an accepted risk until
+  a fixed release exists; live deployment settings stay operator-owned.
